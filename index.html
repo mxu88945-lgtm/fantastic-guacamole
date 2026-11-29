@@ -12889,8 +12889,13 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   // v387 主聊天：他自己的相册（存/锁/翻原图）常开，替换旧的 [相册:] 识图检索说明；剧场仍用旧说明。
   const ownAlbumNote = !rpProject && window.JYCAlbumAgency?.albumPromptText
     ? window.JYCAlbumAgency.albumPromptText(settings.aiName || "顾祁砚", settings.userName) : "";
-  const albumNote = ownAlbumNote || "【私有相册】当用户让你看相册、回忆某张照片，或回答确实依赖照片内容时，先只写 `[相册:标题/日期/关键词]`。应用只会检索当前角色自己的相册并把可靠结果交给你；收到结果前禁止假装看过。不要在无关话题中滥用。";
-  systemText = systemText ? systemText + "\n\n" + albumNote : albumNote;
+  // 1.0.57：主聊天只在她这轮发图或提到相册/照片/密码时才带相册说明，平时整段不进 system。
+  const albumTurnRows = !rpProject && typeof currentImageTurn === "function" ? currentImageTurn(historyWindow.messages || []) : [];
+  const albumTurnHasImage = albumTurnRows.some(m => Array.isArray(m.content) && m.content.some(p => p && /image/.test(String(p.type || ""))));
+  const albumTopicNow = rpProject || !window.JYCAlbumAgency?.albumNeedsPrompt
+    || window.JYCAlbumAgency.albumNeedsPrompt(typeof imageTurnText === "function" ? imageTurnText(albumTurnRows) : "", albumTurnHasImage);
+  const albumNote = !albumTopicNow ? "" : ownAlbumNote || "【私有相册】当用户让你看相册、回忆某张照片，或回答确实依赖照片内容时，先只写 `[相册:标题/日期/关键词]`。应用只会检索当前角色自己的相册并把可靠结果交给你；收到结果前禁止假装看过。不要在无关话题中滥用。";
+  if (albumNote) systemText = systemText ? systemText + "\n\n" + albumNote : albumNote;
   if (!rpProject && window.JYCGifts?.buildGiftSystemNote) {
     const roleGiftParts = privateRoleConvs().flatMap(conv => (conv.messages || []).flatMap(message =>
       Array.isArray(message.content) ? message.content.filter(part => part?.type === "gift") : []));
@@ -18643,7 +18648,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.56";
+const APP_VERSION = "1.0.57";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

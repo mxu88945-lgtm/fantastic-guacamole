@@ -87,11 +87,12 @@ export function stripAlbumTags(text, streaming) {
 }
 
 /** 尾巴：她新放、他还没被告知的照片（只给说明，不发图）；有上锁的照片时带上他自己的密码。 */
-export function albumTurnLine(entries, code, userName) {
+export function albumTurnLine(entries, code, userName, userText = "") {
   const all = entries || [];
   const user = herName(userName);
   const lockedCount = all.filter(item => item.locked).length;
-  const lockLine = lockedCount
+  // 1.0.57：密码只在她这轮提到相册/照片/密码时才递给他，平时不常驻（免得他在思考里、正文里无缘无故提）。
+  const lockLine = lockedCount && ALBUM_PROMPT_TRIGGER.test(String(userText || ""))
     ? (code
       ? `【相册上锁｜只有你知道】上锁那格有 ${lockedCount} 张，密码是「${code}」。别主动说出口，除非你决定给${user}。`
       : `【相册上锁｜应用】上锁那格有 ${lockedCount} 张，但你还没设密码，${user}打不开；想设就写 [相册密码:…]。`)
@@ -105,6 +106,11 @@ export function albumTurnLine(entries, code, userName) {
 }
 
 export const ALBUM_MENTION = /相册|照片|相片|合照|那张图/;
+/** 1.0.57：相册说明 / 密码只在这些话题出现（或她这轮发了图）时才给他。 */
+export const ALBUM_PROMPT_TRIGGER = /相册|照片|相片|合照|那张图|密码|上锁|解锁|锁着|锁起|翻相册/;
+export function albumNeedsPrompt(userText, hasImages = false) {
+  return !!hasImages || ALBUM_PROMPT_TRIGGER.test(String(userText || ""));
+}
 /** 她这轮提到相册/照片时，把目录（只有说明文字）给他翻一眼。 */
 export function albumIndexLine(entries, userText) {
   const all = byNewest(entries);
@@ -119,7 +125,7 @@ export function albumIndexLine(entries, userText) {
 
 /** 每轮尾巴合起来：上锁行 + 新照片行 + （提到相册时）目录行。 */
 export function buildAlbumTail(entries, { code = "", userText = "", userName = "" } = {}) {
-  const turn = albumTurnLine(entries, code, userName);
+  const turn = albumTurnLine(entries, code, userName, userText);
   const index = albumIndexLine(entries, userText);
   return { text: [turn.text, index].filter(Boolean).join("\n"), toldIds: turn.toldIds };
 }
@@ -185,7 +191,7 @@ export function newAlbumAdditions(entries, images, captions, { roleId = "default
 // 浏览器里由 index.html 的 <script type="module" src="./src/album-agency.js"> 载入，挂到 window 上给主聊天和 album.js 用。
 if (typeof window !== "undefined") {
   window.JYCAlbumAgency = {
-    ALBUM_CAPTION_MAX, ALBUM_PEEK_MAX, ALBUM_MENTION, albumCaption, albumPromptText, parseAlbumTags, parseAlbumCode,
+    ALBUM_CAPTION_MAX, ALBUM_PEEK_MAX, ALBUM_MENTION, ALBUM_PROMPT_TRIGGER, albumNeedsPrompt, albumCaption, albumPromptText, parseAlbumTags, parseAlbumCode,
     parseLockPhotoTags, applyLockPhotoTags, stripAlbumTags, albumTurnLine, albumIndexLine, buildAlbumTail,
     parseAlbumPeek, pickAlbumPeek, albumPeekResult, appendTailToWire, newAlbumAdditions,
   };

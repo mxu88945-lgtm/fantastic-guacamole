@@ -12,7 +12,7 @@ let checks = 0;
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); checks++; };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}\n  got:      ${JSON.stringify(a)}\n  expected: ${JSON.stringify(b)}`);
 
-ok(sw.includes('const CACHE = "role-chat-cache-v457";'), "service worker cache was not bumped to v387");
+ok(sw.includes('const CACHE = "role-chat-cache-v458";'), "service worker cache was not bumped to v387");
 
 // ── 纯规则（src/album-agency.js）──
 eq(A.parseAlbumTags("好可爱。\n[存相册:她家的小玄凤歪头]"), [{ caption: "她家的小玄凤歪头", locked: false }], "存相册 tag");
@@ -64,7 +64,7 @@ eq(tail.toldIds, ["2"], "told ids returned so they can be marked seen");
 ok(tail.text.includes("【你的相册｜只读目录】") && tail.text.includes("上锁那格（只有你看得到）：「睡衣自拍」"), "index line when she mentions 相册");
 const quiet = A.buildAlbumTail(entries.map(e => ({ ...e, seen: undefined, locked: undefined })), { userText: "今天好累" });
 eq(quiet.text, "", "nothing in the tail on an ordinary turn without news");
-ok(A.buildAlbumTail(entries.filter(e => e.id !== "2"), { code: "", userText: "" }).text.includes("还没设密码"), "locked without code nudges him to set one");
+ok(A.buildAlbumTail(entries.filter(e => e.id !== "2"), { code: "", userText: "相册" }).text.includes("还没设密码"), "locked without code nudges him to set one");
 
 const prompt = A.albumPromptText("顾祁砚", "惟惟");
 ok(prompt.startsWith("【顾祁砚的相册】") && prompt.includes("惟惟这轮在聊天里发来的照片"), "prompt uses names");
@@ -167,3 +167,7 @@ ok(albumJs.includes("entriesFor, addFromChat, applyAgencyUpdate"), "album API ex
 ok(albumCss.includes(".album-lock-tile"), "lock tile styled");
 
 console.log(`album peek regression: ${checks} checks passed`);
+
+// 1.0.57 password / album prompt only on topic
+ok(!A.buildAlbumTail(entries.map(e => ({ ...e, seen: undefined })), { code: "0310", userText: "今天好累" }).text.includes("0310"), "password stays out of ordinary turns");
+ok(A.albumNeedsPrompt("相册密码给我嘛") && A.albumNeedsPrompt("", true) && !A.albumNeedsPrompt("今天吃了面"), "album prompt trigger");
