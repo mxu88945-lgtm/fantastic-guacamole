@@ -18648,7 +18648,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.57";
+const APP_VERSION = "1.0.58";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -24640,7 +24640,7 @@ if ("serviceWorker" in navigator) {
 <div class="music-mini-player" id="music-mini-player" hidden aria-label="迷你播放器">
   <button type="button" class="music-mini-disc" id="music-mini-disc" aria-label="收起或展开"><img class="music-mini-cover" id="music-mini-cover" alt=""></button>
   <div class="music-mini-info"><span class="music-mini-name" id="music-mini-name"></span><span class="music-mini-artist" id="music-mini-artist"></span></div>
-  <div class="music-mini-controls"><button type="button" id="music-mini-prev" aria-label="上一首">⏮︎</button><button type="button" id="music-mini-play" aria-label="播放或暂停">▶</button><button type="button" id="music-mini-next" aria-label="下一首">⏭︎</button></div>
+  <div class="music-mini-controls"><button type="button" id="music-mini-prev" aria-label="上一首">⏮︎</button><button type="button" id="music-mini-play" aria-label="播放或暂停">▶</button><button type="button" id="music-mini-next" aria-label="下一首">⏭︎</button><button type="button" id="music-mini-close" class="music-mini-close" aria-label="关闭播放器">✕</button></div>
 </div>
 <script type="module" src="./src/album-agency.js"></script>
 <script type="module" src="./src/album.js"></script>

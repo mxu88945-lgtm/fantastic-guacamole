@@ -205,6 +205,7 @@
 .music-mini-artist { display: none; }
 .music-mini-controls { display: flex; gap: 0; flex: none; }
 .music-mini-controls button { width: 26px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; font-size: 14px; padding: 0; }
+.music-mini-controls .music-mini-close { width: 22px; font-size: 12px; opacity: .55; }
 .music-mini-player.collapsed { padding: 4px; gap: 0; }
 .music-mini-player.collapsed .music-mini-info, .music-mini-player.collapsed .music-mini-controls { display: none; }
 

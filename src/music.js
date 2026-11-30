@@ -944,9 +944,19 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     if (annotations && annotations.dataset.songId !== String(song?.songId || "")) renderAnnotations();
   }
 
+  // 1.0.58：小浮窗 ✕——停歌、唱片收起；下次点歌（重新开始播放）再出来。
+  let miniDismissed = false;
+  function closeMiniPlayer() {
+    try { audio.pause(); } catch (_) {}
+    miniDismissed = true;
+    renderMiniPlayer();
+  }
+
   function renderMiniPlayer() {
     const mini = $("music-mini-player");
     if (!mini) return;
+    if (miniDismissed && !audio.paused) miniDismissed = false;
+    if (miniDismissed) { mini.hidden = true; return; }
     // v342：有歌在放（或放到一半暂停）才自动出现
     if (!state.song || (!state.connected && !isLocal(state.song)) || (!state.playing && !(state.currentTime > 0))) { mini.hidden = true; return; }
     mini.hidden = false;
@@ -1433,6 +1443,7 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     $("music-mini-play")?.addEventListener("click", (event) => { event.stopPropagation(); togglePlay(); });
     $("music-mini-next")?.addEventListener("click", (event) => { event.stopPropagation(); playNext(); });
     $("music-mini-prev")?.addEventListener("click", (event) => { event.stopPropagation(); playPrevious(); });
+    $("music-mini-close")?.addEventListener("click", (event) => { event.stopPropagation(); closeMiniPlayer(); });
     $("music-mini-disc")?.addEventListener("click", (event) => {
       event.stopPropagation();
       const collapsed = localStorage.getItem("jyc_music_mini") === "collapsed";
