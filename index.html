@@ -13251,9 +13251,16 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   const anthropicBlockTypes = new Map();
   let usageRaw = null;   // collected token/cost usage for this call
   lastCallUsage = null;  // reset; recordUsage() will set it if the API reports usage
+  // 1.0.59：有的中转在发完 finish_reason / message_stop 后迟迟不关连接、也不发 [DONE]，
+  // 正文已经完整，按钮却一直是「停止」。看到结束信号后只再等一小会儿（收 usage），没新数据就自己收尾。
+  let streamFinished = false;
+  const STREAM_FINISH_GRACE_MS = 3000;
+  const readNext = () => !streamFinished ? reader.read()
+    : Promise.race([reader.read(), new Promise(resolve => setTimeout(() => resolve({ done: true, graceEnded: true }), STREAM_FINISH_GRACE_MS))]);
   while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
+    const chunk = await readNext();
+    const { done, value } = chunk;
+    if (done) { if (chunk.graceEnded) { try { reader.cancel(); } catch (_) {} } break; }
     if (value && value.length && !firstByteAt) firstByteAt = performance.now();
     buffer += decoder.decode(value, { stream: true });
     const lines = buffer.split("\n");
@@ -13288,6 +13295,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
           if (!isThought && delta.text) { markToken(delta.text); onDelta(delta.text); }
         }
         if (json.type === "content_block_stop") anthropicBlockTypes.delete(json.index ?? 0);
+        if (json.type === "message_stop") streamFinished = true;
         if (json.type === "error") throw new Error(json.error?.message || "stream error");
       } else if (isGemini) {
         if (json.error) throw new Error(json.error.message || "Gemini stream error");
@@ -13301,9 +13309,12 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
         (json.candidates?.[0]?.content?.parts || []).forEach(part => {
           if (typeof part?.text === "string" && part.text) { markToken(part.text); onDelta(part.text); }
         });
+        if (json.candidates?.[0]?.finishReason) streamFinished = true;
       } else {
         if (json.usage) usageRaw = json.usage;
         const d = json.choices?.[0]?.delta;
+        if (json.choices?.[0]?.finish_reason) streamFinished = true;
+        if (/^response\.(completed|done)$/.test(String(json.type || ""))) streamFinished = true;
         // reasoning models expose the chain-of-thought separately
         const thought = d?.reasoning_content || d?.reasoning || d?.analysis;
         if (thought) { markToken(thought); onReasoning(thought); }
@@ -18648,7 +18659,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.58";
+const APP_VERSION = "1.0.59";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
