@@ -1261,6 +1261,8 @@
     overflow: hidden;
   }
   .msg .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  /* 1.0.60：竖图头像裁成圆/方时偏上取景，脸不再被挤到下半部、头顶被切掉。 */
+  [class*="avatar"] img, .char-lock-face img { object-position: 50% 22%; }
   .msg.user .avatar { background: var(--user-bubble); color: var(--accent); }
   .msg.assistant .avatar { background: linear-gradient(135deg,#7c83ff,#b06bff); color:#fff; }
   /* glass themes: frosted-glass avatars (only affects text/emoji avatars; image avatars cover it) */
@@ -18101,7 +18103,7 @@ function handleAvatarFile(file, which) {
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      const max = 128;
+      const max = 256; // 1.0.60：128 太糊，提到 256
       let { width: w, height: h } = img;
       const scale = Math.min(1, max / Math.max(w, h));
       w = Math.round(w * scale); h = Math.round(h * scale);
@@ -18659,7 +18661,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.59";
+const APP_VERSION = "1.0.60";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
