@@ -6,6 +6,7 @@
  * to this browser origin.
  */
 import { findTrackByTitle, buildSongPickNote } from "./song-pick.js";
+import { EQ_PRESETS, EQ_FLAT, loadEqMode, saveEqMode, normalizeEqMode, wantsCors, isRemoteSrc, applyPresetToNodes, makeContext, buildGraph, resumeContext } from "./music-eq.js";
 import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandidateIndex, shiftLyricLines } from "./music-lyrics.js";
 
 (() => {
@@ -15,7 +16,8 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
   const LOCAL_KEY = "jyc_music_local_v1";
   const DEFAULT_BASE_URL = "https://music.zhouweiweihome.top";
   const $ = (id) => document.getElementById(id);
-  const audio = new Audio();
+  // 1.0.61：仍然只有一个正在用的 <audio>；只有「音效图要拆掉 / 跨域回退」时才换成一个干净的新元素
+  let audio = new Audio();
   audio.preload = "metadata";
 
   const state = {
@@ -589,6 +591,7 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
   async function playSong(song, rest = [], opts = {}) {
     const next = normalizeSong(song);
     if (!next) return false;
+    primeEqContext();
     state.blocked = false;
     if (state.song && state.song.songId !== next.songId) state.history.push(state.song);
     state.song = next;
@@ -616,10 +619,9 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
         if (!blob) throw new Error("这首本地歌的文件找不到了，重新导入一下");
         if (localUrl) URL.revokeObjectURL(localUrl);
         localUrl = URL.createObjectURL(blob);
-        audio.src = localUrl;
         state.error = "";
         updateMediaSession(next);
-        await audio.play();
+        await loadAndPlay(localUrl, false);
         prefetchNextLocal();
         return true;
       } catch (error) {
@@ -629,9 +631,8 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     try {
       const data = await api(`/music/url?id=${encodeURIComponent(next.songId)}`);
       if (!data.url) throw new Error(data.error || "这首歌暂时没有可用音源");
-      audio.src = resolveUrl(data.url);
       updateMediaSession(next);
-      await audio.play();
+      await loadAndPlay(resolveUrl(data.url), true);
       apiPost("/music/recent/add", { song: next }).catch(() => {});
       return true;
     } catch (error) {
@@ -700,6 +701,7 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
 
   function togglePlay() {
     if (!state.song) return;
+    primeEqContext();
     if (!audio.src) { playSong(state.song, state.queue); return; }
     if (audio.src && !audio.paused) audio.pause();
     else audio.play().catch(() => showToast("请先点击歌曲开始播放"));
@@ -1383,26 +1385,171 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     return { connected: state.connected, song: state.song, queueCount: state.queue.length, likedCount: state.liked.length, localCount: state.local.length };
   }
 
-  audio.addEventListener("timeupdate", () => {
-    state.currentTime = audio.currentTime || 0;
-    state.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
-    state.progress = state.duration ? state.currentTime / state.duration : 0;
-    updateLyricProgress();
-    renderCurrent(); renderMiniPlayer();
-    if (state.lyricsOpen) {
-      const seek = $("music-lyrics-seek");
-      if (seek) seek.value = String(Math.round(state.progress * 1000));
+  /* ---- 1.0.61 音效（EQ）----
+   * 原声 = 不建 AudioContext、不带 crossOrigin，和以前一模一样。
+   * 选了别的模式才建图；把元素接进 Web Audio 不可逆，所以只在 context 已 running、
+   * 且远程音源是带 crossOrigin 成功加载的（readyState ≥ 1）时才接，绝不把一首歌接成静音。 */
+  let eqMode = loadEqMode();
+  let eqCtx = null;
+  let eqGraph = null;
+  let eqQuiet = false;
+  let eqGestureArmed = false;
+  function eqResume() {
+    if (eqCtx && eqCtx.state !== "running" && eqCtx.state !== "closed") eqCtx.resume().catch(() => {});
+  }
+  function ensureEqContext() {
+    if (eqCtx && eqCtx.state !== "closed") return eqCtx;
+    eqCtx = makeContext();
+    if (eqCtx) {
+      eqCtx.onstatechange = () => {
+        // iOS 来电/锁屏会把 context 挂起（suspended / interrupted）；歌还在放就试着叫醒
+        if (eqCtx && eqGraph && !audio.paused && (eqCtx.state === "suspended" || eqCtx.state === "interrupted")) eqResume();
+      };
     }
-  });
+    return eqCtx;
+  }
+  /** 在用户手势的同步部分调用：iOS 只允许手势里创建/恢复的 context 出声 */
+  function primeEqContext() {
+    if (eqMode === EQ_FLAT && !eqGraph) return;
+    ensureEqContext();
+    eqResume();
+  }
+  function armEqGesture() {
+    if (eqGestureArmed) return;
+    eqGestureArmed = true;
+    const kinds = ["pointerdown", "touchend", "keydown"];
+    const handler = () => {
+      eqGestureArmed = false;
+      kinds.forEach((k) => document.removeEventListener(k, handler, true));
+      primeEqContext();
+      attachEq().catch(() => {});
+    };
+    kinds.forEach((k) => document.addEventListener(k, handler, true));
+  }
+  async function attachEq() {
+    if (eqGraph) { applyPresetToNodes(eqGraph, eqMode, eqGraph.ctx.currentTime); eqResume(); return true; }
+    if (eqMode === EQ_FLAT || !audio.src) return false;
+    if (isRemoteSrc(audio.src) && (audio.crossOrigin !== "anonymous" || audio.readyState < 1)) return false;
+    const ctx = ensureEqContext();
+    if (!ctx) { showToast("这个浏览器不支持音效，先用原声"); return false; }
+    if (!(await resumeContext(ctx))) { armEqGesture(); return false; }
+    if (eqGraph) return true;
+    try { eqGraph = buildGraph(ctx, audio, eqMode); return true; }
+    catch (_) { return false; }
+  }
+  /** 拆掉音效图：换一个干净的 <audio>（元素一旦接进 Web Audio 就拆不回来） */
+  function dropEqGraph() {
+    const old = audio;
+    audio = new Audio();
+    audio.preload = "metadata";
+    wireAudio(audio);
+    try { old.pause(); old.removeAttribute("src"); old.load(); } catch (_) {}
+    try { eqGraph?.ctx.close(); } catch (_) {}
+    eqGraph = null;
+    eqCtx = null;
+  }
+  function waitLoaded(el, ms = 15000) {
+    return new Promise((resolve, reject) => {
+      if (el.readyState >= 1) { resolve(); return; }
+      const done = (ok) => { clearTimeout(timer); el.removeEventListener("loadedmetadata", onOk); el.removeEventListener("error", onErr); ok ? resolve() : reject(new Error("load failed")); };
+      const onOk = () => done(true), onErr = () => done(false);
+      const timer = setTimeout(() => done(false), ms);
+      el.addEventListener("loadedmetadata", onOk);
+      el.addEventListener("error", onErr);
+    });
+  }
+  /** 换源并播放；开着音效时远程源带 crossOrigin，不通就退回原声 */
+  async function loadAndPlay(url, remote) {
+    // 回到原声后，下一首在前台换回干净元素，恢复默认路径（后台不换，免得 iOS 拒绝新元素播放）
+    if (eqGraph && eqMode === EQ_FLAT && document.visibilityState === "visible") dropEqGraph();
+    const cors = wantsCors({ mode: eqMode, graphAttached: !!eqGraph, remote });
+    if (cors) audio.crossOrigin = "anonymous"; else audio.removeAttribute("crossorigin");
+    audio.src = url;
+    try {
+      await audio.play();
+    } catch (error) {
+      if (!cors || !error || error.name === "NotAllowedError" || error.name === "AbortError") throw error;
+      await corsFallback(url);
+      return;
+    }
+    if (eqMode !== EQ_FLAT) attachEq().catch(() => {});
+  }
+  async function corsFallback(url, at = 0, resume = true) {
+    eqQuiet = true;
+    try {
+      if (eqGraph) dropEqGraph();
+      audio.removeAttribute("crossorigin");
+      audio.src = url;
+      if (at) { await waitLoaded(audio).catch(() => {}); try { audio.currentTime = at; } catch (_) {} }
+      if (resume) await audio.play();
+      state.error = "";
+      renderCurrent();
+      showToast("这首歌的音源不支持音效，已用原声播放");
+    } finally { eqQuiet = false; }
+  }
+  /** 正在放的远程歌没带 crossOrigin：原地重载一次（同位置），能过 CORS 才接音效 */
+  async function reloadWithCors() {
+    const url = audio.src, at = audio.currentTime || 0, wasPlaying = !audio.paused;
+    eqQuiet = true;
+    try {
+      audio.crossOrigin = "anonymous";
+      audio.src = url;
+      await waitLoaded(audio);
+      try { audio.currentTime = at; } catch (_) {}
+      if (wasPlaying) await audio.play();
+      return true;
+    } catch (_) {
+      await corsFallback(url, at, wasPlaying).catch(() => {});
+      return false;
+    } finally { eqQuiet = false; }
+  }
+  async function setEqMode(mode) {
+    eqMode = normalizeEqMode(mode);
+    saveEqMode(eqMode);
+    renderEq();
+    if (eqGraph) { applyPresetToNodes(eqGraph, eqMode, eqGraph.ctx.currentTime); eqResume(); return; }
+    if (eqMode === EQ_FLAT) return;
+    primeEqContext(); // 还在点击手势里
+    if (audio.src && isRemoteSrc(audio.src) && audio.crossOrigin !== "anonymous") {
+      if (!(await reloadWithCors())) return;
+    }
+    await attachEq();
+  }
+  function renderEq() {
+    const row = $("music-eq-row");
+    if (!row) return;
+    const html = `<span class="music-eq-label">音效</span>${EQ_PRESETS.map((p) => `<button type="button" class="music-ne-chip small${p.id === eqMode ? " on" : ""}" data-music-eq="${p.id}" role="radio" aria-checked="${p.id === eqMode}">${esc(p.label)}</button>`).join("")}`;
+    if (row.innerHTML !== html) row.innerHTML = html;
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && eqGraph) eqResume(); });
+  }
+
+  function wireAudio(el) {
+    el.addEventListener("timeupdate", () => {
+      if (el !== audio) return;
+      state.currentTime = audio.currentTime || 0;
+      state.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      state.progress = state.duration ? state.currentTime / state.duration : 0;
+      updateLyricProgress();
+      renderCurrent(); renderMiniPlayer();
+      if (state.lyricsOpen) {
+        const seek = $("music-lyrics-seek");
+        if (seek) seek.value = String(Math.round(state.progress * 1000));
+      }
+    });
+    el.addEventListener("play", () => { if (el !== audio) return; eqResume(); if (typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.playbackState = "playing"; state.playing = true; renderCurrent(); renderMiniPlayer(); });
+    el.addEventListener("pause", () => { if (el !== audio) return; if (typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.playbackState = "paused"; state.playing = false; renderCurrent(); renderMiniPlayer(); });
+    el.addEventListener("ended", () => {
+      if (el !== audio) return;
+      state.playing = false;
+      if (state.song && state.sharedWithCompanion) apiPost("/music/listen-complete", { songId: state.song.songId, source: "together" }).catch(() => {});
+      playNext();
+    });
+    el.addEventListener("error", () => { if (el !== audio || !audio.src || eqQuiet) return; state.error = isLocal(state.song) ? "本地文件读不出来，可能格式不支持" : "音频加载失败，这首歌可能需要 VIP 或已失效"; renderCurrent(); });
+  }
+  wireAudio(audio);
   bindMediaSession();
-  audio.addEventListener("play", () => { if (typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.playbackState = "playing"; state.playing = true; renderCurrent(); renderMiniPlayer(); });
-  audio.addEventListener("pause", () => { if (typeof navigator !== "undefined" && navigator.mediaSession) navigator.mediaSession.playbackState = "paused"; state.playing = false; renderCurrent(); renderMiniPlayer(); });
-  audio.addEventListener("ended", () => {
-    state.playing = false;
-    if (state.song && state.sharedWithCompanion) apiPost("/music/listen-complete", { songId: state.song.songId, source: "together" }).catch(() => {});
-    playNext();
-  });
-  audio.addEventListener("error", () => { if (!audio.src) return; state.error = isLocal(state.song) ? "本地文件读不出来，可能格式不支持" : "音频加载失败，这首歌可能需要 VIP 或已失效"; renderCurrent(); });
 
   function bind() {
     $("music-close")?.addEventListener("click", close);
@@ -1450,6 +1597,10 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
       try { localStorage.setItem("jyc_music_mini", collapsed ? "open" : "collapsed"); } catch (_) {}
       renderMiniPlayer();
     });
+    $("music-eq-row")?.addEventListener("click", (event) => {
+      const chip = event.target.closest("[data-music-eq]");
+      if (chip) setEqMode(chip.dataset.musicEq).catch(() => {});
+    });
     window.addEventListener("jyc:role-changed", () => { if (state.open) render(); });
     window.addEventListener("jyc:song-annotations-updated", () => { if (state.open) renderAnnotations(); });
   }
@@ -1457,7 +1608,8 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
   restoreLibrary();
   restoreLocalList();
   restorePlayerState();
-  window.JYCMusic = { open, openSearch, close, summary, promptNote, playlistNames: () => pickPool().map((s) => s.name), togglePlay, playNext, songPickNote, findPickSong, playPicked, importForPick, isSongPlaying, nextLyricVersion, getState: () => ({ ...state, lyrics: undefined, lyricTranslations: undefined }) };
+  window.JYCMusic = { open, openSearch, close, summary, promptNote, playlistNames: () => pickPool().map((s) => s.name), togglePlay, playNext, songPickNote, findPickSong, playPicked, importForPick, isSongPlaying, nextLyricVersion, eqMode: () => eqMode, setEqMode, getState: () => ({ ...state, lyrics: undefined, lyricTranslations: undefined }) };
   bind();
+  renderEq();
   renderMiniPlayer();
 })();

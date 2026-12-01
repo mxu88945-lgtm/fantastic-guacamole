@@ -274,3 +274,7 @@
 .music-view .music-song-row { max-width: 100%; box-sizing: border-box; }
 .music-view .music-song-info { min-width: 0; }
 .music-view .music-song-name, .music-view .music-song-artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 1.0.61 音效 */
+.music-eq-row { align-items: center; padding-top: 10px; }
+.music-eq-label { flex: 0 0 auto; font-size: 11px; color: var(--text-dim); margin-right: 2px; letter-spacing: .5px; }

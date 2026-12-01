@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-01｜听歌房音效 EQ（1.0.61，sw v462）
+- 完整播放器控制按钮下一行「音效」胶囊：原声（默认）/重低音/人声/明亮/柔和，存 localStorage `jyc_music_eq_v1`（原声不留键）。纯函数和建图在 `src/music-eq.js`，运行时在 music.js「1.0.61 音效」段。
+- 原声 = 不建 AudioContext、不设 crossOrigin，和以前完全一样。选了非原声才建 context（在点击手势里 resume），只有 context running 且远程源是带 crossOrigin 加载成功（readyState≥1）才 createMediaElementSource；不然等下一次手势再接。
+- 跨域：网易云 CDN（m7/m10/m701/m801.music.126.net）返回 `Access-Control-Allow-Origin: *`（2026-12-01 curl 验过）。开音效时远程源带 crossOrigin=anonymous；加载失败 → 换一个干净的 <audio>（元素接进 Web Audio 就拆不回来）、不带 crossOrigin 重放，toast「这首歌的音源不支持音效，已用原声播放」。切回原声后，下一首（前台时）也换回干净元素，恢复默认路径；后台连播时不换。
+- `audio` 现在是 let，事件在 `wireAudio(el)` 里绑，每个处理器先判断 `el !== audio`。
+- 已知限制：开着音效时 iOS 锁屏/后台可能被挂起 context 导致没声（statechange/visibilitychange/play 时会尝试 resume）；要稳定后台连播就用原声。回归 `scripts/music-eq-regression.mjs`；Playwright Chromium 跑过 原声→重低音（有声）→非 CORS 源回退→CORS 源重新接→切回原声换干净元素。未真机验证。
+
 ## 2026-11-22｜时光胶囊定时拆封信（sw v416）
 - 设置 → 角色陪伴 →「🕯️ 时光胶囊」可以给当前角色封存一封用户信，角色也能在主聊天末尾写 `[胶囊:标题|YYYY-MM-DDTHH:mm|内容]`；标记只认主聊天主人段，剧场、独立角色和客人段只剥掉、不写入 `role.timeCapsules`。
 - 胶囊跟角色保存在 `settings.roles[i].timeCapsules`，因此随现有角色级备份和云同步走；未到时间只显示火漆封面和倒计时，正文不可见，到点后下次打开提示「有一封信可以拆了」，拆封后才显示正文。
