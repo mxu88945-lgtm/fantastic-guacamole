@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-02｜读图 / 文生图可选渠道（1.0.62，sw v463）
+- 设置 → 模型与服务「👀 读图模型」「🎨 文生图」各加一个「渠道」选择框（同向量渠道的分组列表），第一项「（手动填写）」= 原行为。选了渠道就隐藏地址/Key 输入框，请求时按 `visionProviderId` / `imageProviderId` 实时取该渠道的 baseUrl + apiKey（不复制 key）；渠道被删 → 自动回到手动字段。模型框仍可编辑，datalist 给出该渠道缓存的模型列表。
+- 统一走 `resolveAuxEndpoint(kind)`：describeImage（含相册看图）、generateImage（含 AI 生成表情）、drawImage 的 Key 检查。选渠道时读图格式跟随渠道类型（anthropic → /messages，其余 → /chat/completions）；画图地址以 /v1 结尾时不再重复拼 /v1。手动字段路径一字未改。
+- 回归 `scripts/aux-provider-regression.mjs`。
+
 ## 2026-12-01｜听歌房音效 EQ（1.0.61，sw v462）
 - 完整播放器控制按钮下一行「音效」胶囊：原声（默认）/重低音/人声/明亮/柔和，存 localStorage `jyc_music_eq_v1`（原声不留键）。纯函数和建图在 `src/music-eq.js`，运行时在 music.js「1.0.61 音效」段。
 - 原声 = 不建 AudioContext、不设 crossOrigin，和以前完全一样。选了非原声才建 context（在点击手势里 resume），只有 context running 且远程源是带 crossOrigin 加载成功（readyState≥1）才 createMediaElementSource；不然等下一次手势再接。

@@ -4029,7 +4029,10 @@
         </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">👀 读图模型（视觉转述）</label>
-          <input id="visionModel" placeholder="会读图的模型 id，如 gpt-4o / google/gemini-2.5-pro" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <select id="visionProvider" style="margin-top:8px;" onchange="onAuxProviderChange('vision');"></select>
+          <input id="visionModel" list="visionModelOptions" placeholder="会读图的模型 id，如 gpt-4o / google/gemini-2.5-pro" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <datalist id="visionModelOptions"></datalist>
+          <span id="visionProviderHint" class="hint" style="display:none;margin-top:6px;"></span>
           <input id="visionBaseUrl" placeholder="读图接口地址（选填，留空就用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
           <input id="visionApiKey" type="password" placeholder="读图 API Key（选填，不上云；留空用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
           <label style="display:flex; align-items:center; gap:8px; cursor:pointer; margin-top:10px;">
@@ -4039,7 +4042,10 @@
         </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">🎨 文生图（让 TA 画图）</label>
-          <input id="imageModel" placeholder="画图模型 id，如 grok-2-image / dall-e-3 / gpt-image-1" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <select id="imageProvider" style="margin-top:8px;" onchange="onAuxProviderChange('image');"></select>
+          <input id="imageModel" list="imageModelOptions" placeholder="画图模型 id，如 grok-2-image / dall-e-3 / gpt-image-1" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <datalist id="imageModelOptions"></datalist>
+          <span id="imageProviderHint" class="hint" style="display:none;margin-top:6px;"></span>
           <input id="imageBaseUrl" placeholder="画图接口地址（选填，留空就用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
           <input id="imageApiKey" type="password" placeholder="画图 API Key（选填，不上云；留空用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
         </div>
@@ -5186,9 +5192,11 @@ let settings = {
   visionBaseUrl: "",      // 读图接口地址（留空用当前接口）
   visionApiKey: "",       // 读图 Key（留空用当前接口；不上云）
   visionRelay: false,     // 开启后：发图先用视觉模型读成文字，再喂给当前模型
+  visionProviderId: "",   // 1.0.62 读图渠道：选了就按 id 实时用该渠道的 baseUrl + apiKey；空 = 手动填写
   imageModel: "",         // 文生图模型 id（/v1/images/generations）
   imageBaseUrl: "",       // 画图接口地址（留空用当前接口）
   imageApiKey: "",        // 画图 Key（留空用当前接口；不上云）
+  imageProviderId: "",    // 1.0.62 画图渠道：同上，不另存 key
   memory: "",
   theme: "light",
   themeName: "claude",
@@ -5351,7 +5359,7 @@ let voiceInputState = "idle"; // idle | listening | stopping | transcribing
 let voiceInputBaseText = "";
 let voicePointerStopHandled = false;
 const SYNCED_KEYS = ["temperature","maxTokens","providers","activeProviderId",
-  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
+  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","visionProviderId","imageProviderId","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
@@ -12240,16 +12248,72 @@ function geminiPartsTokenEstimate(parts) {
 // Vision relay: ask a dedicated image-capable model to describe an image, so the
 // (possibly text-only) main model can work from the text instead of the picture.
 const VISION_RELAY_TIMEOUT_MS = 45000;
+// 1.0.62：读图 / 画图可以选一个已有的聊天渠道。请求时按 id 实时取该渠道的 baseUrl + apiKey
+// （之后改了渠道 Key 立刻生效，不把 key 复制进别的设置）。没选或渠道已被删 → 走原来的手动字段。
+function auxProviderProfile(kind) {
+  const id = String((kind === "image" ? settings.imageProviderId : settings.visionProviderId) || "");
+  if (!id) return null;
+  return (settings.providers || []).find(p => p && p.id === id) || null;
+}
+function resolveAuxEndpoint(kind) {
+  const profile = auxProviderProfile(kind);
+  if (profile) {
+    const fallback = DEFAULTS[profile.provider]?.baseUrl || "";
+    return { profile, own: true, format: String(profile.provider || ""),
+      base: String(profile.baseUrl || fallback).trim().replace(/\/+$/, ""), key: String(profile.apiKey || "") };
+  }
+  const ownBase = kind === "image" ? settings.imageBaseUrl : settings.visionBaseUrl;
+  const ownKey = kind === "image" ? settings.imageApiKey : settings.visionApiKey;
+  return { profile: null, own: !!(ownBase || ownKey), format: "",
+    base: (ownBase || settings.baseUrl || DEFAULTS[settings.provider]?.baseUrl || "").replace(/\/$/, ""),
+    key: ownKey || settings.apiKey };
+}
+function renderAuxProviderControls() {
+  if (typeof document === "undefined" || typeof $ !== "function") return;
+  for (const kind of ["vision", "image"]) {
+    const select = $(kind + "Provider");
+    if (!select) continue;
+    select.innerHTML = "";
+    const manual = document.createElement("option");
+    manual.value = ""; manual.textContent = "（手动填写）";
+    select.appendChild(manual);
+    appendGroupedProviderOptions(select, settings.providers, "", p => p.name || "接口");
+    const profile = auxProviderProfile(kind);
+    select.value = profile ? profile.id : "";
+    const base = $(kind + "BaseUrl"), key = $(kind + "ApiKey"), hint = $(kind + "ProviderHint"), list = $(kind + "ModelOptions");
+    if (base) base.style.display = profile ? "none" : "";
+    if (key) key.style.display = profile ? "none" : "";
+    if (hint) {
+      hint.style.display = profile ? "block" : "none";
+      hint.textContent = profile ? "使用渠道「" + (profile.name || "接口") + "」的接口地址和 Key（改那个渠道会同步生效）。" : "";
+    }
+    if (list) {
+      list.innerHTML = "";
+      if (profile) modelLinesFor(profile).forEach(id => { const o = document.createElement("option"); o.value = id; list.appendChild(o); });
+    }
+  }
+}
+function onAuxProviderChange(kind) {
+  const select = $(kind + "Provider");
+  if (!select) return;
+  if (kind === "image") settings.imageProviderId = select.value || "";
+  else settings.visionProviderId = select.value || "";
+  readSettingsFromUI();
+  renderAuxProviderControls();
+}
 async function describeImage(dataUrl) {
-  // Independent vision endpoint: if a dedicated base URL / key is set, use those so switching the
-  // main provider never breaks image reading. Empty fields → fall back to the active provider.
-  const useOwn = !!(settings.visionBaseUrl || settings.visionApiKey);
-  const base = (settings.visionBaseUrl || settings.baseUrl || DEFAULTS[settings.provider].baseUrl).replace(/\/$/, "");
-  const key = settings.visionApiKey || settings.apiKey;
+  // Independent vision endpoint: a chosen 渠道 (live by id), else a dedicated base URL / key, so switching
+  // the main provider never breaks image reading. Empty fields → fall back to the active provider.
+  const endpoint = resolveAuxEndpoint("vision");
+  const useOwn = endpoint.own;
+  const base = endpoint.base;
+  const key = endpoint.key;
   const model = settings.visionModel || conversationModel();
-  // Detect API format: for an independent endpoint, sniff Anthropic from the URL/model; otherwise
-  // follow the active provider's format.
-  const isAnthropic = useOwn
+  // Detect API format: a chosen 渠道 follows its own type; a manual independent endpoint sniffs
+  // Anthropic from the URL/model; otherwise follow the active provider's format.
+  const isAnthropic = endpoint.profile
+    ? (endpoint.format === "anthropic")
+    : useOwn
     ? (/anthropic/i.test(base) || /(^|\/)claude/i.test(model))
     : (settings.provider === "anthropic");
   const prompt = "请客观、详细地描述这张图片的内容（文字、人物、物体、场景、表情、动作、颜色等关键信息），让看不到图的人也能明白。150 字以内，直接给出描述本身。";
@@ -12316,9 +12380,13 @@ async function inspectAlbumForModel(query) {
 }
 // Text-to-image via the standard OpenAI-style /v1/images/generations endpoint.
 async function generateImage(prompt) {
-  const base = (settings.imageBaseUrl || settings.baseUrl || DEFAULTS[settings.provider].baseUrl).replace(/\/$/, "");
-  const key = settings.imageApiKey || settings.apiKey;
-  const resp = await fetch(base + "/v1/images/generations", {
+  const endpoint = resolveAuxEndpoint("image");
+  const key = endpoint.key;
+  // 聊天渠道的地址一般已带 /v1（.../v1/chat/completions），选渠道时不再重复拼 /v1；手动字段保持原样。
+  const url = endpoint.profile && /\/v1$/i.test(endpoint.base)
+    ? endpoint.base + "/images/generations"
+    : endpoint.base + "/v1/images/generations";
+  const resp = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", "authorization": "Bearer " + key },
     body: JSON.stringify({ model: settings.imageModel, prompt, n: 1 }),
@@ -12340,7 +12408,7 @@ async function drawImage() {
   const prompt = input.value.trim();
   if (!prompt) { showToast("先在输入框写要画什么～"); return; }
   if (!settings.imageModel) { showToast("先在 ⚙️设置→模型与服务 填「画图模型」"); openSettings(true); return; }
-  if (!(settings.imageApiKey || settings.apiKey)) { showToast("先填 API Key"); return; }
+  if (!resolveAuxEndpoint("image").key) { showToast("先填 API Key"); return; }
   messages.push({ id: uid(), role: "user", content: "🎨 画：" + prompt, ts: Date.now() });
   const am = { id: uid(), role: "assistant", content: "🎨 生成中…", ts: Date.now() };
   messages.push(am);
@@ -18662,7 +18730,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.61";
+const APP_VERSION = "1.0.62";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -21700,6 +21768,7 @@ function syncSettingsToUI() {
   $("imageModel").value = settings.imageModel || "";
   $("imageBaseUrl").value = settings.imageBaseUrl || "";
   $("imageApiKey").value = settings.imageApiKey || "";
+  renderAuxProviderControls();
   $("systemPrompt").value = settings.systemPrompt;
   updateSystemPromptUI();
   $("systemInstruction").value = settings.systemInstruction || "";
@@ -21993,6 +22062,9 @@ function readSettingsFromUI() {
   settings.imageModel = $("imageModel").value.trim();
   settings.imageBaseUrl = $("imageBaseUrl").value.trim();
   settings.imageApiKey = $("imageApiKey").value.trim();
+  // 只在选择框已渲染过渠道列表时才读，避免空选择框把已存的渠道 id 冲掉
+  if ($("visionProvider")?.options.length) settings.visionProviderId = $("visionProvider").value || "";
+  if ($("imageProvider")?.options.length) settings.imageProviderId = $("imageProvider").value || "";
   settings.systemPrompt = $("systemPrompt").value;
   settings.systemInstruction = $("systemInstruction").value;
   settings.reminderEnabled = $("reminderEnabled").checked;
