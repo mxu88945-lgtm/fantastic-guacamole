@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-02｜读图 / 文生图「获取模型」（1.0.63，sw v464）
+- 两栏的模型输入框右侧加「获取模型」按钮（model-fetch-btn 样式）。`fetchAuxModels(kind)` 按 `resolveAuxEndpoint(kind)` 取地址+Key：选了渠道 → `pullProviderModels`（会更新该渠道缓存 modelList）；手动填写 → 新的 `listProviderModels`（只拉不存；格式按地址猜 gemini/anthropic/openai，没填自己的地址时跟主渠道类型）。
+- 拉到后在输入框下出现原生 `<select>`（iPhone 滚轮，长列表友好），同时刷新 datalist；选中只写 `settings.visionModel/imageModel` 并 saveSettings，不调用 readSettingsFromUI，不改任何渠道的聊天模型或窗口模型。输入框仍可手填。
+- 回归仍在 `scripts/aux-provider-regression.mjs`。
+
 ## 2026-12-02｜读图 / 文生图可选渠道（1.0.62，sw v463）
 - 设置 → 模型与服务「👀 读图模型」「🎨 文生图」各加一个「渠道」选择框（同向量渠道的分组列表），第一项「（手动填写）」= 原行为。选了渠道就隐藏地址/Key 输入框，请求时按 `visionProviderId` / `imageProviderId` 实时取该渠道的 baseUrl + apiKey（不复制 key）；渠道被删 → 自动回到手动字段。模型框仍可编辑，datalist 给出该渠道缓存的模型列表。
 - 统一走 `resolveAuxEndpoint(kind)`：describeImage（含相册看图）、generateImage（含 AI 生成表情）、drawImage 的 Key 检查。选渠道时读图格式跟随渠道类型（anthropic → /messages，其余 → /chat/completions）；画图地址以 /v1 结尾时不再重复拼 /v1。手动字段路径一字未改。

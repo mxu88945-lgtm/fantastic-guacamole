@@ -10,8 +10,8 @@ const slice = (start, end) => {
   assert.ok(a >= 0 && b > a, `missing source section ${start}`)
   return html.slice(a, b)
 }
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v463";'))
-assert.ok(html.includes('const APP_VERSION = "1.0.62"'))
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v464";'))
+assert.ok(html.includes('const APP_VERSION = "1.0.63"'))
 assert.ok(html.includes('id="visionProvider"') && html.includes('id="imageProvider"'), 'provider selects missing')
 assert.ok(html.includes('visionProviderId: "",') && html.includes('imageProviderId: "",'), 'defaults missing')
 assert.ok(html.includes('"visionProviderId","imageProviderId"'), 'provider ids not synced')
@@ -46,4 +46,24 @@ assert.equal(e.format, 'anthropic'); assert.equal(e.base, 'https://api.anthropic
 s.providers = s.providers.filter(p => p.id !== 'p1')    // deleted → manual
 e = ctx.resolveAuxEndpoint('vision')
 assert.equal(e.profile, null); assert.equal(e.base, 'https://main.example/v1'); assert.equal(e.key, 'MAIN')
+
+// 1.0.63「获取模型」：在本栏直接拉列表 + 选择，只写 vision/image 模型，不动主聊天模型/渠道
+for (const k of ['vision', 'image']) {
+  assert.ok(html.includes(`id="${k}ModelFetch"`) && html.includes(`fetchAuxModels('${k}')`), `${k} fetch button missing`)
+  assert.ok(html.includes(`id="${k}ModelPicker"`) && html.includes(`pickAuxModel('${k}')`), `${k} picker missing`)
+}
+const fetchBody = fnBody('fetchAuxModels')
+assert.ok(fetchBody.includes('resolveAuxEndpoint(kind)') && fetchBody.includes('pullProviderModels(endpoint.profile)') && fetchBody.includes('listProviderModels('))
+assert.ok(!fetchBody.includes('readSettingsFromUI') && !fetchBody.includes('activeProviderId'), 'fetch must not touch main settings')
+const pickBody = slice('function pickAuxModel(', '\n}\n')
+assert.ok(pickBody.includes('settings[kind + "Model"] = id'))
+assert.ok(!/settings\.model\b|\.model\s*=|conversationModel|activeProviderId|readSettingsFromUI/.test(pickBody), 'pick must not change chat model')
+assert.ok(!slice('async function pullProviderModels(', '\n}\n').includes('.model ='), 'pull must not change chat model')
+const fmtCtx = { settings: { provider: 'gemini' } }
+vm.createContext(fmtCtx)
+vm.runInContext(slice('function auxModelFormat(', 'async function fetchAuxModels(') + '\nthis.f = auxModelFormat;', fmtCtx)
+assert.equal(fmtCtx.f({ format: 'anthropic' }), 'anthropic')
+assert.equal(fmtCtx.f({ own: false }), 'gemini')
+assert.equal(fmtCtx.f({ own: true, base: 'https://generativelanguage.googleapis.com/v1beta' }), 'gemini')
+assert.equal(fmtCtx.f({ own: true, base: 'https://relay.example/v1' }), 'openai')
 console.log('aux-provider regression passed')

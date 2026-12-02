@@ -991,6 +991,11 @@
   }
   .model-fetch-btn svg { width: 16px; height: 16px; }
   .model-fetch-btn:disabled { opacity: .55; cursor: wait; }
+  /* 1.0.63 读图/文生图：模型输入框旁的「获取模型」 */
+  .aux-model-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .aux-model-row input { flex: 1; min-width: 0; }
+  .aux-model-fetch { white-space: nowrap; }
+  .aux-model-picker { margin-top: 8px; width: 100%; max-width: 100%; font-size: 16px; }
   .settings-shell {
     flex: 1; min-height: 0; width: min(760px, 100%); margin: 0 auto; overflow: hidden;
   }
@@ -4030,7 +4035,8 @@
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">👀 读图模型（视觉转述）</label>
           <select id="visionProvider" style="margin-top:8px;" onchange="onAuxProviderChange('vision');"></select>
-          <input id="visionModel" list="visionModelOptions" placeholder="会读图的模型 id，如 gpt-4o / google/gemini-2.5-pro" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <div class="aux-model-row"><input id="visionModel" list="visionModelOptions" placeholder="会读图的模型 id，如 gpt-4o / google/gemini-2.5-pro" onchange="readSettingsFromUI();" /><button type="button" class="model-fetch-btn aux-model-fetch" id="visionModelFetch" onclick="fetchAuxModels('vision')" title="用这一栏的渠道/地址拉取模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg><span>获取模型</span></button></div>
+          <select id="visionModelPicker" class="aux-model-picker" style="display:none;" aria-label="选择模型" onchange="pickAuxModel('vision')"></select>
           <datalist id="visionModelOptions"></datalist>
           <span id="visionProviderHint" class="hint" style="display:none;margin-top:6px;"></span>
           <input id="visionBaseUrl" placeholder="读图接口地址（选填，留空就用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
@@ -4043,7 +4049,8 @@
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">🎨 文生图（让 TA 画图）</label>
           <select id="imageProvider" style="margin-top:8px;" onchange="onAuxProviderChange('image');"></select>
-          <input id="imageModel" list="imageModelOptions" placeholder="画图模型 id，如 grok-2-image / dall-e-3 / gpt-image-1" style="margin-top:8px;" onchange="readSettingsFromUI();" />
+          <div class="aux-model-row"><input id="imageModel" list="imageModelOptions" placeholder="画图模型 id，如 grok-2-image / dall-e-3 / gpt-image-1" onchange="readSettingsFromUI();" /><button type="button" class="model-fetch-btn aux-model-fetch" id="imageModelFetch" onclick="fetchAuxModels('image')" title="用这一栏的渠道/地址拉取模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg><span>获取模型</span></button></div>
+          <select id="imageModelPicker" class="aux-model-picker" style="display:none;" aria-label="选择模型" onchange="pickAuxModel('image')"></select>
           <datalist id="imageModelOptions"></datalist>
           <span id="imageProviderHint" class="hint" style="display:none;margin-top:6px;"></span>
           <input id="imageBaseUrl" placeholder="画图接口地址（选填，留空就用当前接口）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
@@ -12301,6 +12308,66 @@ function onAuxProviderChange(kind) {
   readSettingsFromUI();
   renderAuxProviderControls();
 }
+// 1.0.63：读图 / 文生图栏里直接「获取模型」。按 resolveAuxEndpoint 取地址和 Key（选了渠道就用该渠道，
+// 手动填写就用这一栏的地址/Key），只改这一栏的模型，不切换主聊天的渠道和模型。
+function auxModelFormat(endpoint) {
+  if (endpoint.format) return endpoint.format;
+  if (!endpoint.own) return String(settings.provider || "openai");
+  const base = String(endpoint.base || "");
+  if (/generativelanguage\.googleapis\.com/i.test(base)) return "gemini";
+  if (/api\.anthropic\.com/i.test(base)) return "anthropic";
+  return "openai";
+}
+async function fetchAuxModels(kind) {
+  kind = kind === "image" ? "image" : "vision";
+  const baseInput = $(kind + "BaseUrl"), keyInput = $(kind + "ApiKey");
+  if (baseInput) settings[kind + "BaseUrl"] = baseInput.value.trim();
+  if (keyInput) settings[kind + "ApiKey"] = keyInput.value.trim();
+  const endpoint = resolveAuxEndpoint(kind);
+  if (!endpoint.key) { showToast("先填 API Key"); return; }
+  if (!endpoint.base) { showToast("先填接口地址"); return; }
+  const btn = $(kind + "ModelFetch"), label = btn?.querySelector("span");
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = "获取中…";
+  try {
+    const list = endpoint.profile
+      ? await pullProviderModels(endpoint.profile)   // 选了渠道：顺便更新该渠道的模型缓存
+      : await listProviderModels({ provider: auxModelFormat(endpoint), baseUrl: endpoint.base, apiKey: endpoint.key });
+    renderAuxModelPicker(kind, list);
+    showToast("✅ 拉到 " + list.length + " 个模型，在下方选择");
+  } catch (e) {
+    showToast("获取失败：" + (e.message || e));
+  } finally {
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = "获取模型";
+  }
+}
+function renderAuxModelPicker(kind, list) {
+  const picker = $(kind + "ModelPicker"), dl = $(kind + "ModelOptions");
+  const cur = String($(kind + "Model")?.value || settings[kind + "Model"] || "").trim();
+  if (dl) {
+    dl.innerHTML = "";
+    list.forEach(id => { const o = document.createElement("option"); o.value = id; dl.appendChild(o); });
+  }
+  if (!picker) return;
+  picker.innerHTML = "";
+  const head = document.createElement("option");
+  head.value = ""; head.textContent = "选择模型（共 " + list.length + " 个）";
+  picker.appendChild(head);
+  list.forEach(id => { const o = document.createElement("option"); o.value = id; o.textContent = id; picker.appendChild(o); });
+  picker.value = list.includes(cur) ? cur : "";
+  picker.style.display = "block";
+}
+function pickAuxModel(kind) {
+  kind = kind === "image" ? "image" : "vision";
+  const picker = $(kind + "ModelPicker"), input = $(kind + "Model");
+  const id = String(picker?.value || "").trim();
+  if (!id) return;
+  if (input) input.value = id;
+  settings[kind + "Model"] = id;   // 只写这一栏，不动主聊天模型
+  saveSettings();
+  showToast("已选：" + id);
+}
 async function describeImage(dataUrl) {
   // Independent vision endpoint: a chosen 渠道 (live by id), else a dedicated base URL / key, so switching
   // the main provider never breaks image reading. Empty fields → fall back to the active provider.
@@ -18103,7 +18170,8 @@ function notionAutoSync() {
   }
 }
 
-async function pullProviderModels(profile) {
+// 1.0.63：只拉列表不保存（读图/文生图的「手动填写」也用它，不碰主渠道）
+async function listProviderModels(profile) {
   if (!profile?.apiKey) throw new Error("请先给这个接口填写 API Key");
   const isAnthropic = profile.provider === "anthropic";
   const isGemini = profile.provider === "gemini";
@@ -18128,7 +18196,11 @@ async function pullProviderModels(profile) {
     }).filter(x => typeof x === "string");
   if (!list.length) throw new Error("当前接口没有返回模型");
   list.sort();
-  profile.modelList = [...new Set(list)].join("\n");
+  return [...new Set(list)];
+}
+async function pullProviderModels(profile) {
+  const list = await listProviderModels(profile);
+  profile.modelList = list.join("\n");
   if (profile.id === settings.activeProviderId) mirrorActiveToFlat();
   saveSettings();
   return modelLinesFor(profile);
@@ -18730,7 +18802,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.62";
+const APP_VERSION = "1.0.63";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
