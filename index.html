@@ -9784,6 +9784,8 @@ function collapseMsgActionBar(bar, messageIndex) {
     const original = more.onclick;
     addText("更多", (e) => { if (original) original.call(dots, e); });
   }
+  // 1.0.64：撤回（照惟境 v359）——从这条起连同后面全部移除，放在删除前。
+  addText("撤回", () => { const i = messageIndex(); if (i != null) withdrawFromMessage(i); });
   addText("删除", () => { const i = messageIndex(); if (i != null) deleteMessage(i); }, "danger");
   acts.forEach(btn => btn.remove());
   const dots = document.createElement("button");
@@ -18802,7 +18804,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.63";
+const APP_VERSION = "1.0.64";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -19052,6 +19054,18 @@ function editMessage(idx) {
   messages.splice(idx);   // remove this message and everything after it
   saveConversations(); renderMessages();
   autoResize(); $("input").focus();
+}
+// 1.0.64：撤回——去掉这条以及后面的全部消息（不放回输入框，跟惟境独立窗口的撤回一样）。
+function withdrawFromMessage(idx) {
+  if (!messages[idx]) return;
+  if (abortController || replyBooting || roleplayGroupRun) { showToast("正在回复，等这条写完再撤回"); return; }
+  const removed = messages.slice(idx);
+  if (removed.some(m => m && m._summary)) { showToast("这段里有连续性档案，不能撤回"); return; }
+  if (!confirm("从这条消息开始撤回？这条以及后面的全部消息都会移除。")) return;
+  invalidateDerivedForRemovedMessages(removed, "withdraw");
+  messages.splice(idx);
+  saveConversations(); renderMessages();
+  showToast("已撤回");
 }
 function deleteMessage(idx) {
   if (!messages[idx]) return;
