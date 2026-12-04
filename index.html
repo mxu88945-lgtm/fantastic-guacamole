@@ -4465,6 +4465,7 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
               <button class="icon-btn" style="font-size:12px;" onclick="organizeMemories(this)">✨ 检查重复与冲突</button>
+              <button class="icon-btn" style="font-size:12px;" onclick="extractMainChatMemoriesNow(this)">🧠 提炼本窗记忆</button>
               <button class="icon-btn" style="font-size:12px;" onclick="fixMemUserWord()">🔁 修正记忆称呼</button>
             </div>
             <div style="margin-top:10px;border:1px solid var(--border);border-radius:12px;overflow:hidden;">
@@ -4487,6 +4488,11 @@
                 <input type="checkbox" id="crossSearch" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
                 <span>🔍 搜索旧聊天</span>
               </label>
+              <label style="display:flex;align-items:center;gap:10px;min-height:46px;padding:0 12px;border-top:1px solid var(--border);font-size:13px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" id="mainChatMemoryAutoExtract" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
+                <span>🧠 主聊天自动提炼长期记忆</span>
+              </label>
+              <p class="hint" style="margin:0;padding:0 12px 12px;">每攒够 40 条新对话，空闲时自动把值得记住的事实写进记忆库（只记事实，不记情绪；额度不足就跳过，不硬调）。</p>
             </div>
           </div>
         </div>
@@ -5282,6 +5288,10 @@ let settings = {
   memSummary: "",         // 记忆摘要：一段"关于 ta 的人物速写"，每次对话都注入
   peopleProfiles: [],     // v354 人物档案：[{id,name,aliases,background,events:[{id,date,text,hitCount,lastUsedAt}]}]，全局、随云同步
   semanticRecallEnabled: false,   // v355 语义召回（向量）：默认关；关着时召回和 v354 完全一样
+  mainChatMemoryAutoExtract: true, // 主聊天自动提炼长期事实：每攒够 mainChatMemoryAutoEvery 条新对话，空闲时自动写进记忆库
+  mainChatMemoryAutoEvery: 40,    // 主聊天自动提炼阈值（条）
+  memSummaryStale: false,         // 记忆改过、人物速写还没同步（本地标记，不上云）
+  notionConflicts: [],            // Notion 与本地说法不一致的条目，待用户点一下采纳或忽略（本地，不上云）
   semanticRecallProviderId: "",   // 向量渠道：复用该渠道的 baseUrl + apiKey，不另存 key
   semanticRecallModel: "BAAI/bge-m3",
   peopleProfilesSeededV1: false, // 预置 顾屿/裴屿/伯恩/顾祁砚 只做一次，删掉后不会再冒出来
@@ -5367,7 +5377,7 @@ let voiceInputState = "idle"; // idle | listening | stopping | transcribing
 let voiceInputBaseText = "";
 let voicePointerStopHandled = false;
 const SYNCED_KEYS = ["temperature","maxTokens","providers","activeProviderId",
-  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","visionProviderId","imageProviderId","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
+  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","mainChatMemoryAutoExtract","mainChatMemoryAutoEvery","visionProviderId","imageProviderId","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
@@ -7036,7 +7046,7 @@ function rollingSummaryPrompt(list) {
 function rollingSummarySystemPrompt() {
   if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) return "你是 RP 剧本的戏内连续性档案整理器，不扮演任何人物，也不整理后台主体的真实身份与戏外关系。"
     + "请把已有档案与本批正文重新整理成完整累计档案，严格使用以下六段：\n"
-    + "【戏内事实与时间线】只写正文已经发生的事件、地点、人物与结果。\n"
+    + "【戏内事实与时间线】先写一条按日时间线（戏内日期或现实日期，例如：12月1日：…；12月2日：…），同一天的事归在同一天名下，不要把两天的事拼成一天；再写正文已经发生的事件、地点、人物与结果。\n"
     + "【当前场景】时间、地点、在场者、身体位置、关键物件与最新动作。\n"
     + "【戏内关系阶段】各人物当前关系、明确情绪、信任或冲突变化；主观感受不得冒充事实。\n"
     + "【人物知识边界】分别记录谁知道什么、谁仍不知道什么，避免角色获得上帝视角。\n"
@@ -7045,7 +7055,7 @@ function rollingSummarySystemPrompt() {
     + "规则：只依据正文，不把临时剧情方向当成已经发生；不替用户补台词、动作、心理或同意；不把舞台角色写成后台主体，也不写模型机制。中文分点，控制在 900～1400 字。";
   return "你是亲密关系与角色对话的连续性档案整理器。目标不是写会议纪要，而是让后续对话仍像同一个人、同一段关系自然延续。"
     + "请把已有档案与本批原文重新整理成一份完整的累计档案，不是只补充本批内容。输出必须严格使用以下六段：\n"
-    + "【事实与时间线】按先后保留已发生事件、地点、人物、约定和结果。\n"
+    + "【事实与时间线】先写一条按日时间线（例如：12月1日：…；12月2日：…），同一天的事归在同一天名下，不要把两天的事拼成一天；再按先后保留已发生事件、地点、人物、约定和结果。\n"
     + "【近期生活状态与报备】按原文时间保留临近档案边界的吃喝、身体状态、正在做的事和短期安排；区分『已经发生』与『准备去做』，不要把生活细节擅自升级为长期偏好。\n"
     + "【关系与当下情绪】分别写双方此刻的关系位置、明确情绪、尚未消化的感受；主观感受不得冒充客观事实。\n"
     + "【人物表达与互动锚点】保留当前角色已经表现出的说话节奏、称呼、立场、反应方式、两人惯用互动，以及 ta 明确喜欢或排斥的回应方式；角色系统设定始终优先，档案不得把角色改写成客服、旁观者或另一个人格。\n"
@@ -7275,6 +7285,7 @@ async function compactMessageBatch(conv, batch, automatic) {
     _summaryVersion: ROLLING_SUMMARY_VERSION,
     _summaryFallback: usedExtractiveFallback,
     _summaryCount: (previousSummary?._summaryCount || 0) + batch.length,
+    _summaryDays: [...new Set(batch.map(m => { const d = new Date(m.ts || 0); return Number.isFinite(d.getTime()) ? (d.getMonth() + 1) + "月" + d.getDate() + "日" : ""; }).filter(Boolean))],
   };
   const batchIds = new Set(batch.map(m => m.id));
   let insertAt = -1;
@@ -11158,7 +11169,21 @@ function buildIndependentRoleplayMemory(historyWindow, conv = currentConv()) {
       if (recall && evicted.keys?.length) commitRecallKeys(evicted.keys, evicted.turn);
     } else recall = retrieveOmittedCurrentChat(historyWindow)?.text || "";
   } catch (_) { recall = ""; }
-  const text = [summary ? "【本场较早剧情摘要】\n" + summary.slice(-8000) : "", recall, earlier ? "【本窗口较早正文衔接】\n" + earlier : ""].filter(Boolean).join("\n\n");
+  // 语义召回独立 lane：剧场语义命中以前只并进关键词结果，这里也单独呈现本场按意思找到的旧正文。
+  let semanticText = "";
+  try {
+    const state = typeof semanticRecallState !== "undefined" ? semanticRecallState : null;
+    const hits = (state?.hits || []).filter(hit => hit.chunk && hit.chunk.kind === "chat" && hit.chunk.conv === conv);
+    if (hits.length) {
+      const lines = hits.slice(0, 4).map(hit => {
+        const anchor = hit.chunk.anchor;
+        const who = anchor?.role === "user" ? (p.userRole || "她") : (anchor?.rpSpeakerName || p.actorName || "他");
+        return "- " + who + "：" + clipUnicodeChars(messageText(anchor).replace(/\s+/g, " ").trim(), 200);
+      });
+      semanticText = "【按意思找到的本场旧正文】\n" + lines.join("\n") + "\n只作补充线索；与最新正文冲突时以正文为准。";
+    }
+  } catch (_) { semanticText = ""; }
+  const text = [summary ? "【本场较早剧情摘要】\n" + summary.slice(-8000) : "", recall, semanticText, earlier ? "【本窗口较早正文衔接】\n" + earlier : ""].filter(Boolean).join("\n\n");
   return { text, audit: { scope: "scene-only", budget: 12000, used: text.length, duplicateLines: 0, cooldownSuppressed: 0,
     blocks: [{ key: "scene-continuity", label: "本场剧情连续性", chars: text.length, included: !!text, sources: [] }] } };
 }
@@ -11709,6 +11734,40 @@ function scheduleMainChatRecallIndexWarmup() {
     else step(null);
   }, 12000);
 }
+// 记忆库健康检查：memEntries 没有上限，长期会挤爆 localStorage（jyc_usage 长爆导致
+// jyc_settings 写不进、启动卡死，已有过事故）。启动空闲时跑一次，只提示、不自动删。
+const MEMORY_HEALTH_MAX_AGE_MS = 2 * 365 * 86400000; // 2 年没被用过
+const MEMORY_HEALTH_MAX_ITEMS = 2000;
+function memoryHealthCandidates() {
+  const now = Date.now();
+  return activeMemoryEntries().filter(entry => !entry.core && !entry.locked
+    && Number(entry.importance || 0) < 0.3
+    && (now - Number(entry.lastUsedAt || entry.recordedAt || 0)) > MEMORY_HEALTH_MAX_AGE_MS);
+}
+function runMemoryHealthCheck() {
+  const stale = memoryHealthCandidates();
+  const total = memList().length;
+  if (!stale.length) return { stale: 0, total };
+  const preview = stale.slice(0, 5).map(e => "· " + String(e.text || "").slice(0, 60)).join("\n");
+  const message = (total > MEMORY_HEALTH_MAX_ITEMS ? `记忆库已有 ${total} 条，体积偏大，可能影响启动。\n` : "")
+    + `记忆库里有 ${stale.length} 条超过 2 年没被用过、也不重要的记忆。\n\n是否把它们归档（可恢复，不删除）？\n` + (preview ? preview + (stale.length > 5 ? "\n…" : "") : "");
+  if (!confirm(message)) return { stale: stale.length, total, declined: true };
+  const now = Date.now();
+  stale.forEach(entry => {
+    entry.status = "archived"; entry.archivedAt = now; entry.archivedReason = "health-check";
+    entry.archivedAutoInject = entry.autoInject !== false; entry.autoInject = false; entry.updatedAt = now;
+  });
+  saveSettings(); renderMemList();
+  showToast("已归档 " + stale.length + " 条旧记忆，可在历史中恢复");
+  return { stale: stale.length, total, archived: stale.length };
+}
+function scheduleMemoryHealthCheck() {
+  const run = () => { try { runMemoryHealthCheck(); } catch (error) { console.warn("memory health check failed", error); } };
+  setTimeout(() => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 5000 });
+    else setTimeout(run, 2000);
+  }, 15000);
+}
 function recallLatestUserText(value) {
   const text = String(value || "");
   const marker = text.lastIndexOf("当前追问：");
@@ -11757,6 +11816,26 @@ function currentMemoryRecallQuery() {
     ? previousContext + "\n当前追问：" + latestText
     : latestText;
   return combined.slice(0, 1600);
+}
+// 多问法召回：同一问题换 2–3 种问法分别搜再合并（裴屿 memory_search 同款思路）。
+// 变体 1：当前完整问句（含指代补全的前文）；变体 2：最新一句原话；
+// 变体 3：去掉疑问词/时间词后的内容词（地名、人名、事件词）。
+function memoryRecallQueryVariants(queryText) {
+  const query = queryText !== undefined ? String(queryText || "") : currentMemoryRecallQuery();
+  if (!query) return [];
+  const latest = recallLatestUserText(query);
+  const variants = [query];
+  if (latest && latest !== query) variants.push(latest);
+  const stripped = latest.replace(/(?:上次|那次|以前|之前|后来|当时|还记得|记得吗|记不记得|是谁|谁陪|谁和|是谁陪|是谁和|什么|怎么|哪里|哪儿|吗|呢|啊|呀|么|了|的|跟|和|一起|去|来|过|在|有|没有|是不是|对不对|请问|帮我|找找|翻翻|查查)/g, " ").replace(/\s+/g, " ").trim();
+  if (stripped && stripped.length >= 2 && stripped !== latest && stripped !== query) variants.push(stripped);
+  return variants.slice(0, 3);
+}
+function historyRecallTokensMulti(queryText) {
+  return memoryRecallQueryVariants(queryText).map(variant => historyRecallTokens(variant)).filter(set => set.size);
+}
+function historyKeywordScoreMulti(tokenSets, text) {
+  if (!tokenSets?.length) return 0;
+  return Math.max(...tokenSets.map(set => historyKeywordScore(set, text)));
 }
 function explicitMemoryRecallIntent(text) {
   const value = String(text || "");
@@ -12033,14 +12112,16 @@ function retrieveOmittedCurrentChat(windowInfo) {
   const candidates = [...byId.values()];
   if (!candidates.length) return emptyRecallResult("current");
   const queryText = currentMemoryRecallQuery();
-  const q = historyRecallTokens(queryText);
-  if (!q.size && !explicitMemoryRecallIntent(queryText)) return emptyRecallResult("current");
+  const qSets = historyRecallTokensMulti(queryText);
+  const q = new Set(qSets.flatMap(set => [...set]));
+  const timeExplicit = !!recallTimeWindow(queryText);
+  if (!q.size && !explicitMemoryRecallIntent(queryText) && !timeExplicit) return emptyRecallResult("current");
   const explicit = explicitMemoryRecallIntent(queryText);
   const seen = new Set(messages.filter(m => isChatContentMessage(m) && !m._compactedBy).slice(-8)
     .map(m => messageText(m).replace(/\s+/g, " ").trim().toLowerCase()));
   const hits = candidates.map(m => {
     const txt = messageText(m).replace(/\s+/g, " ").trim();
-    const lexical = historyKeywordScore(q, txt);
+    const lexical = historyKeywordScoreMulti(qSets, txt);
     const temporal = recallTimeScore(queryText, m.ts);
     const affinity = recallIntentAffinity(queryText, txt);
     const semantic = recallSemanticAffinity(queryText, txt);
@@ -12049,7 +12130,7 @@ function retrieveOmittedCurrentChat(windowInfo) {
       m, c: currentConv(), txt, s: lexical + temporal + affinity + semantic + speaker,
       lexical, temporal, affinity, semantic, speaker };
   }).filter(x => x.txt.length >= 4 && !x.m._summary && !x.m._event
-    && (x.lexical >= 1 || (explicit && (x.temporal + x.affinity + x.semantic >= 1)))
+    && (x.lexical >= 1 || ((explicit || timeExplicit) && (x.temporal + x.affinity + x.semantic >= 1)))
     && !seen.has(x.txt.toLowerCase()))
     .sort((a, b) => b.s - a.s || (b.m.ts || 0) - (a.m.ts || 0));
   if (typeof mergeSemanticRecallHits === "function" && semanticRecallState?.hits?.length) {
@@ -14147,26 +14228,28 @@ function retrieveCrossChat() {
   const convs = historyRecallConversations().filter(c => c && c.id !== cur.id
     && (cur.space === "roleplay" || c.space !== "roleplay"));
   const queryText = currentMemoryRecallQuery();
-  const q = historyRecallTokens(queryText);
-  if (!q.size && !explicitMemoryRecallIntent(queryText)) return emptyRecallResult("cross");
+  const qSets = historyRecallTokensMulti(queryText);
+  const q = new Set(qSets.flatMap(set => [...set]));
+  const timeExplicit = !!recallTimeWindow(queryText);
+  if (!q.size && !explicitMemoryRecallIntent(queryText) && !timeExplicit) return emptyRecallResult("cross");
   const explicit = explicitMemoryRecallIntent(queryText);
   const hits = [];
   const useMainIndex = cur.space !== "roleplay";
   const indexed = useMainIndex
-    ? indexedMainChatCandidates(convs, q, explicit && !!recallTimeWindow(queryText))
+    ? indexedMainChatCandidates(convs, q, !!recallTimeWindow(queryText))
     : { candidates: convs.flatMap(c => (c.messages || []).map(m => ({ c, m, txt: messageText(m) }))), indexedConversations: 0 };
   for (const row of indexed.candidates) {
     const { c, m } = row;
       if (!isChatContentMessage(m) || m._summary || m._event) continue;
       const txt = row.txt || messageText(m);
       if (!txt || txt.length < 4) continue;
-      const lexical = historyKeywordScore(q, txt);
+      const lexical = historyKeywordScoreMulti(qSets, txt);
       const temporal = recallTimeScore(queryText, m.ts);
       const affinity = recallIntentAffinity(queryText, txt);
       const semantic = recallSemanticAffinity(queryText, txt);
       const speaker = recallSpeakerAuthority(queryText, m);
       const s = lexical + temporal + affinity + semantic + speaker;
-      if (lexical >= 1 || (explicit && (temporal + affinity + semantic >= 1))) hits.push({
+      if (lexical >= 1 || ((explicit || timeExplicit) && (temporal + affinity + semantic >= 1))) hits.push({
         key: "cross:" + c.id + ":" + (m.id || normalizedPromptFact(txt).slice(0, 80)),
         s, speaker, ts: m.ts || c.updatedAt || 0,
         who: m.rpSpeakerName || (m.role === "user" ? (c.rpProject?.userRole || settings.userName || "我") : (c.rpProject?.actorName || settings.aiName || "当前角色")),
@@ -14469,27 +14552,29 @@ function searchHistoryRecall(query) {
   const roleplayIntent = /(?:剧场|剧情|剧本|角色卡|演出|演戏|戏内|导演|男主|女主)/.test(String(query || ""));
   const convs = historyRecallConversations().filter(c => c
     && (cur.space === "roleplay" || roleplayIntent || c.space !== "roleplay"));
-  const q = historyRecallTokens(query || "");
-  if (!q.size && !explicitMemoryRecallIntent(query)) return { text: "（没给出有效的搜索关键词）", sources: [] };
+  const qSets = historyRecallTokensMulti(query || "");
+  const q = new Set(qSets.flatMap(set => [...set]));
+  const timeExplicit = !!recallTimeWindow(query || "");
+  if (!q.size && !explicitMemoryRecallIntent(query) && !timeExplicit) return { text: "（没给出有效的搜索关键词）", sources: [] };
   const explicit = explicitMemoryRecallIntent(query);
   const hits = [];
   const currentQuestion = [...messages].reverse().find(m => m?.role === "user" && !m._event && !m._summary);
   const useMainIndex = cur.space !== "roleplay" && !roleplayIntent;
   const indexed = useMainIndex
-    ? indexedMainChatCandidates(convs, q, explicit && !!recallTimeWindow(query))
+    ? indexedMainChatCandidates(convs, q, !!recallTimeWindow(query))
     : { candidates: convs.flatMap(c => (c.messages || []).map(m => ({ c, m, txt: messageText(m) }))), indexedConversations: 0 };
   for (const row of indexed.candidates) {
       const { c, m } = row;
       if (!isChatContentMessage(m) || m._summary || m._event || m === currentQuestion) continue;
       const txt = row.txt || messageText(m);
       if (!txt || txt.length < 4) continue;
-      const lexical = historyKeywordScore(q, txt);
+      const lexical = historyKeywordScoreMulti(qSets, txt);
       const temporal = recallTimeScore(query, m.ts);
       const affinity = recallIntentAffinity(query, txt);
       const semantic = recallSemanticAffinity(query, txt);
       const speaker = recallSpeakerAuthority(query, m);
       const s = lexical + temporal + affinity + semantic + speaker;
-      if (lexical >= 1 || (explicit && (temporal + affinity + semantic >= 1))) hits.push({ key: c.id + ":" + m.id, s, ts: m.ts || c.updatedAt || 0,
+      if (lexical >= 1 || ((explicit || timeExplicit) && (temporal + affinity + semantic >= 1))) hits.push({ key: c.id + ":" + m.id, s, ts: m.ts || c.updatedAt || 0,
         speaker,
         who: m.rpSpeakerName || (m.role === "user" ? (c.rpProject?.userRole || settings.userName || "我") : (c.rpProject?.actorName || settings.aiName || "当前角色")),
         title: c.title || "对话", txt, isCur: c.id === cur.id, m, c });
@@ -16744,7 +16829,7 @@ function deletePersonProfile(id) {
 // 按意思找旧聊天、长期记忆和人物事件（OpenAI 兼容 /embeddings，默认 BAAI/bge-m3）。
 // 开关关闭或没选渠道时整段不工作，召回行为与 v354 完全一样。
 // 向量只存在本机单独的 IndexedDB（jyc_semantic_recall / vectors），int8 压缩，
-// key = 模型|内容哈希，内容没变就不重复嵌入。主聊天才用；剧场片段不建索引也不召回。
+// key = 模型|内容哈希，内容没变就不重复嵌入。主聊天和剧场都用；剧场只在本窗口内召回（1.0.41）。
 const SEMANTIC_RECALL_THRESHOLD = 0.55;      // 余弦相似度低于此值一律不用，避免硬塞不相关内容
 const SEMANTIC_RECALL_TOP_K = 8;             // 每轮最多取 8 段语义候选
 const SEMANTIC_RECALL_WEIGHT_BASE = 3;       // 过阈值的语义分起点（关键词每命中一个词约 1–2 分）
@@ -16766,7 +16851,7 @@ const SEMANTIC_CHUNK_MIN_CHARS = 300;
 const SEMANTIC_CHUNK_MAX_CHARS = 600;
 const SEMANTIC_CHUNK_MAX_MSGS = 4;
 const SEMANTIC_MESSAGE_CLIP = 600;
-const SEMANTIC_OPEN_TAIL_MS = 6 * 60 * 60 * 1000; // 还在长的最后一段：6 小时没新消息才建
+const SEMANTIC_OPEN_TAIL_MS = 30 * 60 * 1000; // 还在长的最后一段：30 分钟没新消息才建（原来 6 小时）
 const SEMANTIC_DEFAULT_MODEL = "BAAI/bge-m3";
 const SEMANTIC_DB_NAME = "jyc_semantic_recall";
 const SEMANTIC_DB_STORE = "vectors";
@@ -16823,11 +16908,11 @@ function semanticDay(ts) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 // 一个窗口切成片段：相邻 2–4 条一段，约 300–600 字，不跨天。含已归档（_compactedBy）原文。
-function semanticConversationChunks(conv) {
+function semanticConversationChunks(conv, includeOpenTail = false) {
   const msgs = Array.isArray(conv?.messages) ? conv.messages : [];
   const last = msgs[msgs.length - 1];
   const lastLen = typeof last?.content === "string" ? last.content.length : Array.isArray(last?.content) ? last.content.length : 0;
-  const sig = msgs.length + "|" + (last?.id || "") + "|" + lastLen;
+  const sig = msgs.length + "|" + (last?.id || "") + "|" + lastLen + "|" + (includeOpenTail ? "tail" : "");
   const cached = semanticChunkCache.get(conv);
   if (cached && cached.sig === sig && cached.msgs === msgs) return cached.chunks;
   const chunks = [];
@@ -16860,9 +16945,10 @@ function semanticConversationChunks(conv) {
       || (cur.rows.length >= 2 && cur.chars >= SEMANTIC_CHUNK_MIN_CHARS)) { cur.complete = true; close(); }
   }
   if (cur) {
-    // 最后一段还在长：最近 6 小时有新消息就先不建，免得每来一句都重新嵌入。
+    // 最后一段还在长：默认等 30 分钟没新消息才建，免得每来一句都重新嵌入；
+    // 当前窗口的最后一段由 runSemanticIndexBuild 显式要走，不等。
     const lastTs = Number(cur.msgs[cur.msgs.length - 1].ts) || 0;
-    if (lastTs && Date.now() - lastTs >= SEMANTIC_OPEN_TAIL_MS) close(); else cur = null;
+    if (includeOpenTail || (lastTs && Date.now() - lastTs >= SEMANTIC_OPEN_TAIL_MS)) close(); else cur = null;
   }
   semanticChunkCache.set(conv, { sig, msgs, chunks });
   return chunks;
@@ -17088,6 +17174,26 @@ async function runSemanticIndexBuild() {
 
 // ---- 每轮召回 ----
 function semanticQueryText() {
+  // 复用关键词路的 discourse tail（最近 4 条用户话 + 当前追问）：指代追问（“那后来呢”）本身没有关键词，
+  // 但前文有——以前这里直接 return ""，语义路就跳过了。
+  // 关键词路的函数不在语义区段里时（回归沙箱只抽这一段），退回旧做法：直接从当前 messages 取最近用户话。
+  const recallQuery = typeof currentMemoryRecallQuery === "function" ? currentMemoryRecallQuery() : null;
+  if (recallQuery) {
+    const latest = recallLatestUserText(recallQuery);
+    // “好呀/嗯嗯/晚安” 这类没有关键词的短句不查，省一次请求也不硬塞旧文；
+    // 但指代追问不跳过（它靠前文找回主语）。
+    if (!historyRecallTokens(latest).size && !referentialRecallFollowUp(latest)) return "";
+    // discourse tail 在前、最新追问在后；截断时保住最新追问。
+    const text = recallQuery.replace(/当前追问：/g, "");
+    if (text.length <= 500) return text;
+    const lines = text.split("\n").filter(Boolean);
+    let out = latest;
+    for (let i = lines.length - 2; i >= 0; i--) {
+      const line = lines[i];
+      if (line && line !== latest && out.length + line.length + 1 <= 500) out = line + "\n" + out;
+    }
+    return clipUnicodeChars(out, 500);
+  }
   const list = typeof messages !== "undefined" && Array.isArray(messages) ? messages : [];
   const users = list.filter(m => m && m.role === "user" && !m._event && !m._summary && messageText(m).trim());
   const latest = users[users.length - 1];
@@ -17099,6 +17205,20 @@ function semanticQueryText() {
   const parts = previous && Array.from(latestText).length < 60
     ? [messageText(previous).replace(/\s+/g, " ").trim(), latestText] : [latestText];
   return clipUnicodeChars(parts.filter(Boolean).join("\n"), 500);
+}
+// 语义查询的多问法变体：主查询 + 1 个变体（各 ≤500 字，最多 2 个，省 embedding 次数）。
+function semanticQueryVariants() {
+  const primary = semanticQueryText();
+  if (!primary) return [];
+  const out = [primary];
+  // 多问法变体来自关键词路（区段外）；回归沙箱里没有它时只用主查询。
+  const variants = typeof memoryRecallQueryVariants === "function" ? memoryRecallQueryVariants() : [];
+  for (const variant of variants) {
+    const clipped = clipUnicodeChars(String(variant || "").replace(/当前追问：/g, ""), 500);
+    if (clipped && clipped !== primary && !out.includes(clipped)) out.push(clipped);
+    if (out.length >= 2) break;
+  }
+  return out;
 }
 function semanticRank(queryUnit, cache, model, historyWindow) {
   const cur = typeof currentConv === "function" ? currentConv() : null;
@@ -17134,20 +17254,33 @@ async function prepareSemanticRecall(historyWindow) {
   try {
     const result = await semanticTimeout((async () => {
       const cache = await semanticLoadCache();
-      if (!cache.size) return { cache, vector: null };
-      const cacheKey = model + "|" + query;
-      let vector = semanticQueryCache.get(cacheKey);
-      if (!vector) {
-        const [raw] = await semanticEmbed([query], { profile: provider, model, timeoutMs: SEMANTIC_QUERY_TIMEOUT_MS });
-        vector = semanticNormalize(raw);
-        semanticQueryCache.set(cacheKey, vector);
-        while (semanticQueryCache.size > 8) semanticQueryCache.delete(semanticQueryCache.keys().next().value);
+      if (!cache.size) return { cache, vectors: [] };
+      // 多问法：主查询 + 1 个变体分别嵌向量，按 chunk 取最高相似度合并。
+      const queries = semanticQueryVariants();
+      const vectors = [];
+      for (const q of queries) {
+        const cacheKey = model + "|" + q;
+        let vector = semanticQueryCache.get(cacheKey);
+        if (!vector) {
+          const [raw] = await semanticEmbed([q], { profile: provider, model, timeoutMs: SEMANTIC_QUERY_TIMEOUT_MS });
+          vector = semanticNormalize(raw);
+          semanticQueryCache.set(cacheKey, vector);
+          while (semanticQueryCache.size > 8) semanticQueryCache.delete(semanticQueryCache.keys().next().value);
+        }
+        vectors.push(vector);
       }
-      return { cache, vector };
+      return { cache, vectors };
     })(), SEMANTIC_QUERY_TIMEOUT_MS);
-    if (!result.vector) state.status = "empty";
+    if (!result.vectors.length) state.status = "empty";
     else {
-      state.hits = semanticRank(result.vector, result.cache, model, historyWindow);
+      const merged = new Map();
+      for (const vector of result.vectors) {
+        for (const hit of semanticRank(vector, result.cache, model, historyWindow)) {
+          const key = hit.chunk.hash;
+          if (!merged.has(key) || merged.get(key).sim < hit.sim) merged.set(key, hit);
+        }
+      }
+      state.hits = [...merged.values()].sort((a, b) => b.sim - a.sim).slice(0, SEMANTIC_RECALL_TOP_K);
       state.top = state.hits.length ? state.hits[0].sim : 0;
     }
   } catch (error) {
@@ -17809,6 +17942,7 @@ function delMemEntry(id) {
   entry.archivedAutoInject = entry.autoInject !== false;
   entry.autoInject = false;
   entry.updatedAt = entry.archivedAt;
+  markMemSummaryStale();
   saveSettings(); renderMemList(); showToast("已移出当前记忆，可在历史中恢复");
 }
 function restoreMemEntry(id) {
@@ -17821,6 +17955,7 @@ function restoreMemEntry(id) {
   delete entry.archivedAt;
   delete entry.archivedReason;
   delete entry.archivedAutoInject;
+  markMemSummaryStale();
   saveSettings(); renderMemList(); showToast("记忆已恢复");
 }
 function toggleMemCore(id) {
@@ -17862,9 +17997,14 @@ function editMemEntry(id) {
         return;
       }
     }
+    // 改之前把旧版推进 history（最多 5 版），改错了还能找回来。
+    e.history = Array.isArray(e.history) ? e.history : [];
+    e.history.push({ text: e.text, at: e.updatedAt || e.recordedAt || Date.now() });
+    if (e.history.length > 5) e.history = e.history.slice(-5);
     e.text = v.trim(); e.kind = inferMemoryKind(e.text); e.tags = localMemoryTags(e.text, e.kind);
     e.authority = "user_confirmed"; e.confidence = 1; e.updatedAt = Date.now();
     e.source = "manual-edit"; e.schemaVersion = MEMORY_ENTRY_SCHEMA_VERSION;
+    markMemSummaryStale();
     saveSettings(); renderMemList();
   }
 }
@@ -17947,6 +18087,65 @@ function reactivateDerivedForMessages(restoredMessages) {
   if (memories || diary) saveSettings();
   return { memories, diary };
 }
+// 记忆改了，人物速写（memSummary）和 Notion 缓存还是旧的：先标记“待同步”，
+// 记忆库里给个“同步速写”按钮点一下重生成；不要静默地两头各信一半。
+function markMemSummaryStale() {
+  settings.memSummaryStale = true;
+  settings.memSummaryStaleAt = Date.now();
+}
+// Notion 与本地记忆的冲突检测：同一事实两边说法不一样（措辞更新或极性翻转），
+// 标出来等用户点一下采纳，不自动覆盖。完全相同的不算冲突。
+function detectNotionConflicts(lines) {
+  const local = activeMemoryEntries();
+  const conflicts = [];
+  const seenLocal = new Set();
+  for (const line of lines || []) {
+    const fact = normalizedPromptFact(line);
+    if (!fact || fact.length < 8) continue;
+    for (const entry of local) {
+      if (seenLocal.has(entry.id)) continue;
+      const localFact = normalizedPromptFact(entry.text);
+      if (!localFact || localFact === fact) continue;
+      const tokensA = memTokens(fact), tokensB = memTokens(localFact);
+      let shared = 0;
+      tokensA.forEach(token => { if (tokensB.has(token)) shared++; });
+      const overlap = shared / Math.max(1, Math.min(tokensA.size, tokensB.size));
+      if (memoryFactNearDuplicate(line, [entry]) || overlap >= 0.6) {
+        conflicts.push({ notionText: String(line).trim().slice(0, 400), localId: entry.id, localText: entry.text, at: Date.now() });
+        seenLocal.add(entry.id);
+        break;
+      }
+    }
+    if (conflicts.length >= 10) break;
+  }
+  return conflicts;
+}
+function adoptNotionConflict(index) {
+  const list = Array.isArray(settings.notionConflicts) ? settings.notionConflicts : [];
+  const conflict = list[Number(index)];
+  if (!conflict) return;
+  list.splice(Number(index), 1);
+  const entry = memList().find(item => item.id === conflict.localId);
+  if (entry && memoryEntryIsActive(entry) && entry.text !== conflict.notionText) {
+    entry.history = Array.isArray(entry.history) ? entry.history : [];
+    entry.history.push({ text: entry.text, at: entry.updatedAt || entry.recordedAt || Date.now() });
+    if (entry.history.length > 5) entry.history = entry.history.slice(-5);
+    entry.text = conflict.notionText;
+    entry.kind = inferMemoryKind(entry.text);
+    entry.tags = localMemoryTags(entry.text, entry.kind);
+    entry.authority = "user_confirmed"; entry.confidence = 1; entry.updatedAt = Date.now();
+    entry.source = "notion-adopt"; entry.schemaVersion = MEMORY_ENTRY_SCHEMA_VERSION;
+    markMemSummaryStale();
+    showToast("已按 Notion 的版本更新记忆");
+  } else {
+    showToast("这条本地记忆已经变了，冲突已忽略");
+  }
+  saveSettings(); renderMemList();
+}
+function dismissNotionConflict(index) {
+  const list = Array.isArray(settings.notionConflicts) ? settings.notionConflicts : [];
+  if (list[Number(index)]) { list.splice(Number(index), 1); saveSettings(); renderMemList(); }
+}
 // Ask the model to synthesize a concise "person sketch" from the memory库 + recent chat.
 async function generateMemSummary() {
   if (!memoryRuntimeConfig().apiKey) { showToast("请先给记忆模型选择一个已填写 Key 的接口"); return; }
@@ -17962,12 +18161,17 @@ async function generateMemSummary() {
     const out = await completeOnce(sys, usr, 1200, true);
     if (out && out.trim()) {
       settings.memSummary = out.trim();
+      settings.memSummaryStale = false; delete settings.memSummaryStaleAt;
       if ($("memSummary")) $("memSummary").value = settings.memSummary;
       saveSettings();
       showToast("✨ 记忆摘要已生成，可再手动微调");
     } else showToast("没生成出内容，再试一次？");
   } catch (e) { showToast("生成失败：" + (e.message || e)); }
   finally { if (btn) { btn.disabled = false; btn.textContent = "让 TA 总结"; } }
+}
+function toggleMemHistory(id) {
+  const el = $("mem-hist-" + id); if (!el) return;
+  el.style.display = el.style.display === "none" ? "" : "none";
 }
 // Collapse/expand a card body by id (used by the 记忆条目 / Notion cards).
 function foldCard(id, btn) {
@@ -18005,16 +18209,25 @@ function renderMemList() {
   const historyN = memList().length - active.length;
   if ($("mem-count")) $("mem-count").textContent = active.length + " 条（🔒锁定 " + lockedN + " · ⭐核心 " + coreN
     + (historyN ? " · 历史 " + historyN : "") + "）";
-  box.innerHTML = list.map(e => `
+  // 记忆改过、人物速写还没同步：给个“同步速写”按钮；Notion 那边说法不一样的，列出来等她点一下。
+  const staleBanner = settings.memSummaryStale
+    ? `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;">⚠️ 记忆改过，人物速写还没同步 <button class="mini-btn" style="margin-left:auto;flex-shrink:0;" onclick="generateMemSummary()">同步速写</button></div>` : "";
+  const notionConflicts = Array.isArray(settings.notionConflicts) ? settings.notionConflicts : [];
+  const conflictBanner = notionConflicts.length
+    ? `<div style="display:flex;flex-direction:column;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;">` + notionConflicts.map((c, i) => `<div><div>📝 Notion 有新版：${escapeHtml(c.notionText)}</div><div class="hint">本地现在是：${escapeHtml(c.localText)}</div><div style="display:flex;gap:6px;margin-top:4px;"><button class="mini-btn" onclick="adoptNotionConflict(${i})">采纳 Notion 版</button><button class="mini-btn" onclick="dismissNotionConflict(${i})">忽略</button></div></div>`).join("") + `</div>` : "";
+  const rows = list.map(e => `
     <div class="mem-row${e.locked && memoryEntryIsActive(e) ? " locked" : (e.core && memoryEntryIsActive(e) ? " core" : "")}${memoryEntryIsActive(e) ? "" : " inactive"}">
       <button class="mem-lock${e.locked && memoryEntryIsActive(e) ? " active" : ""}" title="${memoryEntryIsActive(e) ? (e.locked ? "解除高权重锁定" : "高权重锁定：每轮必带且不参与冷却") : "历史版本，不再注入"}" onclick="toggleMemLock('${e.id}')">${e.locked && memoryEntryIsActive(e) ? "🔒" : "🔓"}</button>
       <button class="mem-star" title="${memoryEntryIsActive(e) ? (e.core ? "核心记忆（每次都带）" : "设为核心（每次都带）") : "历史版本，不再注入"}" onclick="toggleMemCore('${e.id}')">${e.core && memoryEntryIsActive(e) ? "⭐" : "☆"}</button>
       <span class="mem-text" onclick="editMemEntry('${e.id}')">${escapeHtml(e.text)}</span>
       <span class="mem-meta">${memoryKindLabel(e.kind)} · ${memoryAuthorityLabel(e.authority)}${Array.isArray(e.tags) && e.tags.length ? " · " + escapeHtml(e.tags.filter(tag => tag.axis !== "topic").slice(0, 3).map(tag => "#" + tag.value).join(" ")) : ""}</span>
+      ${Array.isArray(e.history) && e.history.length ? `<button class="mem-hist" title="查看修改历史（共 ${e.history.length} 版）" onclick="toggleMemHistory('${e.id}')">📜${e.history.length}</button>` : ""}
       ${memoryEntryIsActive(e) ? "" : `<span class="mem-status">${e.status === "superseded" ? "旧版" : e.status === "archived" ? "已归档" : "已失效"}</span>`}
       ${memoryEntryIsActive(e) ? `<button class="mem-del" title="移出当前记忆（可恢复）" onclick="delMemEntry('${e.id}')">✕</button>`
         : e.status === "archived" ? `<button class="mem-del" title="恢复" onclick="restoreMemEntry('${e.id}')">↩</button>` : ""}
-    </div>`).join("") || `<div class="hint">${q ? "没搜到～" : "还没有记忆，下面加一条，或开启「自动记忆」。"}</div>`;
+    </div>${Array.isArray(e.history) && e.history.length ? `
+    <div class="mem-hist-list" id="mem-hist-${e.id}" style="display:none;margin:-2px 0 4px 30px;font-size:12px;color:var(--muted);line-height:1.6;">${e.history.map((h, i) => `<div>${i + 1}. ${escapeHtml(h.text)}${h.at ? ` <span class="hint">（${formatRecallTime(h.at)}）</span>` : ""}</div>`).join("")}</div>` : ""}`).join("");
+  box.innerHTML = staleBanner + conflictBanner + (rows || `<div class="hint">${q ? "没搜到～" : "还没有记忆，下面加一条，或开启「自动记忆」。"}</div>`);
 }
 async function organizeMemories(btn) {
   const list = activeMemoryEntries();
@@ -18063,6 +18276,7 @@ async function organizeMemories(btn) {
       oldEntry.supersededAt = now;
       memList().push(replacement);
     });
+    markMemSummaryStale();
     saveSettings(); renderMemList(); showToast("✨ 记忆已整理");
   } catch (e) { showToast("检查失败：" + (e.message || e)); }
   finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
@@ -18141,6 +18355,8 @@ async function pullNotionMemory() {
   settings.notionCache = text;
   settings.notionPages = subPages;
   settings.notionCacheAt = Date.now();
+  // 同步时顺手比对：Notion 里与本地说法不一致的行，标出来让用户点一下采纳（不自动覆盖）。
+  settings.notionConflicts = detectNotionConflicts(lines);
   saveSettings();
   return { text, count: lines.length, pages: subPages.length };
 }
@@ -20877,6 +21093,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (capturedPlot) consumeRoleplayTemporaryPlot(replyConv, capturedPlot);
     await maybeAutoCompactConversation();
     if (!roleplayGroupRun) void maybeAutoExtractRoleplayMemories(replyConv);
+    if (!roleplayGroupRun) void maybeAutoExtractMainChatMemories(replyConv);
   }
   if (replied && typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(SEMANTIC_AFTER_REPLY_DELAY_MS);
   return replied;
@@ -21875,6 +22092,7 @@ function syncSettingsToUI() {
   if (typeof renderSemanticRecallCard === "function") renderSemanticRecallCard();
   $("crossChat").checked = settings.crossChat !== false;
   $("crossSearch").checked = settings.crossSearch !== false;
+  if ($("mainChatMemoryAutoExtract")) $("mainChatMemoryAutoExtract").checked = settings.mainChatMemoryAutoExtract !== false;
   $("historyRecallScope").value = settings.historyRecallScope === "role" ? "role" : "all";
   $("historyRecallAliases").value = settings.historyRecallAliases || "";
   $("webSearch").checked = !!settings.webSearch;
@@ -22161,6 +22379,7 @@ function readSettingsFromUI() {
   settings.memSummary = $("memSummary").value;
   settings.crossChat = $("crossChat").checked;
   settings.crossSearch = $("crossSearch").checked;
+  if ($("mainChatMemoryAutoExtract")) settings.mainChatMemoryAutoExtract = $("mainChatMemoryAutoExtract").checked;
   settings.historyRecallScope = $("historyRecallScope").value === "role" ? "role" : "all";
   settings.historyRecallAliases = $("historyRecallAliases").value.slice(0, 4000);
   settings.webSearch = $("webSearch").checked;
@@ -23013,6 +23232,7 @@ async function init() {
   window.__jycMark?.("启动：读取记录");
   await loadState();
   scheduleMainChatRecallIndexWarmup();
+  scheduleMemoryHealthCheck();
   scheduleSemanticIndex(SEMANTIC_STARTUP_DELAY_MS); // v355：开着才排队，约 60 秒后后台建，不卡启动
   window.__jycMark?.("启动：界面");
   if (!window.__jycSafeBoot) await restoreChatBackground();
@@ -24300,6 +24520,90 @@ async function maybeAutoExtractRoleplayMemories(conv = currentConv()) {
   if (!memoryRuntimeConfig().apiKey) return false;
   try { await extractRoleplaySceneMemories(conv, { automatic: true }); return true; }
   catch (error) { console.warn("RP automatic memory extraction failed", error); return false; }
+}
+// ============ 主聊天自动提炼长期事实（与剧场版同款思路，写进记忆库 memEntries） ============
+// 每攒够 mainChatMemoryAutoEvery 条未提炼正文，回复后空闲时跑一次；抽出来的 authority
+// 标 model_derived（默认不进已确认层），查重走 memoryFactNearDuplicate（addMemEntry source "event"）。
+const MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT = 40;
+let mainChatMemoryRun = false;
+function mainChatMemoryMessages(conv) {
+  return (conv?.messages || []).filter(message => isChatContentMessage(message) && !message._summary && !message._event);
+}
+function mainChatMemoryScannedCount(conv) {
+  return Math.min(Number(conv?._mainMemoryScannedCount) || 0, mainChatMemoryMessages(conv).length);
+}
+async function extractMainChatMemories(conv, options = {}) {
+  const automatic = options.automatic === true;
+  if (!conv || isRoleplayConversation(conv)) throw new Error("没有找到这个主聊天窗口");
+  if (automatic && conv.id !== currentId) throw new Error("请先打开这个窗口再提取记忆");
+  if (abortController || replyBooting || roleplayGroupRun) throw new Error("等当前回复结束后再提取记忆");
+  if (mainChatMemoryRun) return { added: 0, candidates: 0, busy: true };
+  const runtime = memoryRuntimeConfig();
+  if (!runtime.apiKey) throw new Error("先在记忆模型 API 里配置 API Key");
+  const allRows = mainChatMemoryMessages(conv);
+  const scanned = mainChatMemoryScannedCount(conv);
+  const pending = allRows.slice(scanned, scanned + 100);
+  if (pending.length < 2) return { added: 0, candidates: 0, total: activeMemoryEntries().length, pending: 0 };
+  const transcript = pending.map(message => `${message.role === "user" ? (settings.userName || "她") : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");
+  const existing = activeMemoryEntries().slice(-12).map(e => "- " + e.text).join("\n") || "（暂无）";
+  mainChatMemoryRun = true;
+  try {
+    const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼值得长期记住的事实。",
+      "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
+      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}]}。最多 10 条；没有新增时 memories 为空数组。"].join("\n\n");
+    const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
+    let extracted = [];
+    try {
+      const out = await completeOnce(systemText, userText, 2600, true);
+      extracted = parseRoleplayLongMemoryExtraction(out).map(item => item.text).filter(Boolean);
+    } catch (error) {
+      if (maintenanceQuotaError(error) || maintenanceBalanceError(error)) {
+        // 额度不足不硬调：只推进游标，不写记忆，下次不再重复提炼同一批。
+        conv._mainMemoryScannedCount = scanned + pending.length;
+        conv.updatedAt = Date.now(); saveConversations();
+        return { added: 0, candidates: 0, quotaSkipped: true };
+      }
+      throw error;
+    }
+    const sourceMessageIds = pending.map(m => m.id).filter(Boolean);
+    let added = 0;
+    for (const text of extracted) {
+      const ok = addMemEntry(text, false, "event", { authority: "model_derived", confidence: 0.72, sourceConvId: conv.id, sourceMessageIds, sourceType: "auto-main" });
+      if (ok) added++;
+    }
+    conv._mainMemoryScannedCount = scanned + pending.length;
+    conv.updatedAt = Date.now(); saveConversations();
+    return { added, candidates: extracted.length, total: activeMemoryEntries().length };
+  } finally {
+    mainChatMemoryRun = false;
+  }
+}
+async function maybeAutoExtractMainChatMemories(conv = currentConv()) {
+  if (!conv || isRoleplayConversation(conv) || abortController || replyBooting || roleplayGroupRun || mainChatMemoryRun) return false;
+  if (settings.mainChatMemoryAutoExtract === false) return false;
+  if (!memoryRuntimeConfig().apiKey) return false;
+  const pendingCount = mainChatMemoryMessages(conv).length - mainChatMemoryScannedCount(conv);
+  const threshold = Math.max(10, Math.min(200, Number(settings.mainChatMemoryAutoEvery) || MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT));
+  if (pendingCount < threshold) return false;
+  const run = () => { extractMainChatMemories(conv, { automatic: true }).catch(error => console.warn("main chat automatic memory extraction failed", error)); };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => run(), { timeout: 8000 });
+  else setTimeout(run, 1500);
+  return true;
+}
+// 记忆库里的手动按钮：马上提炼当前主聊天窗口（不用等攒够 40 条）。
+async function extractMainChatMemoriesNow(btn) {
+  const conv = currentConv();
+  if (!conv || isRoleplayConversation(conv)) { showToast("先打开一个主聊天窗口"); return; }
+  if (!memoryRuntimeConfig().apiKey) { showToast("先给记忆模型选择一个已填写 Key 的接口"); return; }
+  const old = btn?.textContent || "";
+  if (btn) { btn.disabled = true; btn.textContent = "提炼中…"; }
+  try {
+    const result = await extractMainChatMemories(conv, { automatic: false });
+    if (result?.busy) { showToast("正在提炼，稍等一下"); return; }
+    if (result?.quotaSkipped) { showToast("额度不足，本批先跳过，下次不再重复提炼"); return; }
+    showToast(result?.added ? `✨ 提炼出 ${result.added} 条新记忆` : "没有提炼出新记忆");
+  } catch (error) { showToast("提炼失败：" + (error?.message || error)); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
 }
 function roleplaySceneFromCurrent(source) {
   if (!source || !isRoleplayConversation(source)) return null;
