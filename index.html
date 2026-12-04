@@ -14328,6 +14328,10 @@ function clipMemoryContextBlock(text, maxChars) {
   }
   return out.join("\n").trim();
 }
+// Latest inspection receipt, kept across app restarts so the lane list stays
+// visible after reopening. Only the newest round is kept; the session copy in
+// sessionStorage stays the source of truth while the app is running.
+const MEMORY_INSPECTION_LAST_KEY = "jyc_memory_inspection_last_v1";
 function rememberMemoryInspection(auditBlocks, selectedBlocks, used, duplicateLines) {
   const selectedByKey = new Map((selectedBlocks || []).map(block => [block.key, block.text]));
   const payload = {
@@ -14345,6 +14349,7 @@ function rememberMemoryInspection(auditBlocks, selectedBlocks, used, duplicateLi
   };
   lastMemoryInspection = payload;
   try { sessionStorage.setItem("jyc_memory_inspection_v1", JSON.stringify(payload)); } catch (_) {}
+  try { localStorage.setItem(MEMORY_INSPECTION_LAST_KEY, JSON.stringify(payload)); } catch (_) {}
   if (typeof $ === "function" && typeof renderMemoryInspection === "function") renderMemoryInspection();
 }
 function memoryPromptFingerprint(text) {
@@ -14362,12 +14367,26 @@ function currentMemoryInspection() {
     const parsed = JSON.parse(sessionStorage.getItem("jyc_memory_inspection_v1") || "null");
     if (parsed && Array.isArray(parsed.blocks)) lastMemoryInspection = parsed;
   } catch (_) {}
+  if (!lastMemoryInspection) {
+    // No receipt yet this session: fall back to the latest round kept in
+    // localStorage so the lane list survives an app restart. Marked stale so
+    // the UI never passes it off as this round's assembly.
+    try {
+      const parsed = JSON.parse(localStorage.getItem(MEMORY_INSPECTION_LAST_KEY) || "null");
+      if (parsed && Array.isArray(parsed.blocks)) { parsed.fromPreviousSession = true; lastMemoryInspection = parsed; }
+    } catch (_) {}
+  }
   return lastMemoryInspection;
 }
 function memoryInspectionTime(timestamp) {
   if (!timestamp) return "";
   const d = new Date(timestamp);
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function memoryInspectionDateTime(timestamp) {
+  if (!timestamp) return "";
+  const d = new Date(timestamp);
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + memoryInspectionTime(timestamp);
 }
 function renderMemoryInspection() {
   const box = $("memory-inspection-view"); if (!box) return;
@@ -14377,7 +14396,9 @@ function renderMemoryInspection() {
     return;
   }
   const roleMismatch = receipt.roleId && activeRole()?.id && receipt.roleId !== activeRole().id;
-  const heading = roleMismatch ? `上一轮属于 ${escapeHtml(receipt.roleName || "其他角色")}`
+  const heading = receipt.fromPreviousSession
+    ? `上一次记录 · ${escapeHtml(receipt.roleName || "其他角色")} · ${memoryInspectionDateTime(receipt.createdAt)}`
+    : roleMismatch ? `上一轮属于 ${escapeHtml(receipt.roleName || "其他角色")}`
     : `${escapeHtml(receipt.roleName || settings.aiName || "当前角色")} · ${memoryInspectionTime(receipt.createdAt)}`;
   const lanes = receipt.blocks.map(block => {
     const recall = block.recallCandidates ? ` · 召回 ${block.recallSelected || 0} / 候选 ${block.recallCandidates}` : "";
@@ -14393,7 +14414,8 @@ function renderMemoryInspection() {
     </details>`;
   }).join("");
   box.innerHTML = `<div class="memory-inspection-summary"><div><strong>${heading}</strong><span>记忆预算 ${receipt.used || 0}/${receipt.budget || MEMORY_CONTEXT_CHAR_BUDGET} 字${receipt.duplicateLines ? ` · 去重 ${receipt.duplicateLines} 行` : ""}${receipt.fingerprint ? ` · 指纹 ${escapeHtml(receipt.fingerprint)}` : ""}</span></div></div>
-    ${receipt.query ? `<div class="hint" style="margin-top:8px;">本轮召回依据：${escapeHtml(receipt.query)}</div>` : ""}
+    ${receipt.fromPreviousSession ? `<div class="hint" style="margin-top:8px;">这是上一次会话留下的记录，重启后仍会显示；和当前角色说一句话后会更新为本轮记录。</div>` : ""}
+    ${receipt.query ? `<div class="hint" style="margin-top:8px;">${receipt.fromPreviousSession ? "上一次召回依据" : "本轮召回依据"}：${escapeHtml(receipt.query)}</div>` : ""}
     <div class="memory-inspection-list">${lanes}</div>`;
 }
 function buildBoundedMemoryContext(historyWindow) {
