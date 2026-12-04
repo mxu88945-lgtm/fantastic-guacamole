@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-04｜磨砂气泡正文横向铺展（v1.0.65，sw v466）
+- `frostbubble` 主题主聊天的角色长正文气泡在保留消息列表安全边距的基础上向左右各外扩 8px，减少两侧空缝；用户气泡和其他主题不变。
+- 回归为 `scripts/theme-regression.mjs`，旧回归的 Service Worker 断言同步到 `role-chat-cache-v466`。提交前运行 `python3 scripts/inject-weather-time.py --strip index.html`，不提交 `dist/`。
+
 ## 2026-12-02｜读图 / 文生图「获取模型」（1.0.63，sw v464）
 - 两栏的模型输入框右侧加「获取模型」按钮（model-fetch-btn 样式）。`fetchAuxModels(kind)` 按 `resolveAuxEndpoint(kind)` 取地址+Key：选了渠道 → `pullProviderModels`（会更新该渠道缓存 modelList）；手动填写 → 新的 `listProviderModels`（只拉不存；格式按地址猜 gemini/anthropic/openai，没填自己的地址时跟主渠道类型）。
 - 拉到后在输入框下出现原生 `<select>`（iPhone 滚轮，长列表友好），同时刷新 datalist；选中只写 `settings.visionModel/imageModel` 并 saveSettings，不调用 readSettingsFromUI，不改任何渠道的聊天模型或窗口模型。输入框仍可手填。

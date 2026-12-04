@@ -162,8 +162,8 @@ ok(html.includes('settings.themeName === "frostbubble"')
   && html.includes('settings.accent = "#8d83b5";'),
   'the persisted legacy rose accent is not migrated for existing frosted-theme users')
 ok(html.includes('html[data-theme-key="frostbubble"] .msg.flat.assistant .bubble {')
-  && html.includes('width: 100%;\n    max-width: 100%;\n    padding: 14px 17px;'),
-  'frosted assistant long-form card no longer fills the flat layout')
+  && html.includes('width: calc(100% + 16px);\n    max-width: none;\n    margin-left: -8px;\n    padding: 14px 17px;'),
+  'frosted assistant long-form card no longer fills the flat layout with the intended edge clearance')
 ok(html.includes('html[data-theme-key="frostbubble"] .msg.flat.user .bubble {')
   && html.includes('max-width: min(88%, 720px);'),
   'frosted user bubble no longer hugs shorter messages')
@@ -220,7 +220,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v465";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v466";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
