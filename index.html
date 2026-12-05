@@ -582,6 +582,8 @@
   .people-add { display:flex; gap:6px; }
   .people-add input { flex:1; }
   .people-delete { align-self:flex-start; color:var(--text-dim); }
+  .people-merge-hint { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; padding:8px 10px; border:1px dashed var(--accent); border-radius:9px; font-size:12px; }
+  .people-merge-hint span { display:flex; flex-wrap:wrap; gap:6px; }
   .memory-api-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-top:10px; }
   .memory-api-grid .field { padding:0; }
   .memory-api-badge { display:inline-flex; align-items:center; gap:6px; color:var(--text-dim); font-size:11px; }
@@ -12181,6 +12183,12 @@ function packHistoryRecall(result, budget = 1400, maxHits = 3) {
   }
   return { ...result, text: parts.length ? lead + parts.join("\n") + tail : "", keys, sources, selectedCount: parts.length };
 }
+// 1.0.70 本轮记忆检查：语义召回的原话命中并进了「本窗旧文/其他窗口原文」，这里只数它们走到哪一步（不改召回）。
+function semanticRecallFlowStats(hits, cooldown, selected) {
+  const sem = list => (list || []).filter(hit => hit && hit.semanticSim).length;
+  const allowed = sem(cooldown?.allowed);
+  return { merged: sem(hits), cooldown: sem(cooldown?.suppressed), selected: sem(selected), cut: Math.max(0, allowed - sem(selected)) };
+}
 function retrieveOmittedCurrentChat(windowInfo) {
   const omitted = windowInfo && windowInfo.omitted || [];
   const archived = messages.filter(m => isChatContentMessage(m) && m._compactedBy);
@@ -12226,10 +12234,11 @@ function retrieveOmittedCurrentChat(windowInfo) {
   if (!hits.length) return emptyRecallResult("current");
   const cooldown = filterRecallCooldown(hits, queryText);
   const selected = cooldown.allowed.slice(0, 4);
+  const semanticFlow = semanticRecallFlowStats(hits, cooldown, selected);
   if (!selected.length) return { ...emptyRecallResult("current"),
-    turn: cooldown.turn, candidateCount: hits.length, suppressedCount: cooldown.suppressed.length };
+    turn: cooldown.turn, candidateCount: hits.length, suppressedCount: cooldown.suppressed.length, semanticFlow };
   return packHistoryRecall({
-    scope: "current",
+    scope: "current", semanticFlow,
     hits: selected, query: queryText,
     turn: cooldown.turn,
     candidateCount: hits.length,
@@ -14912,10 +14921,11 @@ function retrieveCrossChat() {
   const eligible = hits.filter(h => !recentSeen.has(normalizedPromptFact(h.txt)));
   const cooldown = filterRecallCooldown(eligible, queryText);
   const selected = cooldown.allowed.slice(0, 4);
+  const semanticFlow = semanticRecallFlowStats(eligible, cooldown, selected);
   if (!selected.length) return { ...emptyRecallResult("cross"),
-    turn: cooldown.turn, candidateCount: eligible.length, suppressedCount: cooldown.suppressed.length };
+    turn: cooldown.turn, candidateCount: eligible.length, suppressedCount: cooldown.suppressed.length, semanticFlow };
   return packHistoryRecall({
-    scope: "cross",
+    scope: "cross", semanticFlow,
     hits: selected, query: queryText,
     indexUsed: useMainIndex, indexedConversations: indexed.indexedConversations,
     turn: cooldown.turn,
@@ -15043,13 +15053,15 @@ function renderMemoryInspection() {
     const recall = block.recallCandidates ? ` · 召回 ${block.recallSelected || 0} / 候选 ${block.recallCandidates}` : "";
     const index = block.indexUsed ? ` · 原话索引 ${block.indexedConversations || 0} 窗` : "";
     const cool = block.cooldownSuppressed ? ` · 冷却暂缓 ${block.cooldownSuppressed}` : "";
-    const preview = block.preview
+    const viaNote = block.semanticNote ? `<p class="memory-inspection-preview">${escapeHtml(block.semanticNote)}</p>` : "";
+    const preview = (block.preview
       ? `<p class="memory-inspection-preview">${escapeHtml(block.preview)}</p>`
-      : `<p class="memory-inspection-preview">本轮没有注入这一层。</p>`;
+      : block.viaLanes ? "" : `<p class="memory-inspection-preview">本轮没有注入这一层。</p>`) + viaNote;
+    const semSent = block.key !== "semantic" && block.semanticSent ? ` · 含语义 ${block.semanticSent}` : "";
     const reasons = Array.isArray(block.memoryReasons) && block.memoryReasons.length
       ? `<div class="hint" style="margin-top:8px;">${block.memoryReasons.map(item => `• ${escapeHtml(item.text)}<br><small>召回原因：${escapeHtml(item.reasons.join("、"))}${Number(item.score) ? ` · 权重 ${escapeHtml(item.score)}` : ""}</small>`).join("<br>")}</div>` : "";
-    return `<details class="memory-inspection-lane${block.included ? " included" : ""}">
-      <summary><i class="memory-inspection-dot"></i><b>${escapeHtml(block.label)}</b><em>${block.included ? `${block.chars} 字` : "未注入"}${recall}${index}${cool}</em></summary>${preview}${reasons}
+    return `<details class="memory-inspection-lane${block.included || block.viaLanes ? " included" : ""}">
+      <summary><i class="memory-inspection-dot"></i><b>${escapeHtml(block.label)}</b><em>${block.included ? `${block.chars} 字` : block.viaLanes ? "已并入其他层" : "未注入"}${recall}${semSent}${index}${cool}</em></summary>${preview}${reasons}
     </details>`;
   }).join("");
   box.innerHTML = `<div class="memory-inspection-summary"><div><strong>${heading}</strong><span>记忆预算 ${receipt.used || 0}/${receipt.budget || MEMORY_CONTEXT_CHAR_BUDGET} 字${receipt.duplicateLines ? ` · 去重 ${receipt.duplicateLines} 行` : ""}${receipt.fingerprint ? ` · 指纹 ${escapeHtml(receipt.fingerprint)}` : ""}</span></div></div>
@@ -15121,7 +15133,7 @@ function buildBoundedMemoryContext(historyWindow) {
     { key: "notion", label: "Notion相关档案", priority: 6, order: 50, cap: 650, text: notion },
     { key: "continuity", label: "连续性档案", priority: 7, order: 10, cap: 2100, text: continuity },
     { key: "profile", label: "人物速写", priority: 8, order: 20, cap: 600, text: profile },
-    { key: "people", label: peopleProfile.people.length ? "人物档案 · " + peopleProfile.people.map(p => p.name).join("、") : "人物档案",
+    { key: "people", label: peopleProfile.people.length ? "人物档案 · " + peopleProfile.people.map(p => p.name + (p.guess ? "（按「" + p.guess + "」对上）" : "")).join("、") : "人物档案",
       priority: 4, order: 22, cap: 2600, text: peopleProfile.text },
     { key: "roleplayExperience", label: roleplayExperienceMatched ? "共同演出档案 · 本轮命中" : "共同演出索引",
       priority: roleplayExperienceMatched ? 4 : 9, order: 55, cap: roleplayExperienceMatched ? 2600 : 700, text: roleplayExperience },
@@ -15133,12 +15145,9 @@ function buildBoundedMemoryContext(historyWindow) {
   ];
   // v355 语义召回：开启且本轮查过才出现这一层（关着时 blocks 与 v354 完全相同）。
   const semanticBlock = typeof semanticRecallBlock === "function" ? semanticRecallBlock() : null;
-  if (semanticBlock) {
-    const picked = [currentRecall, crossRecall].reduce((n, recall) => n + (recall?.hits || []).filter(hit => hit.semanticSim).length, 0);
-    if (picked) semanticBlock.label += " · 原话入选 " + picked;
-    blocks.push(semanticBlock);
-  }
+  if (semanticBlock) blocks.push(semanticBlock);
   const seenFacts = [], selected = [], auditBlocks = [];
+  const semanticRouting = {};   // 1.0.70：原话命中进了哪一层、几段；没进的（冷却/名额/预算）几段
   let used = 0, duplicateLines = 0;
   for (const block of blocks.sort((a, b) => a.priority - b.priority)) {
     const remaining = MEMORY_CONTEXT_CHAR_BUDGET - used - (selected.length ? 2 : 0);
@@ -15152,6 +15161,14 @@ function buildBoundedMemoryContext(historyWindow) {
       : prepacked ? (recall.text.length <= Math.min(block.cap, remaining) ? recall.text : "")
       : clipMemoryContextBlock(block.text, block.cap);
     const deduped = recall?.hits || prepacked ? { text: capped, dropped: 0 } : dedupeMemoryContextBlock(capped, seenFacts);
+    if (block.recall?.semanticFlow && (block.key === "currentExact" || block.key === "crossExact")) {
+      const flow = block.recall.semanticFlow;
+      const semHits = (recall?.hits || []).filter(hit => hit.semanticSim);
+      const packedKeys = new Set(recall?.keys || []);
+      const sent = remaining >= 80 && capped ? semHits.filter(hit => packedKeys.has(hit.key)).length : 0;
+      semanticRouting[block.key] = { label: block.label, merged: flow.merged, sent,
+        cooldown: flow.cooldown, cut: flow.cut + Math.max(0, flow.selected - sent) };
+    }
     duplicateLines += deduped.dropped;
     const included = remaining >= 80 ? clipMemoryContextBlock(deduped.text, remaining) : "";
     const chars = included.length;
@@ -15170,8 +15187,11 @@ function buildBoundedMemoryContext(historyWindow) {
       indexUsed: block.recall?.indexUsed === true,
       indexedConversations: block.recall?.indexedConversations || 0,
       memoryReasons: included ? (block.memoryReasons || []) : [],
+      ...(semanticRouting[block.key]?.sent ? { semanticSent: semanticRouting[block.key].sent } : {}),
     });
   }
+  const semanticAudit = auditBlocks.find(block => block.key === "semantic");
+  if (semanticAudit && typeof semanticRecallInspectionLabel === "function") Object.assign(semanticAudit, semanticRecallInspectionLabel(semanticAudit, semanticRouting));
   selected.sort((a, b) => a.order - b.order);
   // v354 越用越记得：只统计真正进入本轮上下文的长期记忆与人物事件。
   if (typeof recordMemoryUsage === "function") {
@@ -17214,21 +17234,57 @@ function addPersonProfile(name, background, extra) {
 // that background; known name → dated event (deduplicated). `背景：…` fills an
 // empty background instead. Only names she herself mentioned in her latest two
 // messages are accepted, so the assistant cannot teach the archive about itself.
+// 1.0.70：名字栏可以带她的其他叫法（向后兼容，旧写法 `[人物:名字|…]` 不变）：
+// `[人物:艾杰/台湾哥哥|…]`、`[人物:艾杰（也叫台湾哥哥、高国杰）|…]`、`[人物:艾杰=台湾哥哥|…]`。
+// 第一个是名字，其余是别名。任何一个叫法已在档案里（名字或别名）→ 记到那张卡，不新建。
+function peopleParseMarkerNames(raw) {
+  let text = String(raw || "").trim();
+  const extra = [];
+  text = text.replace(/[（(]\s*(?:也叫|又叫|又名|别名|外号|昵称|本名|aka)?\s*[:：]?\s*([^）)]*)[）)]/gi, (_all, inner) => {
+    extra.push(...String(inner || "").split(/[、,，\/／=＝]+/));
+    return "";
+  });
+  const names = text.split(/[\/／=＝]+/).concat(extra).map(peopleCleanName).filter(Boolean);
+  return [...new Set(names)].slice(0, 6);
+}
+// 别名不能和另一张卡的名字/别名撞；撞了的不收（要合并用「合并」）。
+function peopleAliasFree(alias, person) {
+  const owner = findPersonByName(alias);
+  return !owner || owner === person;
+}
+function peopleAddAliases(person, aliases) {
+  const added = [];
+  (aliases || []).map(peopleCleanName).forEach(alias => {
+    if (!alias || alias === person.name || person.aliases.includes(alias) || Array.from(alias).length < 2) return;
+    if (!peopleAliasFree(alias, person) || person.aliases.length >= 12) return;
+    person.aliases.push(alias); added.push(alias);
+  });
+  if (added.length) person.updatedAt = Date.now();
+  return added;
+}
 function upsertPersonFromMarker(rawName, rawContent, provenance) {
-  const name = peopleCleanName(rawName);
+  const names = peopleParseMarkerNames(rawName);
+  const name = names[0] || "";
   let content = String(rawContent || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!name) return "";
   const recent = peopleRecentUserTexts(2).join("\n");
-  let person = findPersonByName(name);
-  const probe = person || { name, aliases: [] };
-  if (personMentionIndex(probe, recent) < 0 && !recent.includes(name)) return "unmentioned";
+  let person = null;
+  for (const item of names) { person = findPersonByName(item); if (person) break; }
+  const probe = person ? { name: person.name, aliases: person.aliases.concat(names) } : { name, aliases: names.slice(1) };
+  if (personMentionIndex(probe, recent) < 0 && !names.some(item => recent.includes(item))) return "unmentioned";
+  // 新别名只收她自己（最近几句）写过的叫法，模型不能替她起外号。
+  const wider = peopleRecentUserTexts(7).join("\n");
+  const herAliases = names.filter(item => wider.includes(item));
   const backgroundOnly = /^背景\s*[:：]/.test(content);
   content = content.replace(/^(?:背景|事件)\s*[:：]\s*/, "").trim();
   if (!person) {
-    person = addPersonProfile(name, content, { source: "model_marker" });
+    const primary = wider.includes(name) ? name : (herAliases[0] || name);
+    person = addPersonProfile(primary, content, { source: "model_marker" });
+    if (person) peopleAddAliases(person, herAliases.filter(item => item !== primary));
     return person ? "created" : "";
   }
-  if (!content) return "";
+  const aliasAdded = peopleAddAliases(person, herAliases).length > 0;
+  if (!content) return aliasAdded ? "alias" : "";
   if (backgroundOnly && !String(person.background || "").trim()) {
     person.background = content.slice(0, 600);
     person.updatedAt = Date.now();
@@ -17250,7 +17306,11 @@ function extractPeopleMarkers(text, sourceMessageId, allowWrite = true) {
     const result = upsertPersonFromMarker(name, content, {
       sourceConvId: typeof currentId === "string" ? currentId : "", sourceMessageId: sourceMessageId || "",
     });
-    if (["created", "added", "background"].includes(result)) saved.push(peopleCleanName(name));
+    if (["created", "added", "background", "alias"].includes(result)) {
+      const names = peopleParseMarkerNames(name);
+      const person = names.map(findPersonByName).find(Boolean);
+      saved.push(person ? person.name : names[0] || peopleCleanName(name));
+    }
     return "";
   }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   if (saved.length) {
@@ -17262,7 +17322,10 @@ function extractPeopleMarkers(text, sourceMessageId, allowWrite = true) {
 }
 function peopleWritePrompt() {
   if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) return "";
-  return "【人物档案写入】只有当她提到某个人的新事实或新发生的事（关系、背景、近况、两人之间发生了什么）时，才在回复末尾写 `[人物:名字|一句话]`：新人物写一句背景，已有人物写一句新事件（应用自动标日期、去重）。只记她说的事实，不记你自己的说法、猜测或剧情；每轮最多两条，没有新事实就不写；标记由应用隐藏。";
+  const known = peopleKnownNamesLine(360);
+  return "【人物档案写入】只有当她提到某个人的新事实或新发生的事（关系、背景、近况、两人之间发生了什么）时，才在回复末尾写 `[人物:名字|一句话]`：新人物写一句背景，已有人物写一句新事件（应用自动标日期、去重）。只记她说的事实，不记你自己的说法、猜测或剧情；每轮最多两条，没有新事实就不写；标记由应用隐藏。"
+    + "她用外号/昵称/本名叫一个已有档案里的人时，用档案名字写，并把她的叫法写在斜杠后：`[人物:档案名字/她的叫法|一句话]`，不要另建一个人；确定不了是不是同一个人就别写。"
+    + (known ? "已有人物（括号里是别名）：" + known : "");
 }
 function peopleSpeakerLabel(conv, message) {
   if (typeof recallQuoteLabel === "function") return recallQuoteLabel(conv, message);
@@ -17351,6 +17414,36 @@ function clipPeopleSection(lines, maxChars) {
   }
   return out;
 }
+// 1.0.70：已有人物名单（含别名），给写入规则和提炼器对名字用。
+function peopleKnownNamesLine(maxChars = 360) {
+  const parts = [];
+  let used = 0;
+  for (const person of peopleList()) {
+    const part = person.name + (person.aliases.length ? "（" + person.aliases.slice(0, 4).join("、") + "）" : "");
+    if (used + part.length + 1 > maxChars) break;
+    parts.push(part); used += part.length + 1;
+  }
+  return parts.join("、");
+}
+// 1.0.70：她用「那个台湾哥哥」这种「描述+称呼」指人、档案里没有这个叫法时，
+// 拿描述词（台湾）去对每个人的背景；只有恰好一个人对得上才算，并在档案块里标明「按描述对上，未确认」。
+const PEOPLE_DESCRIPTOR_PATTERN = /(?:那个|这个|那位|这位|我那个|我的)([\u4e00-\u9fff]{2,4}?)(?:的)?(?:哥哥|姐姐|弟弟|妹妹|朋友|同事|同学|老师|阿姨|叔叔|大哥|大姐|小哥|哥|姐)/g;
+const PEOPLE_DESCRIPTOR_STOP = new Set(["一个", "那个", "这个", "什么", "以前", "之前", "上次", "好的", "很好", "最好", "认识", "新的", "老的"]);
+function peopleDescriptorMatches(text, exclude) {
+  const out = [];
+  const value = String(text || "");
+  PEOPLE_DESCRIPTOR_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = PEOPLE_DESCRIPTOR_PATTERN.exec(value))) {
+    const qualifier = match[1];
+    if (PEOPLE_DESCRIPTOR_STOP.has(qualifier)) continue;
+    const phrase = match[0].replace(/^(?:那个|这个|那位|这位|我那个|我的)/, "");
+    const hits = peopleList().filter(person => !exclude.has(person)
+      && [person.background].concat((person.events || []).map(event => event.text)).some(item => String(item || "").includes(qualifier)));
+    if (hits.length === 1) out.push({ person: hits[0], phrase, qualifier, at: match.index });
+  }
+  return out;
+}
 // Inject 「人物档案」 when her latest one or two messages name someone in the archive.
 function buildPeopleProfileContext() {
   const empty = { text: "", people: [], eventRefs: [], memoryIds: [] };
@@ -17366,6 +17459,14 @@ function buildPeopleProfileContext() {
       if (at >= 0) { matched.push({ person, turn, at }); break; }
     }
   });
+  // 1.0.70：名字/别名都没对上时，再看她最新两句里的「那个台湾哥哥」式描述。
+  const named = new Set(matched.map(row => row.person));
+  const guessed = new Map();
+  recent.slice(0, 2).forEach((text, turn) => peopleDescriptorMatches(text, named).forEach(row => {
+    if (guessed.has(row.person)) return;
+    guessed.set(row.person, row.phrase);
+    matched.push({ person: row.person, turn, at: row.at, guess: row.phrase });
+  }));
   if (!matched.length) return empty;
   matched.sort((a, b) => a.turn - b.turn || b.at - a.at);
   const chosen = matched.slice(0, PEOPLE_PROFILE_MAX_PEOPLE).map(row => row.person);
@@ -17375,7 +17476,8 @@ function buildPeopleProfileContext() {
   const queryText = recent.join("\n");
   const sections = [], eventRefs = [], memoryIds = [];
   chosen.forEach(person => {
-    const lines = ["▸ " + person.name + (person.aliases.length ? "（也叫：" + person.aliases.join("、") + "）" : "")];
+    const lines = ["▸ " + person.name + (person.aliases.length ? "（也叫：" + person.aliases.join("、") + "）" : "")
+      + (guessed.has(person) ? "〔她说的「" + guessed.get(person) + "」按背景对上，可能是 Ta，未确认；是的话写 [人物:" + person.name + "/" + guessed.get(person) + "|…] 记成别名〕" : "")];
     lines.push("背景：" + (String(person.background || "").trim() || "（她还没讲过）"));
     const events = peopleEventsForPrompt(person, queryText, 5);
     if (events.length) {
@@ -17400,7 +17502,7 @@ function buildPeopleProfileContext() {
   });
   const text = "【人物档案·她最近提到的人】\n" + sections.join("\n")
     + "\n【人物档案说明】背景和事件都来自她亲口说过的话，不是你的经历；不要逐条复述档案。引用原话时说「你那天说…」或「你M月D日说…」，日期只用上面写明的。";
-  return { text, people: chosen.map(person => ({ id: person.id, name: person.name })), eventRefs, memoryIds };
+  return { text, people: chosen.map(person => ({ id: person.id, name: person.name, ...(guessed.has(person) ? { guess: guessed.get(person) } : {}) })), eventRefs, memoryIds };
 }
 // 越用越记得：每次真正注入，命中计数 +1 并记下 lastUsedAt；同一轮（含工具重试）只记一次。
 function recordMemoryUsage(usage) {
@@ -17429,22 +17531,118 @@ function recordMemoryUsage(usage) {
   return changed;
 }
 // ---- 设置 → 记忆 → 人物档案 ----
+const PEOPLE_SOURCE_LABELS = { manual: "手动", preset: "预置", model_marker: "聊天里记的", "auto-extract": "提炼时记的", merged: "合并" };
+function peopleOriginLine(person) {
+  const d = new Date(person.createdAt || Date.now());
+  const when = (d.getMonth() + 1) + "月" + d.getDate() + "日 " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return "建于 " + when + (PEOPLE_SOURCE_LABELS[person.source] ? " · " + PEOPLE_SOURCE_LABELS[person.source] : "")
+    + (person.mergedFrom?.length ? " · 合并了 " + person.mergedFrom.join("、") : "");
+}
+// 1.0.70 合并两张卡：source 并进 target。target 名字不变；source 的名字和别名变成 target 的别名；
+// 背景按句去重后拼起来（≤600 字）；事件合并后按日期排、去重（重复的那条 hitCount 相加）；source 删掉。
+function mergePeopleProfiles(targetId, sourceId) {
+  const list = peopleList();
+  const target = list.find(person => person.id === targetId), source = list.find(person => person.id === sourceId);
+  if (!target || !source || target === source) return null;
+  const aliasPool = [source.name].concat(source.aliases || []);
+  target.aliases = [...new Set(target.aliases.concat(aliasPool).map(peopleCleanName).filter(alias => alias && alias !== target.name))].slice(0, 12);
+  const sentences = value => String(value || "").split(/(?<=[。；;！!？?\n])/).map(item => item.trim()).filter(Boolean);
+  const bg = sentences(target.background);
+  sentences(source.background).forEach(sentence => {
+    const core = sentence.replace(/[。；;！!？?\s]+$/, "");
+    const dup = bg.some(item => item.includes(core)) || (typeof memoryFactNearDuplicate === "function"
+      && core.length >= 8 && memoryFactNearDuplicate(core, bg.map(text => ({ text }))));
+    if (!dup) bg.push(/[。；;！!？?]$/.test(sentence) ? sentence : sentence + "。");
+  });
+  target.background = bg.join("").slice(0, 600);
+  (source.events || []).forEach(event => {
+    const twin = target.events.find(item => item.text === event.text
+      || (typeof memoryFactNearDuplicate === "function" && memoryFactNearDuplicate(event.text, [{ text: item.text }])));
+    if (twin) {
+      twin.hitCount = (Number(twin.hitCount) || 0) + (Number(event.hitCount) || 0);
+      if (String(event.date) < String(twin.date)) twin.date = event.date;
+      return;
+    }
+    target.events.push({ ...event });
+  });
+  target.events.sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.at || 0) - (b.at || 0));
+  if (target.events.length > PEOPLE_EVENT_LIMIT) target.events.splice(0, target.events.length - PEOPLE_EVENT_LIMIT);
+  target.hitCount = (Number(target.hitCount) || 0) + (Number(source.hitCount) || 0);
+  target.createdAt = Math.min(target.createdAt || Date.now(), source.createdAt || Date.now());
+  target.mergedFrom = [...new Set((target.mergedFrom || []).concat(source.name))].slice(0, 12);
+  target.updatedAt = Date.now();
+  settings.peopleProfiles = list.filter(person => person !== source);
+  return target;
+}
+// 1.0.70：可能是同一个人的两张卡——一张的名字出现在另一张的背景/事件里，或两张背景有 ≥2 个相同的四字片段。
+// 只提示，不自动合并；她点「不是同一个人」后这对不再提示（存本机）。
+const PEOPLE_MERGE_HINT_KEY = "jyc_people_merge_hint_dismissed_v1";
+function peopleGrams(text) {
+  const chars = Array.from(String(text || "").replace(/[\s，。、；;,.！!？?：:“”"'（）()]/g, ""));
+  const grams = new Set();
+  for (let i = 0; i + 4 <= chars.length; i++) grams.add(chars.slice(i, i + 4).join(""));
+  return grams;
+}
+function peopleMergeCandidates() {
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem(PEOPLE_MERGE_HINT_KEY) || "[]"); } catch (_) {}
+  const skip = new Set(dismissed);
+  const userBits = [settings.userName, typeof userRef === "function" ? userRef() : ""].filter(Boolean).map(String);
+  const list = peopleList();
+  const out = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j];
+    const key = [a.id, b.id].sort().join("|");
+    if (skip.has(key)) continue;
+    const textOf = person => [person.background].concat(person.events.map(event => event.text)).join("\n");
+    const named = personNames(a).some(name => Array.from(name).length >= 2 && textOf(b).includes(name))
+      || personNames(b).some(name => Array.from(name).length >= 2 && textOf(a).includes(name));
+    let shared = 0;
+    if (!named && a.background && b.background) {
+      const ga = peopleGrams(a.background);
+      peopleGrams(b.background).forEach(gram => { if (ga.has(gram) && !/[她他我你]/.test(gram) && !userBits.some(bit => gram.includes(bit) || bit.includes(gram))) shared++; });
+    }
+    if (named || shared >= 2) out.push({ a, b, key });
+  }
+  return out.slice(0, 3);
+}
+function dismissPeopleMergeHint(key) {
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem(PEOPLE_MERGE_HINT_KEY) || "[]"); } catch (_) {}
+  dismissed.push(key);
+  try { localStorage.setItem(PEOPLE_MERGE_HINT_KEY, JSON.stringify([...new Set(dismissed)].slice(-60))); } catch (_) {}
+  renderPeopleProfiles();
+}
+function mergePeopleFromUI(targetId, sourceId) {
+  if (!sourceId) return;
+  const target = personById(targetId), source = personById(sourceId);
+  if (!target || !source) return;
+  if (!confirm("把「" + source.name + "」并进「" + target.name + "」？\n「" + source.name + "」会变成别名，背景和 " + source.events.length + " 件事并过来（重复的去掉），「" + source.name + "」这张卡删除。")) { renderPeopleProfiles(); return; }
+  mergePeopleProfiles(targetId, sourceId);
+  saveSettings(); renderPeopleProfiles();
+  showToast("👥 已合并：" + target.name + "（也叫 " + target.aliases.join("、") + "）");
+}
 function renderPeopleProfiles() {
   const box = typeof $ === "function" ? $("people-list") : null;
   if (!box) return;
   const list = peopleList();
   if ($("people-count")) $("people-count").textContent = list.length + " 人";
   const openIds = new Set([...box.querySelectorAll("details[open]")].map(node => node.dataset.personId));
-  box.innerHTML = list.map(person => {
+  const hints = peopleMergeCandidates().map(({ a, b, key }) => `<div class="people-merge-hint">「${escapeHtml(a.name)}」和「${escapeHtml(b.name)}」可能是同一个人
+      <span><button class="mini-btn" onclick="mergePeopleFromUI('${a.id}','${b.id}')">合并成「${escapeHtml(a.name)}」</button><button class="mini-btn" onclick="mergePeopleFromUI('${b.id}','${a.id}')">合并成「${escapeHtml(b.name)}」</button><button class="mini-btn" onclick="dismissPeopleMergeHint('${key}')">不是</button></span></div>`).join("");
+  box.innerHTML = hints + list.map(person => {
     const events = person.events.slice().reverse();
+    const others = list.filter(other => other !== person);
     return `<details class="people-row" data-person-id="${escapeHtml(person.id)}"${openIds.has(person.id) ? " open" : ""}>
-      <summary><b>${escapeHtml(person.name)}</b><span class="people-sub">${escapeHtml([person.aliases.join("、"), person.background].filter(Boolean).join(" · ") || "还没有背景")}</span><em>${person.events.length ? person.events.length + " 件事" : ""}</em></summary>
+      <summary><b>${escapeHtml(person.name)}</b><span class="people-sub">${escapeHtml([person.aliases.length ? "也叫 " + person.aliases.join("、") : "", person.background].filter(Boolean).join(" · ") || "还没有背景")}</span><em>${person.events.length ? person.events.length + " 件事" : ""}</em></summary>
       <div class="people-body">
         <label>名字<input value="${escapeHtml(person.name)}" onchange="updatePersonField('${person.id}','name',this.value)" /></label>
-        <label>别名<input value="${escapeHtml(person.aliases.join("、"))}" placeholder="用顿号或 | 分隔" onchange="updatePersonField('${person.id}','aliases',this.value)" /></label>
+        <label>别名（外号、昵称、本名；提到这些也会带上 Ta）<input value="${escapeHtml(person.aliases.join("、"))}" placeholder="比如：台湾哥哥、高国杰（用顿号分隔）" onchange="updatePersonField('${person.id}','aliases',this.value)" /></label>
         <label>关系或背景<textarea placeholder="一两句就好" onchange="updatePersonField('${person.id}','background',this.value)">${escapeHtml(person.background)}</textarea></label>
         <div class="people-events">${events.map(event => `<div class="mem-row"><span class="mem-meta">${escapeHtml(peopleDateLabel(event.date))}</span><span class="mem-text" onclick="editPersonEvent('${person.id}','${event.id}')">${escapeHtml(event.text)}</span><button class="mem-del" title="删除这件事" onclick="deletePersonEvent('${person.id}','${event.id}')">✕</button></div>`).join("") || `<div class="hint">还没有记下的事。</div>`}</div>
         <div class="people-add"><input id="people-event-${person.id}" placeholder="记一件事（自动标今天）" onkeydown="if(event.key==='Enter'){addPersonEventFromUI('${person.id}');}" /><button class="mini-btn" onclick="addPersonEventFromUI('${person.id}')">＋</button></div>
+        <div class="hint">${escapeHtml(peopleOriginLine(person))}</div>
+        ${others.length ? `<label>把另一张卡并进来（那张的名字变成别名）<select onchange="mergePeopleFromUI('${person.id}', this.value)"><option value="">选一个人…</option>${others.map(other => `<option value="${escapeHtml(other.id)}">${escapeHtml(other.name)}${other.aliases.length ? "（" + escapeHtml(other.aliases.join("、")) + "）" : ""}</option>`).join("")}</select></label>` : ""}
         <button class="mini-btn people-delete" onclick="deletePersonProfile('${person.id}')">删除这个人</button>
       </div>
     </details>`;
@@ -17458,7 +17656,12 @@ function updatePersonField(id, field, value) {
     const clash = name && findPersonByName(name);
     if (!name || (clash && clash !== person)) { showToast(name ? "已经有叫「" + name + "」的人了" : "名字不能空着"); renderPeopleProfiles(); return; }
     person.name = name;
-  } else if (field === "aliases") person.aliases = peopleSplitAliases(value).filter(alias => alias !== person.name);
+  } else if (field === "aliases") {
+    const wanted = peopleSplitAliases(value).map(peopleCleanName).filter(alias => alias && alias !== person.name);
+    const taken = wanted.filter(alias => !peopleAliasFree(alias, person));
+    person.aliases = wanted.filter(alias => peopleAliasFree(alias, person));
+    if (taken.length) showToast("「" + taken.join("、") + "」已经是别人的名字或别名，没加；是同一个人的话用「合并」");
+  }
   else if (field === "background") person.background = String(value || "").trim().slice(0, 600);
   else return;
   person.updatedAt = Date.now();
@@ -18008,6 +18211,31 @@ function mergeSemanticRecallHits(hits, scope, options = {}) {
     hits.push(hit); byMessage.set(anchor, hit);
   }
   return hits;
+}
+// 1.0.70 本轮记忆检查的语义召回一行：自己这层只放记忆/人物命中；原话命中合进本窗旧文/其他窗口原文，
+// 在这里写清并进了哪一层几段、没进的几段（冷却暂缓 / 名额或预算外），并进了就算这一层有用上（绿点）。
+function semanticRecallInspectionLabel(audit, routing) {
+  const state = typeof semanticRecallState !== "undefined" ? semanticRecallState : null;
+  const chatHits = (state?.hits || []).filter(hit => hit?.chunk?.kind === "chat").length;
+  const lanes = Object.values(routing || {});
+  const sent = lanes.reduce((n, lane) => n + (lane.sent || 0), 0);
+  const cooldown = lanes.reduce((n, lane) => n + (lane.cooldown || 0), 0);
+  const cut = lanes.reduce((n, lane) => n + (lane.cut || 0), 0);
+  const into = lanes.filter(lane => lane.sent).map(lane => "「" + lane.label + "」" + lane.sent);
+  let label = audit.label;
+  if (state?.status === "ok") {
+    label = "语义召回 · " + state.hits.length + " 段" + (state.hits.length ? " · 最高 " + Number(state.top || 0).toFixed(2) : "");
+    if (chatHits) label += " · 原话 " + chatHits + " 段" + (sent ? "，" + sent + " 段已并入" + into.join("、") : "，没并进本轮");
+    if (cooldown) label += " · 冷却 " + cooldown;
+    if (cut) label += " · 名额外 " + cut;
+  }
+  const viaLanes = !audit.included && sent > 0;
+  const note = chatHits ? "原话命中不单独成层，会并进「本窗旧文 / 其他窗口原文」（那一层里带「语义」的就是）。本轮："
+    + (sent ? "已并入 " + into.join("、") + " 段" : "没有一段进本轮")
+    + (cooldown ? "；冷却暂缓 " + cooldown + " 段（最近几轮刚用过）" : "")
+    + (cut ? "；排在前几名之外或预算放不下 " + cut + " 段" : "")
+    + (chatHits - sent - cooldown - cut > 0 ? "；其余 " + (chatHits - sent - cooldown - cut) + " 段和眼前窗口重复或不在召回范围" : "") + "。" : "";
+  return { label, viaLanes, semanticNote: note, semanticSent: sent, semanticCooldown: cooldown, semanticCut: cut };
 }
 function semanticRecallBlock() {
   const state = semanticRecallState;
@@ -19707,7 +19935,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.69";
+const APP_VERSION = "1.0.70";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -25250,8 +25478,8 @@ async function extractMainChatMemories(conv, options = {}) {
   try {
     const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼值得长期记住的事实。",
       "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
-      `另外，如果「${settings.userName || "她"}」本人在对话里点名提到了她生活中的某个人（朋友、家人、同事、同学等，不是「${settings.aiName || "他"}」，也不是「${settings.userName || "她"}」自己，不是剧情或小说里的角色），在 people 里写：name 用她原话里的名字（原样，不改字）；新人物写 background（她说的这个人是谁、和她什么关系，一句话）；这批对话里关于这个人的新事写 event（一句话）。只记她说过的事实，最多 3 人，没有就空数组。`,
-      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}],\"people\":[{\"name\":\"名字\",\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
+      `另外，如果「${settings.userName || "她"}」本人在对话里点名提到了她生活中的某个人（朋友、家人、同事、同学等，不是「${settings.aiName || "他"}」，也不是「${settings.userName || "她"}」自己，不是剧情或小说里的角色），在 people 里写：name 用她原话里的名字（原样，不改字）；如果她这样叫的人就是「已有人物档案」里的某个人（外号、昵称、本名），name 写档案里的名字，aliases 写她这批原话里的叫法；新人物写 background（她说的这个人是谁、和她什么关系，一句话）；这批对话里关于这个人的新事写 event（一句话）。只记她说过的事实，最多 3 人，没有就空数组。`,
+      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}],\"people\":[{\"name\":\"名字\",\"aliases\":[],\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
     const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `已有人物档案（仅用于对上名字）：${knownPeople}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
     let extracted = [], peopleProposals = [];
     try {
@@ -25286,7 +25514,10 @@ async function extractMainChatMemories(conv, options = {}) {
 // 1.0.69：提炼时顺带提议人物档案。只收她（用户）在这批原话里一字不差写过的名字，
 // 不收角色自己/她自己/当前角色库里的角色名；已有人物只追加事件（同样查重），新人物要有一句背景才建。
 function mainChatKnownPeopleNames() {
-  return (typeof peopleList === "function" ? peopleList() : []).map(person => person.name).filter(Boolean);
+  // 1.0.70：带上别名和一小段背景，提炼器才能把「台湾哥哥」对到已有的「艾杰」上，而不是另建一张卡。
+  return (typeof peopleList === "function" ? peopleList() : []).filter(person => person?.name).map(person => person.name
+    + (person.aliases?.length ? "（也叫" + person.aliases.slice(0, 4).join("、") + "）" : "")
+    + (person.background ? "：" + String(person.background).slice(0, 30) : ""));
 }
 function parseMainChatPeopleProposals(output) {
   let text = (typeof visibleAssistantText === "function" ? visibleAssistantText(String(output || "")) : String(output || ""))
@@ -25299,6 +25530,8 @@ function parseMainChatPeopleProposals(output) {
   const rows = Array.isArray(parsed?.people) ? parsed.people : [];
   return rows.map(row => ({
     name: peopleCleanName(row?.name),
+    aliases: (Array.isArray(row?.aliases) ? row.aliases : typeof row?.aliases === "string" ? row.aliases.split(/[、,，\/／|]+/) : [])
+      .map(peopleCleanName).filter(Boolean).slice(0, 4),
     background: String(row?.background || "").replace(/\s+/g, " ").trim().slice(0, 200),
     event: String(row?.event || "").replace(/\s+/g, " ").trim().slice(0, 200),
   })).filter(row => row.name).slice(0, 3);
@@ -25315,20 +25548,30 @@ function applyMainChatPeopleProposals(proposals, pending, conv) {
   const userRows = (pending || []).filter(message => message.role === "user");
   const saved = [];
   for (const proposal of proposals) {
-    const name = proposal.name;
-    if (Array.from(name).length < 2 || Array.from(name).length > 12 || blocked.has(name)) continue;
-    const existing = findPersonByName(name);
-    const probe = existing || { name, aliases: [] };
-    const source = [...userRows].reverse().find(message => personMentionIndex(probe, messageText(message)) >= 0 || messageText(message).includes(name));
-    if (!source) continue; // 她没在这批原话里写过这个名字 → 不建
+    const validName = item => Array.from(item).length >= 2 && Array.from(item).length <= 12 && !blocked.has(item);
+    const names = [proposal.name].concat(proposal.aliases || []).filter(validName);
+    if (!names.length || !validName(proposal.name)) continue;
+    // 1.0.70：名字或任何一个叫法已在档案（名字/别名）里 → 记到那张卡。
+    let existing = null;
+    for (const item of names) { existing = findPersonByName(item); if (existing) break; }
+    const userText = userRows.map(message => messageText(message)).join("\n");
+    const herNames = names.filter(item => userText.includes(item));
+    const probe = existing ? { name: existing.name, aliases: existing.aliases.concat(herNames) } : { name: herNames[0] || proposal.name, aliases: herNames };
+    const source = [...userRows].reverse().find(message => personMentionIndex(probe, messageText(message)) >= 0);
+    if (!source) continue; // 她没在这批原话里写过这个名字/叫法 → 不建
     const provenance = { source: "auto-extract", date: peopleDayKey(source.ts || Date.now()), sourceConvId: conv?.id || "", sourceMessageId: source.id || "" };
     if (existing) {
-      if (proposal.event && addPersonEvent(existing, proposal.event, provenance) === "added") saved.push(existing.name);
+      const aliasAdded = peopleAddAliases(existing, herNames).length > 0;
+      const eventAdded = proposal.event && addPersonEvent(existing, proposal.event, provenance) === "added";
+      if (aliasAdded || eventAdded) saved.push(existing.name);
       continue;
     }
     if (!proposal.background) continue;
-    const person = addPersonProfile(name, proposal.background, { source: "auto-extract" });
+    // 新人物：她写过档案名就用它，否则用她写过的第一个叫法；她写过的其他叫法记成别名。
+    const primary = herNames.includes(proposal.name) ? proposal.name : herNames[0];
+    const person = addPersonProfile(primary, proposal.background, { source: "auto-extract" });
     if (!person) continue;
+    peopleAddAliases(person, herNames.filter(item => item !== primary));
     if (proposal.event) addPersonEvent(person, proposal.event, provenance);
     saved.push(person.name);
   }
