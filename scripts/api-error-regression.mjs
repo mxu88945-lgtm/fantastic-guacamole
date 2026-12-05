@@ -13,7 +13,8 @@ async function run(responses, body = {}) {
     settings: { apiKey: "sk-private-key" }, requestRoute: "凌亦峥 / 成员专用接口 / model-x",
     abortController: new AbortController(), DOMException, performance, attempts: 0, headersAt: 0,
     isAnthropic: false, isGemini: false, base: "https://relay.invalid/v1", model: "model-x",
-    streamOutcome: { layout: "tail", status: 0, blocked: "" }, looksLikeSafetyBlock: text => /safety|blocked/i.test(text),
+    streamOutcome: { layout: "tail", status: 0, blocked: "" }, legacyLayout: false, cacheFormat: "openai",
+    safeWireShapeRemembered: () => false, markSafeWireShape() {}, safeChatWireShape(request) { request.__safe = true; return true; }, looksLikeSafetyBlock: text => /safety|blocked/i.test(text),
     responseErrorDetail: async response => response.detail || "",
     hasReasoningControl: request => !!request.reasoning,
     reasoningControlUnsupported: detail => /unsupported reasoning/.test(detail),
@@ -44,4 +45,11 @@ const empty = failed.context.chatRequestError(503, "", "当前接口 / model-y",
 assert.match(empty, /接口未提供错误详情/);
 const htmlError = failed.context.chatRequestError(502, "<html><body>Bad gateway Bearer secret-value</body></html>", "route", "");
 assert.ok(!htmlError.includes("secret-value") && !htmlError.includes("<html>"));
+// 1.0.68：中转错误体里 message 之外的信息（code/param/上游原文）也显示出来
+const relayDetail = JSON.stringify({ error: { message: "invalid request: invalid_request_error error", type: "invalid_request_error", code: "convert_request_failed", param: "messages", metadata: { raw: "Please ensure that multiturn requests end with a user role" } } });
+const shown = failed.context.chatRequestError(400, relayDetail, "Passion / enp/gemini-4-carbon", "");
+assert.match(shown, /HTTP 400.*invalid request: invalid_request_error error.*code=convert_request_failed.*param=messages.*end with a user role/);
+assert.ok(!/type=invalid_request_error/.test(shown), "type already in the message is not repeated");
+assert.match(failed.context.chatRequestError(400, JSON.stringify({ error: "bad" }), "r", ""), /｜bad$/);
+assert.match(failed.context.chatRequestError(400, JSON.stringify({ message: "m", detail: "d" }), "r", ""), /｜m/);
 console.log("API error regression: real retry loop, route identity, upstream detail, secret masking, recovery and retry exhaustion passed");

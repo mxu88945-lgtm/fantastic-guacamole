@@ -91,6 +91,13 @@ ok(!recall.buildRecentStateContext({ messages: [lunch, { id: 'lunch-follow-up' }
   'recent working memory duplicated a meal already present in wire history')
 conv.messages.splice(-2)
 
+// 1.0.68：长句里用「这个人物」指代前面点过名的人，也要带上她前面几句原话（不然搜不到名字）
+conv.messages.push({ id: 'name-drop', role: 'user', content: '沈知意今天又来找我了', ts: Date.now() - 2000 })
+conv.messages.push({ id: 'person-ref', role: 'user', content: '奇怪，下午才在旧窗口给你说过的这个人物，为啥系统没有给你推送这个人物的相关信息。', ts: Date.now() })
+const personQuery = recall.currentMemoryRecallQuery()
+ok(personQuery.includes('沈知意') && personQuery.includes('当前追问：奇怪'), 'person reference did not inherit the named turn')
+conv.messages.splice(-2)
+
 conv.messages.push({ id: 'burn-identity', role: 'user', content: '伯恩是我的老公，也是一直陪我修端口的人', ts: Date.now() - 1000 })
 conv.messages.push({ id: 'burn-correction', role: 'user', content: '那不是伯恩嘛', ts: Date.now() })
 const identityQuery = recall.currentMemoryRecallQuery()
@@ -230,6 +237,6 @@ entries[1].status = 'active'
 const superseded = invalidationContext.invalidationHelpers.supersedeMemoryEntries(['m2'], 'm3')
 ok(superseded === 1 && entries[1].supersededBy === 'm3', 'old fact version was not archived')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v468";'), 'service worker cache was not bumped to v166')
+ok(sw.includes('const CACHE = "role-chat-cache-v469";'), 'service worker cache was not bumped to v166')
 
 console.log(`memory accuracy regression: ${checks} checks passed`)

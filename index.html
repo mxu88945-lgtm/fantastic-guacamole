@@ -5407,6 +5407,10 @@ let chatNavigationRevision = 0;
 let abortController = null;
 let replyHelperRunning = false;
 let pendingSearchContext = "";   // [搜索:…] results to inject into the next streamChat round
+// 1.0.68：正在生成的这条回复。工具回合（[搜索:]/[旧文:]/[联网:]/翻相册）第二轮重建请求时它已经在 messages 里，
+// content 是空的、reasoning 里是第一轮的思考——sendContent 会把思考当正文，请求就以一条 assistant 结尾（prefill），
+// 转 Gemini 的中转回 HTTP 400。请求历史里永远不带它。
+const inFlightReplyMessages = new WeakSet();
 let pendingReadingContext = "";  // ephemeral current-page context for the shared reading room
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -11625,6 +11629,7 @@ function buildApiHistoryWindow() {
   const rollingSummary = activeRollingSummary(messages);
   const usable = messages.filter(m => {
     if (!m || m.role === "reminder" || m._compactedBy || m._summary || isNoReplyPlaceholder(m)) return false;
+    if (typeof inFlightReplyMessages !== "undefined" && inFlightReplyMessages.has(m)) return false;   // 1.0.68：正在生成的这条不进请求
     const c = sendContent(m);
     return (typeof c === "string" && c.trim()) || Array.isArray(c);
   });
@@ -11838,7 +11843,10 @@ function currentMemoryRecallQuery() {
   // Pronouns, date-only questions and “那次/后来呢” often need more than one
   // preceding user turn to recover their subject. Keep a compact user-only
   // discourse tail; assistant wording is deliberately excluded to avoid echoes.
-  const contextTurns = vagueFollowUp ? userTurns.slice(-4, -1) : [];
+  // 1.0.68：句中用「这个人物/那个人/这位」指代前面点过名的人（如「下午在旧窗口说过的这个人物，为啥你不知道」），
+  // 这句本身没有名字，只靠它搜不到那个人；同样带上前面几句她的原话。
+  const personReference = /(?:这个|那个|这位|那位|这|那|此)(?:人物|人|角色|姑娘|女生|男生|家伙|朋友|同事|同学)/.test(latestText);
+  const contextTurns = vagueFollowUp || personReference ? userTurns.slice(-4, -1) : [];
   const previousContext = contextTurns.map(turn => messageText(turn).trim().slice(-360))
     .filter(Boolean).join("\n");
   const combined = previousContext
@@ -12765,11 +12773,7 @@ async function responseErrorDetail(resp) {
 }
 function chatRequestError(status, detail, route, apiKey) {
   let text = String(detail || "");
-  try {
-    const data = JSON.parse(text);
-    const value = data.error?.message || data.error?.detail || data.message || data.detail || data.error;
-    if (value) text = typeof value === "string" ? value : JSON.stringify(value);
-  } catch (_) {}
+  try { text = relayErrorText(JSON.parse(text)) || text; } catch (_) {}
   if (apiKey) text = text.split(apiKey).join("[密钥已隐藏]");
   text = text.replace(/Bearer\s+[^\s"<>]+/gi, "Bearer [密钥已隐藏]")
     .replace(/sk-[a-zA-Z0-9_-]+/g, "[密钥已隐藏]")
@@ -12777,7 +12781,40 @@ function chatRequestError(status, detail, route, apiKey) {
   const label = ({ 429: "请求限流或额度限制", 500: "服务端处理失败", 502: "上游网关错误",
     503: "服务暂不可用", 504: "上游响应超时" })[status] || "接口请求失败";
   return `${label}（HTTP ${status}）｜${route}`
-    + `｜${text ? text.slice(0, 360) : "接口未提供错误详情"}`;
+    + `｜${text ? text.slice(0, 700) : "接口未提供错误详情"}`;
+}
+// 1.0.68：中转的错误体常是 {"error":{"message":"invalid request: …","type":"invalid_request_error","code":…,"param":…,"metadata":{"raw":上游原文}}}。
+// 以前只取 message；现在把 message 之外有信息量的字段（code/param/status/上游原文/details）也带上，方便截图对照。
+function relayErrorText(data) {
+  if (data == null) return "";
+  if (typeof data === "string") return data;
+  if (Array.isArray(data)) return data.map(relayErrorText).filter(Boolean).join("；");
+  if (typeof data !== "object") return String(data);
+  const err = data.error && typeof data.error === "object" ? data.error : null;
+  const main = err ? (err.message || err.detail || "") : (typeof data.error === "string" ? data.error : (data.message || data.detail || ""));
+  const out = [];
+  const seen = new Set();
+  const add = value => {
+    if (value == null || value === "") return;
+    let piece = typeof value === "string" ? value : JSON.stringify(value);
+    piece = String(piece).trim();
+    if (!piece || piece === "{}" || piece === "[]") return;
+    const key = piece.toLowerCase();
+    if (seen.has(key) || out.some(item => item.toLowerCase().includes(key))) return;
+    seen.add(key); out.push(piece);
+  };
+  add(typeof main === "string" ? main : JSON.stringify(main));
+  const src = err || data;
+  [["code", src.code], ["type", src.type], ["param", src.param], ["status", src.status]].forEach(([name, value]) => {
+    if (value == null || value === "") return;
+    const v = String(value);
+    if (out.some(item => item.includes(v))) return;
+    add(name + "=" + v);
+  });
+  const raw = src.metadata?.raw ?? src.metadata ?? src.details ?? src.upstream ?? src.upstream_error ?? src.innererror ?? data.details;
+  if (raw != null) add(typeof raw === "string" ? raw : JSON.stringify(raw));
+  if (!out.length) add(JSON.stringify(data));
+  return out.join(" · ");
 }
 
 function completionContentText(value) {
@@ -13186,6 +13223,98 @@ function promptLayoutFallbackReason(outcome, failed, visible) {
   }
   if (visibleReplyText(visible)) return "";
   return outcome.blocked ? "blocked" : "empty";
+}
+// 1.0.68 请求形状兜底。transcript 本身不动，只改请求副本。
+var SAFE_WIRE_BRIDGE = "（请根据以上对话继续回应。）";
+var SAFE_WIRE_LEAD = "（以下是之前的对话。）";
+var safeWireShapeChannels = new Set();
+function markSafeWireShape(base, model) { safeWireShapeChannels.add(promptCacheChannelKey(base, model)); }
+function safeWireShapeRemembered(base, model) { return safeWireShapeChannels.has(promptCacheChannelKey(base, model)); }
+/**
+ * 请求最后一条不能是 assistant/model（prefill）：Gemini（含 OpenAI 兼容中转转 Gemini）和新 Claude 都会 400。
+ * 去掉末尾的 assistant/model；如果因此最后一条不是 user，补一条只在请求里的桥接用户消息。返回去掉了几条。
+ */
+function trimTrailingAssistantWire(history, format) {
+  if (!Array.isArray(history) || !history.length) return 0;
+  const isReply = m => m && (m.role === "assistant" || m.role === "model");
+  let dropped = 0;
+  while (history.length && isReply(history[history.length - 1])) { history.pop(); dropped++; }
+  if (dropped && history.length && history[history.length - 1].role !== "user")
+    history.push(format === "gemini" ? { role: "user", parts: [{ text: SAFE_WIRE_BRIDGE }] } : { role: "user", content: SAFE_WIRE_BRIDGE });
+  return dropped;
+}
+function safeWireText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) return content.map(part => typeof part === "string" ? part : part && typeof part.text === "string" ? part.text : "").filter(s => s.trim()).join("\n");
+  return content == null ? "" : String(content);
+}
+/** OpenAI / Anthropic content：纯文字数组 → 字符串；有图的数组去掉空文字块和 cache_control；空的返回 null。 */
+function safeWireContent(content) {
+  if (typeof content === "string") return content.trim() ? content : null;
+  if (!Array.isArray(content)) return null;
+  const parts = content.filter(part => part && !(part.type === "text" && !String(part.text || "").trim()))
+    .map(part => { const { cache_control, ...rest } = part; return rest; });
+  if (!parts.length) return null;
+  if (parts.every(part => part.type === "text")) return parts.map(part => String(part.text)).join("\n");
+  return parts;
+}
+function safeWireMerge(a, b) {
+  if (typeof a === "string" && typeof b === "string") return a + "\n\n" + b;
+  const arr = x => typeof x === "string" ? [{ type: "text", text: x }] : x;
+  return [...arr(a), ...arr(b)];
+}
+/**
+ * 渠道 400 时的最保守形状（只改 body 副本里的消息）：所有 system 合成开头一条（Anthropic 是 body.system 字符串，
+ * Gemini 是 systemInstruction），中间不再有 system；user/assistant 严格交替（相邻同角色合并），空内容去掉，
+ * 只留 role + content（去掉 reasoning_content / name / cache_control 等附加字段），以 user 开头、以 user 结尾。
+ * format: openai | anthropic | gemini。返回 true 表示改过。
+ */
+function safeChatWireShape(body, format) {
+  if (!body || typeof body !== "object") return false;
+  if (format === "gemini") {
+    const sys = safeWireText((body.systemInstruction?.parts || []).map(p => p && p.text).filter(Boolean).join("\n\n"));
+    const out = [];
+    for (const item of body.contents || []) {
+      if (!item) continue;
+      const role = item.role === "model" || item.role === "assistant" ? "model" : "user";
+      const parts = (item.parts || []).filter(part => part && (part.inlineData || part.fileData || String(part.text || "").trim()))
+        .map(part => part.inlineData ? { inlineData: part.inlineData } : part.fileData ? { fileData: part.fileData } : { text: String(part.text) });
+      if (!parts.length) continue;
+      const last = out[out.length - 1];
+      if (last && last.role === role) last.parts.push(...parts); else out.push({ role, parts });
+    }
+    if (out.length && out[0].role !== "user") out.unshift({ role: "user", parts: [{ text: SAFE_WIRE_LEAD }] });
+    while (out.length && out[out.length - 1].role !== "user") out.pop();
+    if (!out.length) out.push({ role: "user", parts: [{ text: SAFE_WIRE_BRIDGE }] });
+    body.contents = out;
+    if (sys.trim()) body.systemInstruction = { parts: [{ text: sys }] }; else delete body.systemInstruction;
+    return true;
+  }
+  const systems = [];
+  if (format === "anthropic") { const top = safeWireText(body.system); if (top.trim()) systems.push(top); }
+  const out = [];
+  for (const m of body.messages || []) {
+    if (!m) continue;
+    if (m.role === "system" || m.role === "developer") { const t = safeWireText(m.content); if (t.trim()) systems.push(t); continue; }
+    const role = m.role === "assistant" ? "assistant" : "user";
+    const content = safeWireContent(m.content);
+    if (content == null) continue;
+    const last = out[out.length - 1];
+    if (last && last.role === role) last.content = safeWireMerge(last.content, content);
+    else out.push({ role, content });
+  }
+  if (out.length && out[0].role !== "user") out.unshift({ role: "user", content: SAFE_WIRE_LEAD });
+  while (out.length && out[out.length - 1].role !== "user") out.pop();
+  if (!out.length) out.push({ role: "user", content: SAFE_WIRE_BRIDGE });
+  const systemText = systems.join("\n\n");
+  if (format === "anthropic") {
+    if (systemText) body.system = systemText; else delete body.system;
+    body.messages = out;
+  } else {
+    body.messages = systemText ? [{ role: "system", content: systemText }, ...out] : out;
+    delete body.stream_options;
+  }
+  return true;
 }
 /* prompt-cache:end */
 // 1.0.66 缓存命中读数：只存最近一次（一个很小的 localStorage 键），设置 → 模型与服务 显示。
@@ -13655,6 +13784,8 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   if (plotImagesForWire.length) {
     try { rpAppendPlotImagesToWire(isGemini ? body.contents : body.messages, plotImagesForWire, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (_) {}
   }
+  // 1.0.68：请求永远以用户消息结尾（Gemini / 转 Gemini 的中转 / 新 Claude 不接受 assistant 结尾的 prefill）。
+  try { trimTrailingAssistantWire(isGemini ? body.contents : body.messages, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (_) {}
   if (temperatureUnsupportedFor(settings.provider, base, model)) {
     if (isGemini) delete body.generationConfig.temperature;
     else delete body.temperature;
@@ -13725,7 +13856,10 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // 1.0.66 Claude 提示词缓存：只加在直连请求上（中继/工具回合用原样请求）。渠道不认就去掉重试一次，本次会话记住。
   const cacheFormat = isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai";
   let promptCacheSaved = null, promptCacheStripped = false;
-  try { promptCacheSaved = applyPromptCacheMarkers(body, promptCacheMode(cacheFormat, base, model)); } catch (_) { promptCacheSaved = null; }
+  // 1.0.68：这个渠道+模型本次会话已经证明只收最简形状 → 一开始就用。
+  let safeShapeTried = false;
+  if (safeWireShapeRemembered(base, model)) { try { safeChatWireShape(body, cacheFormat); safeShapeTried = true; } catch (_) {} }
+  if (!safeShapeTried) { try { promptCacheSaved = applyPromptCacheMarkers(body, promptCacheMode(cacheFormat, base, model)); } catch (_) { promptCacheSaved = null; } }
   let resp, lastDetail = "", omittedDeprecatedTemperature = false, omittedUnsupportedReasoning = false;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     attempts = attempt;
@@ -13735,6 +13869,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     if (resp.ok) {
       headersAt = performance.now();
       if (promptCacheStripped) markPromptCacheUnsupported(base, model);
+      if (safeShapeTried) markSafeWireShape(base, model);
       break;
     }
     lastDetail = await responseErrorDetail(resp);
@@ -13777,6 +13912,17 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       showToast("当前模型不使用温度参数，已自动兼容重试", 2800);
       continue;
     }
+    // 1.0.68：稳妥排布（含工具回合第二轮、省钱排布回退后的那一次）仍 400 → 用最简形状再试一次：
+    // 一条开头的 system + user/assistant 严格交替 + 以 user 结尾，去掉附加字段。不占正常重试次数，成功就本次会话记住。
+    if (resp.status === 400 && legacyLayout && !safeShapeTried) {
+      safeShapeTried = true;
+      if (promptCacheSaved) { stripPromptCacheMarkers(body, promptCacheSaved); promptCacheSaved = null; }
+      try { safeChatWireShape(body, cacheFormat); } catch (_) {}
+      try { console.warn("[wire] HTTP 400，改用最简请求形状重试一次", lastDetail.slice(0, 600)); } catch (_) {}
+      showToast("渠道拒收了这次请求（HTTP 400），已按最简格式重试", 2800);
+      attempt--;
+      continue;
+    }
     if (TRANSIENT.has(resp.status) && attempt < MAX_ATTEMPTS) {
       const wait = attempt * 1500; // 1.5s, then 3s
       showError(requestError + `｜正在重试（${attempt}/${MAX_ATTEMPTS - 1}）`);
@@ -13789,7 +13935,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     }
     streamOutcome.status = resp.status;
     if (looksLikeSafetyBlock(lastDetail)) streamOutcome.blocked = "http";
-    throw new Error(requestError);
+    throw new Error(requestError + (resp.status === 400 && safeShapeTried ? "｜已按最简格式重试仍被拒" : ""));
   }
   // A final compatibility retry can exhaust the loop without a successful
   // response. Never try to parse its already-consumed error body as a stream.
@@ -19439,7 +19585,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.67";
+const APP_VERSION = "1.0.68";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -21024,6 +21170,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   };
   if (!replyProject && !guestTurn && !speaker) globalThis.__jycRelayReplyId = assistantMsg.id;
   messages.push(assistantMsg);
+  if (typeof inFlightReplyMessages !== "undefined") inFlightReplyMessages.add(assistantMsg);   // 1.0.68：工具回合重建请求时不把自己（空正文 + 第一轮思考）带进去
   const el = makeMsgEl("assistant", "", assistantMsg);
   $("messages").appendChild(el);
   const bubble = el.querySelector(".bubble");
@@ -21492,6 +21639,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (paintFrame !== null) cancelAnimationFrame(paintFrame);
     setSending(!!roleplayGroupRun);
     abortController = null;
+    if (typeof inFlightReplyMessages !== "undefined") inFlightReplyMessages.delete(assistantMsg);
     if (globalThis.__jycRelayReplyId === assistantMsg.id) globalThis.__jycRelayReplyId = "";
     saveConversations();
     renderMessages();   // re-render so per-message actions (copy / regenerate) show
