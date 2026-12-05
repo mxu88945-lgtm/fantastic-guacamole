@@ -13,6 +13,7 @@ async function run(responses, body = {}) {
     settings: { apiKey: "sk-private-key" }, requestRoute: "凌亦峥 / 成员专用接口 / model-x",
     abortController: new AbortController(), DOMException, performance, attempts: 0, headersAt: 0,
     isAnthropic: false, isGemini: false, base: "https://relay.invalid/v1", model: "model-x",
+    streamOutcome: { layout: "tail", status: 0, blocked: "" }, looksLikeSafetyBlock: text => /safety|blocked/i.test(text),
     responseErrorDetail: async response => response.detail || "",
     hasReasoningControl: request => !!request.reasoning,
     reasoningControlUnsupported: detail => /unsupported reasoning/.test(detail),

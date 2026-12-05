@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 const mentions = readFileSync(new URL("../src/rp-mentions.js", import.meta.url), "utf8");
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v467";'), "service worker cache bumped for the guests release");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v468";'), "service worker cache bumped for the guests release");
 
 // ---- pure helpers from index.html ----
 const start = html.indexOf("/* guests:start");
@@ -132,7 +132,7 @@ assert.ok(html.includes('<button data-hact="guests">') && html.includes('else if
 assert.ok(html.includes('id="guest-panel"') && html.includes('id="guest-close"'), "panel markup");
 assert.ok(html.includes("guestGroupActive(selfCardRoleFor(conv), conv)) return generateGuestGroupReply(conv);"), "generateReply routes groups only when guests are present");
 assert.ok(html.includes("async function generateSingleReply(speaker = null, requestSettings = null, guestTurn = null)"));
-assert.ok(html.includes("requestSettings, speaker, guestTurn\n"), "streamChat receives the turn");
+assert.ok(html.includes("requestSettings, speaker, guestTurn,\n"), "streamChat receives the turn");
 assert.ok(html.includes("const guestCtx = guestStreamContext(currentConv(), historyWindow.messages, guestTurn);"), "history labels and prompt are built in streamChat");
 assert.ok(html.includes('if (guestSystemText) systemText = systemText ? systemText + "\\n\\n" + guestSystemText : guestSystemText;'), "group block rides in the one leading system");
 assert.ok(html.includes("if (guestTailText) guestAppendTail("), "per-turn tail on her last message");

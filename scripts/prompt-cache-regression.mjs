@@ -14,8 +14,8 @@ const source = (start, end) => {
   assert.ok(b > a, "missing end " + end);
   return html.slice(a, b);
 };
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v467";'), "service worker cache bumped for prompt caching");
-assert.ok(html.includes('const APP_VERSION = "1.0.66"'), "app version bumped");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v468";'), "service worker cache bumped for prompt caching");
+assert.ok(html.includes('const APP_VERSION = "1.0.67"'), "app version bumped");
 
 // ---------- 1. pure helpers ----------
 const pure = vm.createContext({});
@@ -175,6 +175,8 @@ const lastUserText = (format, body) => {
   return format === "gemini" ? last.parts.map(p => p.text || "").join("\n") : typeof last.content === "string" ? last.content : last.content.map(p => p.text || "").join("\n");
 };
 const routes = { openai: { provider: "openai", model: "deepseek-chat" }, anthropic: { provider: "anthropic", model: "claude-sonnet-4-5" }, gemini: { provider: "gemini", model: "gemini-2.5-pro" } };
+// 1.0.67：名字带 gemini 的模型默认是稳妥排布；这里测的是省钱排布（tail），显式选上。
+ctx.settings.promptLayout = "tail";
 for (const format of ["openai", "anthropic", "gemini"]) {
   ctx.__format = format;
   const cfg = { ...ctx.settings, ...routes[format], baseUrl: "", apiKey: "k", temperature: 0.7 };

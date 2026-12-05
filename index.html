@@ -4036,7 +4036,13 @@
         <div class="field" style="grid-column: 1 / -1;">
           <label>提示词缓存</label>
           <span class="hint" id="prompt-cache-usage">还没有记录（发一条消息后显示）</span>
-          <span class="hint">固定的人设放在最前、每轮会变的时间/记忆召回等跟在她最新一条消息后面，历史可以命中缓存；Claude 会自动加缓存标记。</span>
+          <label for="promptLayout" style="margin-top:8px;">背景放在哪里</label>
+          <select id="promptLayout">
+            <option value="auto">自动（Gemini 用稳妥，其他用省钱）</option>
+            <option value="tail">省钱（放消息末尾，可命中缓存）</option>
+            <option value="legacy">稳妥（放系统提示，和 1.0.65 一样）</option>
+          </select>
+          <span class="hint">省钱：固定的人设放在最前、每轮会变的时间/记忆召回等跟在她最新一条消息后面，历史可以命中缓存；Claude 会自动加缓存标记。稳妥：全部放进系统提示，Gemini 不容易误拦。省钱这一轮被拦或空回复时，会自动用稳妥重试一次，并在本次打开期间记住这个渠道。</span>
         </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">👀 读图模型（视觉转述）</label>
@@ -5201,6 +5207,7 @@ let settings = {
   temperature: 0.7,
   reasoningEffort: "auto", // new windows default to provider/model-controlled reasoning
   maxTokens: 2048,
+  promptLayout: "auto",   // 1.0.67 背景放在哪里：auto（gemini 稳妥，其他省钱）| tail（省钱）| legacy（稳妥，同 1.0.65）
   systemPrompt: "",
   systemInstruction: "",
   globalPromptPresets: DEFAULT_GLOBAL_PROMPT_PRESETS.map(item => ({ ...item })),
@@ -5381,7 +5388,7 @@ let voiceChunks = [];
 let voiceInputState = "idle"; // idle | listening | stopping | transcribing
 let voiceInputBaseText = "";
 let voicePointerStopHandled = false;
-const SYNCED_KEYS = ["temperature","maxTokens","providers","activeProviderId",
+const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activeProviderId",
   "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","mainChatMemoryAutoExtract","mainChatMemoryAutoEvery","visionProviderId","imageProviderId","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
@@ -13024,6 +13031,11 @@ function appendTurnContextToWire(history, tailText, format) {
   const last = { ...history[index] };
   if (format === "gemini") last.parts = [...(Array.isArray(last.parts) ? last.parts : []), { text: block }];
   else if (typeof last.content === "string") last.content = last.content.trim() ? last.content + "\n\n" + block : block;
+  else if (Array.isArray(last.content) && last.content.every(part => part && part.type === "text")) {
+    // 1.0.67：没有图片的多段文字 → 合成普通字符串再接尾巴（有的中转转 Gemini 时对纯文字 content 数组报 400）。
+    const plain = last.content.map(part => String(part.text || "")).join("\n").trim();
+    last.content = plain ? plain + "\n\n" + block : block;
+  }
   else if (Array.isArray(last.content)) last.content = [...last.content, { type: "text", text: block }];
   else last.content = block;
   history[index] = last;
@@ -13131,6 +13143,50 @@ function formatPromptCacheUsage(record) {
   const percent = total ? Math.round((hit / total) * 100) : 0;
   return "最近一次：输入 " + fmt(total) + " tokens · 缓存命中 " + fmt(hit) + "（" + percent + "%）";
 }
+// 1.0.67 背景放在哪里：「tail」= 1.0.66 的省钱排布（每轮会变的背景接在她最新一条消息后面，system 稳定可命中缓存）；
+// 「legacy」= 稳妥排布（和 1.0.65 一样全部放进 system，没有尾巴）。Gemini 对用户消息里的内容审得比系统提示严得多，
+// 亲密记忆/剧情背景放进用户消息容易被拦（HTTP 400 / 空回复 / SAFETY），所以名字里带 gemini 的模型默认稳妥。
+// 用户在 设置 → 模型与服务 里选了就以她为准；省钱排布这一轮被拦/空回复 → 自动用稳妥排布重试一次，本次会话记住该渠道+模型。
+var PROMPT_LAYOUT_CHOICES = ["auto", "tail", "legacy"];
+var promptLayoutLegacyChannels = new Set();
+function normalizePromptLayoutChoice(value) { return PROMPT_LAYOUT_CHOICES.includes(value) ? value : "auto"; }
+function isGeminiModelName(model) { return /gemini/i.test(String(model || "")); }
+/** 自动 = 模型名含 gemini → legacy，其余 → tail。choice: auto | tail | legacy。 */
+function promptLayoutDefault(model) { return isGeminiModelName(model) ? "legacy" : "tail"; }
+function resolvePromptLayout(choice, base, model) {
+  choice = normalizePromptLayoutChoice(choice);
+  if (choice === "legacy") return "legacy";
+  if (promptLayoutLegacyChannels.has(promptCacheChannelKey(base, model))) return "legacy";
+  if (choice === "tail") return "tail";
+  return promptLayoutDefault(model);
+}
+function markPromptLayoutLegacy(base, model) { promptLayoutLegacyChannels.add(promptCacheChannelKey(base, model)); }
+/** finish_reason / finishReason / blockReason 里表示「被安全审核拦下」的值。 */
+function isSafetyFinishReason(reason) {
+  return /^(content_filter|content-filter|safety|prohibited_content|blocklist|spii|image_safety|recitation|sensitive|moderation|blocked)$/i.test(String(reason || "").trim());
+}
+/** 流里 / 错误详情里出现的审核类报错文字。 */
+function looksLikeSafetyBlock(text) {
+  return /content[_ -]?filter|safety|prohibited|blocked|blockReason|block_reason|moderation|sensitive|敏感|违规|审核|不安全|风控/i.test(String(text || ""));
+}
+/** 去掉 <think>…</think> 之后看还有没有正文。 */
+function visibleReplyText(text) {
+  return String(text || "").replace(/<(think|thinking)>[\s\S]*?(?:<\/\1>|$)/gi, "").trim();
+}
+/**
+ * 省钱排布这一轮要不要换稳妥排布重试：outcome = { layout, status, blocked }，failed = 抛错了，visible = 收到的正文。
+ * 返回 "http400" | "blocked" | "empty" | ""。只看省钱排布；用户手动停止的不重试（调用方判断）。
+ */
+function promptLayoutFallbackReason(outcome, failed, visible) {
+  if (!outcome || outcome.layout !== "tail") return "";
+  if (failed) {
+    if (Number(outcome.status) === 400) return "http400";
+    if (outcome.blocked) return "blocked";
+    return "";
+  }
+  if (visibleReplyText(visible)) return "";
+  return outcome.blocked ? "blocked" : "empty";
+}
 /* prompt-cache:end */
 // 1.0.66 缓存命中读数：只存最近一次（一个很小的 localStorage 键），设置 → 模型与服务 显示。
 const PROMPT_CACHE_USAGE_KEY = "jyc_prompt_cache_usage";
@@ -13147,7 +13203,7 @@ function renderPromptCacheUsage() {
   const el = typeof document !== "undefined" ? document.getElementById("prompt-cache-usage") : null;
   if (el) el.textContent = formatPromptCacheUsage(readPromptCacheUsageRecord());
 }
-async function streamChat(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null) {
+async function streamChatOnce(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null, layoutOverride = "") {
   try { window.__jycMark?.("等待/接收回复"); } catch (_) {}
   const settings = requestSettings || chatRuntimeSettings();
   const rpProject = isRoleplayConversation() ? normalizedRoleplayProject(currentConv().rpProject, currentConv()) : null;
@@ -13157,6 +13213,9 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   const backstageMode = !!(rpProject && !independent && rpProject.backstagePaused);
   let plotImagesForWire = [];
   onReasoning = onReasoning || (() => {});
+  const emitDelta = onDelta;
+  let contentSeen = false;
+  onDelta = (delta) => { if (delta) contentSeen = true; emitDelta(delta); };
   const isAnthropic = settings.provider === "anthropic";
   const isGemini = settings.provider === "gemini";
   const base = (settings.baseUrl || DEFAULTS[settings.provider].baseUrl).replace(/\/$/, "");
@@ -13165,6 +13224,13 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     ? providerById(requestSettings._routeProfileId || speaker?.providerId) || conversationProvider()
     : conversationProvider();
   const requestRoute = [activeSpeaker?.name, routeProfile?.name || "当前接口", model].filter(Boolean).join(" / ");
+  // 1.0.67 背景放在哪里：legacy = 和 1.0.65 一样全部进 system（没有尾巴）；tail = 1.0.66 省钱排布。
+  const promptLayout = layoutOverride === "legacy" || layoutOverride === "tail" ? layoutOverride
+    : resolvePromptLayout(promptLayoutChoice(), base, model);
+  const legacyLayout = promptLayout === "legacy";
+  const worldMode = legacyLayout ? "" : "constant";
+  const streamOutcome = { layout: promptLayout, base, model, status: 0, blocked: "" };
+  lastStreamOutcome = streamOutcome;
   const reasoningEffort = conversationReasoningEffort();
   const historyWindow = buildApiHistoryWindow();
   if (independent) historyWindow.messages = historyWindow.messages.map(message => message.role === "assistant" && !message.rpSpeakerName
@@ -13207,16 +13273,23 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   // 1.0.66 提示词缓存：每轮会变的内容收进 turnContextParts，最后接在最新一条用户消息后面（只在请求里），
   // system 逐字节稳定。顺序保持原来在 system 里的先后；临时剧情仍放最后。
   const turnContextParts = [];
-  const addTurnContext = (text) => { text = String(text || "").trim(); if (text) turnContextParts.push(text); };
+  // 1.0.67 稳妥排布：不收尾巴，原地接进 system（就是 1.0.65 那一行的位置和写法）。
+  const addTurnContext = (text) => {
+    text = String(text || "").trim();
+    if (!text) return;
+    if (legacyLayout) systemText = systemText ? systemText + "\n\n" + text : text;
+    else turnContextParts.push(text);
+  };
   const globalPresetText = buildGlobalPromptPresetText();
   if (independent) {
-    systemText = buildIndependentRoleplayPrompt(rpProject, activeSpeaker, currentConv(), "constant");
+    systemText = buildIndependentRoleplayPrompt(rpProject, activeSpeaker, currentConv(), worldMode);
     if (globalPresetText) systemText = systemText ? systemText + "\n\n" + globalPresetText : globalPresetText;
-    addTurnContext(roleplayTriggeredWorldTurnText(rpProject, activeSpeaker, currentConv()));
+    if (!legacyLayout) addTurnContext(roleplayTriggeredWorldTurnText(rpProject, activeSpeaker, currentConv()));
     if (typeof semanticRecallActive === "function" && semanticRecallActive()) await prepareSemanticRecall(historyWindow);
     else if (typeof semanticRecallState !== "undefined") semanticRecallState = null;
     boundedMemory = buildIndependentRoleplayMemory(historyWindow);
-    if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);
+    if (legacyLayout) { if (boundedMemory.text) systemText += "\n\n" + boundedMemory.text; }
+    else if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);
     else {
       if (boundedMemory.stableText) systemText += "\n\n" + boundedMemory.stableText;
       addTurnContext(boundedMemory.turnText);
@@ -13234,13 +13307,13 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     // v379 他的小天地：规则 + 本轮身体状态/申请继续/隐私室申请（开关都关时为空）
     // 1.0.66：规则留在 system；身体状态/申请继续/隐私室申请每轮会变，进本轮背景。
     let agencyText = "", agencyTurnText = "";
-    try { agencyText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv(), "rules") : ""; } catch (_) { agencyText = ""; }
-    try { agencyTurnText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv(), "turn") : ""; } catch (_) { agencyTurnText = ""; }
+    try { agencyText = typeof buildAgencyPromptText === "function" ? (legacyLayout ? buildAgencyPromptText(currentConv()) : buildAgencyPromptText(currentConv(), "rules")) : ""; } catch (_) { agencyText = ""; }
+    if (!legacyLayout) try { agencyTurnText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv(), "turn") : ""; } catch (_) { agencyTurnText = ""; }
     if (agencyText) systemText = systemText ? systemText + "\n\n" + agencyText : agencyText;
     addTurnContext(agencyTurnText);
-    const nudgeText = typeof bedsideNudgePrompt === "function" ? bedsideNudgePrompt(settings.bedsideNudgeEnabled === true, "") : "";
+    const nudgeText = typeof bedsideNudgePrompt === "function" ? bedsideNudgePrompt(settings.bedsideNudgeEnabled === true, legacyLayout ? currentConv()?.bedsideNudgePending : "") : "";
     if (nudgeText) systemText = systemText ? systemText + "\n\n" + nudgeText : nudgeText;
-    if (typeof bedsideNudgeTurnNote === "function") addTurnContext(bedsideNudgeTurnNote(settings.bedsideNudgeEnabled === true, currentConv()?.bedsideNudgePending));
+    if (!legacyLayout && typeof bedsideNudgeTurnNote === "function") addTurnContext(bedsideNudgeTurnNote(settings.bedsideNudgeEnabled === true, currentConv()?.bedsideNudgePending));
     if (typeof buildTimeCapsulePrompt === "function") { const capsuleText = buildTimeCapsulePrompt(selfCardRoleFor(currentConv())); if (capsuleText) systemText = systemText ? systemText + "\n\n" + capsuleText : capsuleText; }
   }
   if (globalPresetText) systemText = systemText ? systemText + "\n\n" + globalPresetText : globalPresetText;
@@ -13249,9 +13322,9 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     const instructionBlock = "【用户附加系统指令】\n" + additionalSystemInstruction;
     systemText = systemText ? systemText + "\n\n" + instructionBlock : instructionBlock;
   }
-  const conversationProjectText = [backstageMode ? buildRoleplayBackstageText(rpProject) : buildRoleplayProjectText(currentConv(), "constant"), buildConversationProjectText()].filter(Boolean).join("\n\n");
-  // 1.0.66：按关键词触发的世界书条目每轮会变 → 本轮背景（常驻条目仍在 system）。
-  if (rpProject && !backstageMode) {
+  const conversationProjectText = [backstageMode ? buildRoleplayBackstageText(rpProject) : buildRoleplayProjectText(currentConv(), worldMode), buildConversationProjectText()].filter(Boolean).join("\n\n");
+  // 1.0.66：按关键词触发的世界书条目每轮会变 → 本轮背景（常驻条目仍在 system）。稳妥排布已经整段在 system 里。
+  if (rpProject && !backstageMode && !legacyLayout) {
     addTurnContext(roleplayTriggeredWorldTurnText(rpProject, activeSpeaker, currentConv()));
     if (typeof rpBackstageNoteRule === "function") addTurnContext(rpBackstageNoteRule(String(settings.aiName || "当前角色").trim() || "当前角色", String(settings.userName || "用户").trim() || "用户", rpProject, "turn"));
   }
@@ -13293,7 +13366,11 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   else if (typeof semanticRecallState !== "undefined") semanticRecallState = null;
   boundedMemory = buildBoundedMemoryContext(historyWindow);
   // 1.0.66：记忆一条不少——锁定/锚点/写入规则留在 system，按话题挑的记忆与召回原文进本轮背景。
-  if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);   // 只给 text 的旧形状：整段按每轮会变处理
+  if (legacyLayout) {   // 1.0.67 稳妥排布：和 1.0.65 一样整段进 system，顺序不变
+    if (boundedMemory.text)
+      systemText = systemText ? systemText + "\n\n" + boundedMemory.text : boundedMemory.text;
+  }
+  else if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);   // 只给 text 的旧形状：整段按每轮会变处理
   else {
     if (boundedMemory.stableText)
       systemText = systemText ? systemText + "\n\n" + boundedMemory.stableText : boundedMemory.stableText;
@@ -13369,10 +13446,15 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     try { gateNote = await gatePromptNote(); } catch (_) { gateNote = ""; }
   }
   // 1.0.66：门的报告（谁锁着、次数、告状）每轮会变 → 本轮背景；App 内锁屏规则是固定文字，留在 system。
-  if (gateNote) addTurnContext(gateNote);
+  if (legacyLayout) {   // 1.0.67 稳妥排布：1.0.65 原样
+    const lockNote = gateNote || charLockNote;
+    systemText = systemText ? systemText + "\n\n" + lockNote : lockNote;
+  }
+  else if (gateNote) addTurnContext(gateNote);
   else systemText = systemText ? systemText + "\n\n" + charLockNote : charLockNote;
   const charLockBreachNote = buildCharLockBreachNote();
-  addTurnContext(charLockBreachNote);
+  if (legacyLayout) { if (charLockBreachNote) systemText = systemText + "\n\n" + charLockBreachNote; }
+  else addTurnContext(charLockBreachNote);
   if (settings.timeAware) {
     const wk = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const n = new Date();
@@ -13407,13 +13489,15 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   // v377 图记提示不进常驻 system：只在带新图那一轮，由 apiMessagesFor/geminiContentsFor 挂在本轮用户消息末尾。
   let temporaryPlotTurnText = "";
   // 1.0.66：成员自己的世界书只留常驻条目；本轮触发的条目上面已随主世界书一起进了本轮背景。
-  if (activeSpeaker && !backstageMode) systemText += "\n\n" + roleplaySpeakerPrompt(activeSpeaker, rpProject, "constant");
+  if (activeSpeaker && !backstageMode) systemText += "\n\n" + roleplaySpeakerPrompt(activeSpeaker, rpProject, worldMode);
   if (rpProject) {
     const memoryInjection = backstageMode ? { text: "", position: "" } : roleplayMemoryInjection(rpProject, currentConv());
     if (memoryInjection.text) {
       // 1.0.66：剧本记忆按最近正文挑选、每轮会变。原来放 system 的几种位置改进本轮背景（内容一字不少）；
       // 放在历史里的位置（深度/聊天前后）本来就不在 system，照旧。
-      if (["before-main-prompt", "after-main-prompt", "depth-system"].includes(memoryInjection.position)) addTurnContext(memoryInjection.text);
+      if (legacyLayout && memoryInjection.position === "before-main-prompt") systemText = `${memoryInjection.text}\n\n${systemText}`;
+      else if (legacyLayout && ["after-main-prompt", "depth-system"].includes(memoryInjection.position)) systemText = `${systemText}\n\n${memoryInjection.text}`;
+      else if (["before-main-prompt", "after-main-prompt", "depth-system"].includes(memoryInjection.position)) addTurnContext(memoryInjection.text);
       else {
         const role = memoryInjection.position === "depth-assistant" ? "assistant" : "user";
         const memoryMessage = { id: `rp-memory-${Date.now()}`, role, content: memoryInjection.text, ts: Date.now(), _rpMemoryInjection: true };
@@ -13447,10 +13531,15 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     // it, while recipient filtering remains local to roleplayTemporaryPlotFor().
     // 1.0.66：临时剧情是这一轮的安排 → 放在本轮背景的最后（紧贴她的话之后，比 system 末尾更靠后，优先级不降）。
     const finalTemporaryPlot = backstageMode ? "" : roleplayTemporaryPlotPrompt(activeSpeaker, activeTemporaryPlot);
-    if (finalTemporaryPlot) temporaryPlotTurnText = finalTemporaryPlot;
+    // 1.0.67 稳妥排布：和 1.0.65 一样接在 system 最后。
+    if (finalTemporaryPlot) {
+      if (legacyLayout) systemText = `${systemText}\n\n${finalTemporaryPlot}`;
+      else temporaryPlotTurnText = finalTemporaryPlot;
+    }
     if (finalTemporaryPlot && activeTemporaryPlot?.images?.length) {
       plotImagesForWire = activeTemporaryPlot.images;
-      temporaryPlotTurnText += "\n\n" + rpPlotImageInstruction(plotImagesForWire);
+      if (legacyLayout) systemText = `${systemText}\n\n${rpPlotImageInstruction(plotImagesForWire)}`;
+      else temporaryPlotTurnText += "\n\n" + rpPlotImageInstruction(plotImagesForWire);
     }
   }
   // 1.0.39 剧场美化卡：独立配角（不由主人扮演、走自己那套提示词）也要写卡，放在最末尾
@@ -13580,6 +13669,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     history: historyEstimate,
     estimatedTotal: systemEstimate + historyEstimate,
     turnContext: estimateTextTokens(turnContextText),   // 1.0.66：已含在 history 里（挂在最新用户消息上）
+    promptLayout,   // 1.0.67：tail（省钱）| legacy（稳妥）
     historyMessages: historyWindow.sentMessages,
     totalMessages: historyWindow.totalMessages,
     storedMessages: historyWindow.storedMessages,
@@ -13656,6 +13746,12 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
       attempt--;   // 兼容重试不占用正常重试次数
       continue;
     }
+    // 1.0.67：有的中转（尤其转 Gemini 的）不认 stream_options，去掉它重试一次，不占正常重试次数。
+    if (resp.status === 400 && body.stream_options && /stream_options|include_usage/i.test(lastDetail)) {
+      delete body.stream_options;
+      attempt--;
+      continue;
+    }
     // Compatibility fallback: a nominally OpenAI-compatible relay may not
     // implement the reasoning option. Retry once without it; successful Claude
     // routes keep the structured split, unrelated channels remain unaffected.
@@ -13691,11 +13787,16 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
       });
       continue;
     }
+    streamOutcome.status = resp.status;
+    if (looksLikeSafetyBlock(lastDetail)) streamOutcome.blocked = "http";
     throw new Error(requestError);
   }
   // A final compatibility retry can exhaust the loop without a successful
   // response. Never try to parse its already-consumed error body as a stream.
-  if (!resp?.ok) throw new Error(chatRequestError(resp?.status || 0, lastDetail, requestRoute, settings.apiKey));
+  if (!resp?.ok) {
+    streamOutcome.status = resp?.status || 0;
+    throw new Error(chatRequestError(resp?.status || 0, lastDetail, requestRoute, settings.apiKey));
+  }
   clearError();
 
   const reader = resp.body.getReader();
@@ -13755,7 +13856,13 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
         if (json.type === "message_stop") streamFinished = true;
         if (json.type === "error") throw new Error(json.error?.message || "stream error");
       } else if (isGemini) {
-        if (json.error) throw new Error(json.error.message || "Gemini stream error");
+        if (json.error) {
+          if (looksLikeSafetyBlock(JSON.stringify(json.error))) streamOutcome.blocked = "stream-error";
+          throw new Error(json.error.message || "Gemini stream error");
+        }
+        // 1.0.67：提示词被拦（promptFeedback.blockReason）或回答被安全审核截停
+        if (json.promptFeedback?.blockReason) { streamOutcome.blocked = String(json.promptFeedback.blockReason); streamFinished = true; }
+        if (isSafetyFinishReason(json.candidates?.[0]?.finishReason)) streamOutcome.blocked = String(json.candidates[0].finishReason);
         if (json.usageMetadata) {
           usageRaw = {
             prompt_tokens: json.usageMetadata.promptTokenCount || 0,
@@ -13772,6 +13879,14 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
         if (json.candidates?.[0]?.finishReason) streamFinished = true;
       } else {
         if (json.usage) usageRaw = json.usage;
+        // 1.0.67：中转在流里塞的错误（以前被静默忽略，变成「空回复」），和转 Gemini 时的安全截停
+        if (json.error && !contentSeen && !json.choices?.length && (json.error.message || typeof json.error === "string")) {
+          const errText = typeof json.error === "string" ? json.error : String(json.error.message || "");
+          if (looksLikeSafetyBlock(JSON.stringify(json.error))) streamOutcome.blocked = "stream-error";
+          throw new Error("渠道在回复流里报错：" + errText.slice(0, 300));
+        }
+        if (isSafetyFinishReason(json.choices?.[0]?.finish_reason)) streamOutcome.blocked = String(json.choices[0].finish_reason);
+        if (json.promptFeedback?.blockReason || json.prompt_feedback?.block_reason) streamOutcome.blocked = String(json.promptFeedback?.blockReason || json.prompt_feedback?.block_reason);
         const d = json.choices?.[0]?.delta;
         if (json.choices?.[0]?.finish_reason) streamFinished = true;
         if (/^response\.(completed|done)$/.test(String(json.type || ""))) streamFinished = true;
@@ -13804,6 +13919,29 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   recordUsage(model, usageRaw, isAnthropic);   // stream ended without an explicit [DONE]
   recordPromptCacheUsage(usageRaw, model);
   return finishTiming();
+}
+
+// 1.0.67 自动回退：省钱排布（背景在她消息末尾）这一轮 HTTP 400 / 空回复 / 被安全审核拦下 → 换稳妥排布（背景进 system，
+// 和 1.0.65 一样）重试一次，不占正常重试次数；本次会话记住这个渠道+模型，之后直接用稳妥排布。用户手动停止的不重试。
+var lastStreamOutcome = null;
+function promptLayoutChoice() { return normalizePromptLayoutChoice(settings && settings.promptLayout); }
+async function streamChat(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null, hooks = null) {
+  const sensorPrompt = typeof window !== "undefined" && window ? window.__jycSensorPrompt : "";
+  let visible = "", result = null, failure = null;
+  lastStreamOutcome = null;
+  try {
+    result = await streamChatOnce((delta) => { if (delta) visible += delta; onDelta(delta); }, onReasoning, requestSettings, speaker, guestTurn, "");
+  } catch (error) { failure = error; }
+  const outcome = lastStreamOutcome;
+  const aborted = (failure && failure.name === "AbortError") || !!(abortController && abortController.signal && abortController.signal.aborted);
+  const reason = aborted || !outcome ? "" : promptLayoutFallbackReason(outcome, !!failure, visible);
+  if (!reason) { if (failure) throw failure; return result; }
+  markPromptLayoutLegacy(outcome.base, outcome.model);
+  try { console.warn("[prompt-layout] 省钱排布失败（" + reason + "），改用稳妥排布重试一次", failure ? String(failure.message || failure) : ""); } catch (_) {}
+  if (sensorPrompt && typeof window !== "undefined" && window && !window.__jycSensorPrompt) window.__jycSensorPrompt = sensorPrompt;   // 一次性的传感器提示，重试时还要用
+  try { hooks && typeof hooks.onLayoutRetry === "function" && hooks.onLayoutRetry(reason); } catch (_) {}
+  try { showToast(reason === "http400" ? "渠道拒收了这次请求（HTTP 400），已把背景放回系统提示重试" : "这次没有正文（可能被审核拦了），已把背景放回系统提示重试", 3200); } catch (_) {}
+  return await streamChatOnce(onDelta, onReasoning, requestSettings, speaker, guestTurn, "legacy");
 }
 
 // Normalize a raw usage object (OpenAI/OpenRouter or Anthropic) and log one entry.
@@ -19301,7 +19439,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.66";
+const APP_VERSION = "1.0.67";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -20992,7 +21130,9 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       try {
         roundTiming = await streamChat(
           (delta) => { contentGate.push(delta); paint(); },
-          (rdelta) => { appendReasoning(rdelta, false); paint(); }, requestSettings, speaker, guestTurn
+          (rdelta) => { appendReasoning(rdelta, false); paint(); }, requestSettings, speaker, guestTurn,
+          // 1.0.67：省钱排布被拦后换稳妥排布重试，上一次没出正文的思考不留着重复显示
+          { onLayoutRetry: () => { assistantMsg.reasoning = ""; assistantMsg.content = ""; paint(); } }
         );
       } finally {
         contentGate.finish();
@@ -22344,6 +22484,7 @@ function syncSettingsToUI() {
   $("tempVal").textContent = settings.temperature;
   $("reasoningEffort").value = conversationReasoningEffort();
   $("maxTokens").value = settings.maxTokens;
+  if ($("promptLayout")) $("promptLayout").value = normalizePromptLayoutChoice(settings.promptLayout);
   $("modelList").value = settings.modelList;
   $("visionModel").value = settings.visionModel || "";
   $("visionBaseUrl").value = settings.visionBaseUrl || "";
@@ -22640,6 +22781,7 @@ function readSettingsFromUI() {
   settings.reasoningEffort = normalizeReasoningEffort($("reasoningEffort").value);
   if (conv) conv.reasoningEffort = settings.reasoningEffort;
   settings.maxTokens = parseInt($("maxTokens").value) || 2048;
+  if ($("promptLayout")) settings.promptLayout = normalizePromptLayoutChoice($("promptLayout").value);
   settings.visionModel = $("visionModel").value.trim();
   settings.visionBaseUrl = $("visionBaseUrl").value.trim();
   settings.visionApiKey = $("visionApiKey").value.trim();
@@ -24067,6 +24209,10 @@ async function init() {
 
   ["provider","baseUrl","apiKey","model","reasoningEffort","maxTokens","modelList","memory","sbUrl","sbKey"].forEach(id => {
     $(id).addEventListener("change", () => { readSettingsFromUI(); updateProviderHint(); });
+  });
+  $("promptLayout")?.addEventListener("change", () => {
+    settings.promptLayout = normalizePromptLayoutChoice($("promptLayout").value);
+    saveSettings();
   });
   $("systemPrompt").addEventListener("input", queueSystemPromptSave);
   $("systemPrompt").addEventListener("change", () => {

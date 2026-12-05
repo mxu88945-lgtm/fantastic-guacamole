@@ -363,6 +363,19 @@ for (const provider of ["openai", "gemini", "anthropic"]) {
   assert.equal(wireHistory.at(-1).role, "user", "a group member's response needs a valid final API turn");
   assert.match(JSON.stringify(wireHistory.at(-1)), /共演调度/);
 }
+// 1.0.67 稳妥排布（背景放系统提示，同 1.0.65）：临时剧情、剧本记忆召回都回到 system，临时剧情仍是 system 最后一条；没有尾巴。
+context.settings.promptLayout = "legacy";
+for (const provider of ["openai", "gemini", "anthropic"]) {
+  await assert.rejects(() => context.streamChat(() => {}, () => {}, { ...context.settings, provider, baseUrl: "https://member.test/v1", apiKey: "member-key", model: "member-model", temperature: 0.8 }, project.members[0]), /captured-request/);
+  const request = captured.at(-1);
+  const sysOnly = systemOnly(request);
+  assert.doesNotMatch(JSON.stringify(request.body), /本轮背景/, "legacy layout: no turn tail");
+  assert.match(sysOnly, /已经签字/, "legacy layout: scene memories in system");
+  assert.match(sysOnly, /较早摘要：签字后离开/);
+  assert.ok(sysOnly.lastIndexOf("本轮最高优先级临时剧情执行令") > sysOnly.lastIndexOf("SCENE_ADULT_PRESET_DEFAULT"), "legacy layout: temporary plot is last in system, as in 1.0.65");
+  assert.equal(context.lastPromptAudit.promptLayout, "legacy");
+}
+delete context.settings.promptLayout;
 const unselectedLead = context.roleplayMembers(project)[0];
 await assert.rejects(() => context.streamChat(() => {}, () => {}, { ...context.settings, provider: "openai", baseUrl: "https://member.test/v1", apiKey: "member-key", model: "member-model", temperature: 0.8 }, unselectedLead), /captured-request/);
 assert.doesNotMatch(requestSystem(captured.at(-1)), /紧急电话/, "an unselected member's wire request must not receive another member's temporary plot");

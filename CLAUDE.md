@@ -1,5 +1,13 @@
 # CLAUDE.md
 
+## 2026-12-05｜背景放在哪里 + Gemini 自动回退（1.0.67，sw v468）
+- 起因：1.0.66 之后她在中转「Passion 哈基米ep按量 / 临时分组哈基米按量」（OpenAI 兼容，模型 enp/gemini-4-argon、Gemini-4-carbon，思考 低）上出现 HTTP 400「invalid request: invalid_request_error error」和「模型返回了空回复」+ 思考中断，站长说「敏了」。判断（未能对着她的渠道实测，属推断）：1.0.66 把亲密记忆召回、剧情背景、临时剧情等从 system 挪进了她最新一条用户消息，Gemini 对用户轮内容的审核比 systemInstruction 严得多，提示词被拦 → 中转回 400 或空流。请求形状审计：纯文字消息本来就是字符串；cache_control 只给 claude 名字的模型，不会漏到 Gemini；stream_options 1.0.65 就有。没找到一定会 400 的形状问题，但顺手加固了几处（见下）。
+- 设置 → 模型与服务「提示词缓存」卡里新增「背景放在哪里」`#promptLayout`：自动（默认，模型名匹配 /gemini/i → 稳妥，其他 → 省钱）/ 省钱（tail，1.0.66 排布）/ 稳妥（legacy，同 1.0.65）。全局设置 `settings.promptLayout`（auto|tail|legacy），进 SYNCED_KEYS。
+- 实现：`streamChat` 改名 `streamChatOnce(…, layoutOverride)`，开头 `resolvePromptLayout(choice, base, model)` 定排布。稳妥排布下 `addTurnContext` 不收尾巴，原地接进 system（就是 1.0.65 那一行的位置）；世界书/成员世界书/幕后手记用 mode ""（全部，同 1.0.65）；小天地、床头纸条、记忆（整段 `boundedMemory.text`）、门/锁屏/告状、剧本记忆注入（before-main-prompt 前置、after/depth-system 后置）、临时剧情 + 配图说明（system 最后）都按 1.0.65 原写法。纯函数在 `/* prompt-cache:start */` 段：`resolvePromptLayout` / `promptLayoutFallbackReason` / `isSafetyFinishReason` / `looksLikeSafetyBlock` / `visibleReplyText` / `markPromptLayoutLegacy`。
+- 自动回退：新的 `streamChat` 外壳先按选定排布跑一次；若用的是省钱排布，且 HTTP 400（各种兼容重试之后仍是 400）、或没有正文（去掉 <think> 后为空）、或 finish_reason content_filter / Gemini finishReason SAFETY 等 / promptFeedback.blockReason / 流里的审核类 error → 用稳妥排布重试一次（不占正常重试次数），`promptLayoutLegacyChannels` 按 baseUrl|model 本次会话记住。手动停止、401 等不回退；稳妥排布不再回退。一次性的传感器提示在重试时补回；调用方 `onLayoutRetry` 清掉上一次没出正文的思考。
+- 加固：OpenAI 兼容流里的 `{"error":…}`（还没出正文时）不再被静默吞成「空回复」，改成报错（并参与回退判断）；400 且详情提到 stream_options/include_usage → 去掉 stream_options 重试一次；尾巴接到纯文字 content 数组上时先合成字符串。lastPromptAudit 多 `promptLayout`。
+- 回归：新增 `scripts/prompt-layout-regression.mjs`（用 `scripts/fixtures/streamchat-1.0.65.js.txt` = 1.0.65 原样的 streamChat 段做对照：中转+gemini、原生 gemini、手动选稳妥的 deepseek/Claude，system 与 1.0.65 逐字节相同、历史相同、无尾巴、记忆/时间/门/告状等都在；省钱排布对其他模型不变；400/空回复/content_filter/流内错误/Gemini blockReason/SAFETY 各回退一次并记住；稳妥 400、401、正常回复、手动停止不重试；stream_options 兼容重试）。prompt-cache 回归里 gemini 那组显式选省钱；rp-group 加稳妥排布断言（临时剧情仍是 system 最后）。api-error / guests 回归跟着改。提交前已 `--strip`，不提交 dist/。未真机验证，没有对她的中转实测。
+
 ## 2026-12-05｜提示词缓存：稳定 system + 本轮背景尾巴（1.0.66，sw v467）
 - 移植惟境 v209/v210（promptTail.ts / promptCache.ts / promptUsage.ts）的思路。index.html `/* prompt-cache:start */…/* prompt-cache:end */` 是纯函数（回归只 eval 这一段），运行时紧跟其后、在 streamChat 之前。
 - streamChat 里每轮会变的提示不再拼进 system，而是 `addTurnContext()` 收进 `turnContextParts`，最后由 `appendTurnContextToWire` 接在**请求副本**里最新一条用户消息末尾（她的文字/图片不动，多一段文字；Gemini 是多一个 part；没有用户消息时补一条只在请求里的桥接用户消息），用 `【本轮背景（系统提供，非她原话）】…【/本轮背景】` 包起来，开头一句说明这不是她的话。存储/显示/记忆/导出都不变；`stripTurnContext` 挂在 stripSelfCardTags 开头兜底，role-tools 的意图判断也先剥掉尾巴。
