@@ -26,8 +26,8 @@ BS = chr(92)  # 反斜杠，避开转义问题
 HOOK = (
     "  let wxNote = \"\";" + NL
     + "  try { wxNote = buildWxPromptNote(); } catch (_) { wxNote = \"\"; }" + NL
-    + "  if (wxNote) systemText = systemText ? systemText + "
-    + chr(34) + BS + "n" + BS + "n" + chr(34) + " + wxNote : wxNote;"
+    # 1.0.66 提示词缓存：天气/地点/当地时间每轮会变，进本轮背景尾巴，不进 system。
+    + "  if (wxNote) addTurnContext(wxNote);"
 )
 
 WIRING = (

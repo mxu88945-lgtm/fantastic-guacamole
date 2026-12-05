@@ -4033,6 +4033,11 @@
           <label>最大输出 tokens</label>
           <input id="maxTokens" type="number" placeholder="2048" />
         </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>提示词缓存</label>
+          <span class="hint" id="prompt-cache-usage">还没有记录（发一条消息后显示）</span>
+          <span class="hint">固定的人设放在最前、每轮会变的时间/记忆召回等跟在她最新一条消息后面，历史可以命中缓存；Claude 会自动加缓存标记。</span>
+        </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">👀 读图模型（视觉转述）</label>
           <select id="visionProvider" style="margin-top:8px;" onchange="onAuxProviderChange('vision');"></select>
@@ -9229,13 +9234,14 @@ function hideRpBackstageNotes(text) {
   // 流式输出时标记可能还没写完，从「[幕后:」起整段先藏起来
   return String(text).replace(RP_NOTE_TAG, "").replace(/(?:\[|【)\s*幕后(?:手记)?\s*[:：][^\]】]*$/, "").replace(/\n{3,}/g, "\n\n");
 }
-function rpBackstageNoteRule(backstageName, userName, p) {
+function rpBackstageNoteRule(backstageName, userName, p, scope = "all") {
   const actor = p?.actorName || "舞台角色";
+  // 1.0.66 提示词缓存：scope "rules" = 只要固定规则（稳定 system）；"turn" = 她的回复 + 按本轮召回的旧手记（本轮背景尾巴）。
+  if (scope === "turn") return ("" + rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText()).trim();
   return `【幕后手记｜只给你自己】你是正在演「${actor}」的「${backstageName}」本人。只有这一轮里出现了某个具体的点，真的戳到你本人——让你不爽、吃醋、看不惯，或者特别想吐槽（比如「${userName}」的某句台词、某个动作、她对谁的态度、剧情突然的走向）——才在正文最末另起一行写一条 \`[幕后:第一人称小作文，100～300字]\`。方括号里直接写手记正文、一口气写完再收 ]，不要写成「[幕后:署名]」再另起段落；也不要放进状态栏或任何标签里。`
     + `第一句就点名是哪个点戳到你：引她的原话，或者说清是哪段剧情，再说你为什么被它戳到。整篇围绕这一个点写，用你本人的口吻，像私下日记，可以骂角色、冲她说话、闹脾气，要真情实感，不要客套总结，不要复述剧情。`
     + `找不出这样一个具体的点就不写；这个点你以前已经吐槽过、这一轮也没有新东西，也不写。宁可少写，不要凑数。每篇都要是新的点、新的话，不许照抄或换几个字重写你以前手记里的句子、比喻和结尾狠话。这条会被收进只有她能翻看的幕后手记，不出现在戏里；正文里不要提到它。`
-    + rpBackstagePendingReplyText(userName)
-    + rpBackstageOwnHistoryText();
+    + (scope === "rules" ? "" : rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText());
 }
 // v311: 手记连同当时演到哪里，一起成为他本人的记忆（戏里连贯 + 主聊天按需召回）
 function rpBackstageSceneSnippet(text) {
@@ -10748,19 +10754,32 @@ function roleplayEntryKeywordMatch(entry, source) {
   const secondary = Array.isArray(entry?.secondaryKeys) ? entry.secondaryKeys.map(String).filter(Boolean) : [];
   return !entry.selective || !secondary.length || secondary.some(test);
 }
-function activeRoleplayWorldText(project, conv = currentConv()) {
+// 1.0.66 提示词缓存：mode "constant" = 常驻条目（constant 或没有关键词，留在稳定 system 里）；
+// "triggered" = 这一轮按关键词命中的条目（每轮会变，挂在本轮背景尾巴里）；不传 = 全部（旧行为）。
+function roleplayEntryAlwaysOn(entry) {
+  const keys = Array.isArray(entry?.keys) ? entry.keys.map(String).filter(Boolean) : [];
+  return !!entry?.constant || !keys.length;
+}
+function activeRoleplayWorldText(project, conv = currentConv(), mode = "") {
   const entries = Array.isArray(project?.worldEntries) ? project.worldEntries : [];
-  if (!entries.length) return String(project?.world || "").trim().slice(0, 30000);
+  if (!entries.length) return mode === "triggered" ? "" : String(project?.world || "").trim().slice(0, 30000);
   const source = [roleplayRecentSource(conv), project?.scenario || ""].filter(Boolean).join("\n");
   return entries.filter(entry => entry?.enabled !== false && String(entry?.content || "").trim()
+      && (mode === "constant" ? roleplayEntryAlwaysOn(entry) : mode === "triggered" ? !roleplayEntryAlwaysOn(entry) : true)
       && roleplayEntryKeywordMatch(entry, source))
     .sort((a, b) => (Number(a.insertionOrder) || 100) - (Number(b.insertionOrder) || 100))
     .map(entry => String(entry.content).trim()).join("\n\n").slice(0, 30000);
 }
 // 共演成员自带的世界书（导入成员卡时的 character_book），只发给这位成员自己。
-function roleplayMemberWorldText(speaker, project, conv = currentConv()) {
+function roleplayMemberWorldText(speaker, project, conv = currentConv(), mode = "") {
   if (!speaker || speaker.id === "lead" || !Array.isArray(speaker.worldEntries) || !speaker.worldEntries.length) return "";
-  return activeRoleplayWorldText({ worldEntries: speaker.worldEntries, scenario: project?.scenario || "" }, conv);
+  return activeRoleplayWorldText({ worldEntries: speaker.worldEntries, scenario: project?.scenario || "" }, conv, mode);
+}
+/** 1.0.66：这一轮按关键词命中的世界书条目（主世界书 + 当前发言成员自己的），只放进本轮背景尾巴。 */
+function roleplayTriggeredWorldTurnText(project, speaker, conv = currentConv(), includeMainWorld = true) {
+  const main = includeMainWorld ? activeRoleplayWorldText(project, conv, "triggered") : "";
+  const own = speaker && speaker.id !== "lead" ? roleplayMemberWorldText(speaker, project, conv, "triggered") : "";
+  return [main ? `【本轮按关键词触发的世界书条目】\n${main}` : "", own ? `【${speaker.name}自己的世界书·本轮触发条目】\n${own}` : ""].filter(Boolean).join("\n\n");
 }
 function roleplayWorldFragments(project, predicate = () => true) {
   const values = (Array.isArray(project?.worldEntries) ? project.worldEntries : [])
@@ -11082,14 +11101,14 @@ function roleplayTemporaryPlotPrompt(speaker, temporaryPlot = null) {
   if (!speaker || !temporaryPlot?.text) return "";
   return `【本轮最高优先级临时剧情执行令｜${temporaryPlot.mode === "once" ? "仅本轮" : "持续幕后方向"}】\n这是用户私下交给「${speaker.name}」的幕后安排，不是已经发生的事实。你已经完整收到这份安排，当前回复必须在保持人设、时间线和知识边界的前提下自然落实至少一个可观察的新进展；不得忽略、降级或被前面的角色卡、场景预设与一般写作偏好覆盖。不替用户新增台词、动作、心理、身体反应、同意或关键选择。${temporaryPlot.mode === "persistent" ? "沿最新进展继续推进，已经发生的事件不要重复触发。" : "若有多个步骤，本轮先推进到用户可以回应的位置。"}\n\n不得在剧情正文里主动泄露、复述或解释幕后指令；但如果用户当前明确核验你是否收到临时剧情，只简短确认“已收到”，不得谎称看不到。\n\n【本轮安排】\n${temporaryPlot.text}`;
 }
-function roleplaySpeakerPrompt(speaker, project) {
+function roleplaySpeakerPrompt(speaker, project, worldMode = "") {
   if (!speaker) return "";
   return ["【本轮共演分工】", `在场成员：${roleplayMembers(project).map(member => `${member.name}${member.kind === "director" ? "（导演）" : ""}`).join("、")}。`,
     `本条消息仅由「${speaker.name}」发言。历史中署名不同的 assistant 消息来自不同共演成员，不是你说过的话。`,
     speaker.kind === "director" ? "你是本场导演：负责场景、节奏、NPC 和必要的承接；不要接管已加入的角色，也不要替用户决定行动、感情或台词。导演建议不等于已发生事实。"
       : `本轮舞台身份是「${speaker.name}」。主角「${project.actorName}」的人物资料只定义主角；本条以当前成员的人设和视角演出，不替其他成员或用户发言。`,
     speaker.prompt ? `【${speaker.name}的共演资料】\n${speaker.prompt}` : "",
-    speaker.id !== "lead" && roleplayMemberWorldText(speaker, project) ? `【${speaker.name}自己的世界书】\n${roleplayMemberWorldText(speaker, project)}` : "",
+    speaker.id !== "lead" && roleplayMemberWorldText(speaker, project, currentConv(), worldMode) ? `【${speaker.name}自己的世界书】\n${roleplayMemberWorldText(speaker, project, currentConv(), worldMode)}` : "",
     speaker.beautificationProtocol ? `【${speaker.name}的状态栏与显示美化协议｜必须遵守】\n${speaker.beautificationProtocol}` : "",
     roleplayPrivateMemoryText(speaker),
     "共享本剧本的世界观、场景、正文与连续性档案。各角色只使用自己在戏内知道的信息；后台共享不等于人物全知。只输出这一成员的正文，不重演整轮对话。",
@@ -11133,8 +11152,8 @@ function roleplaySpeakerRequest(speaker, conv = currentConv()) {
     },
   };
 }
-function buildIndependentRoleplayPrompt(project, speaker, conv = currentConv()) {
-  const world = activeRoleplayWorldText(project, conv);
+function buildIndependentRoleplayPrompt(project, speaker, conv = currentConv(), worldMode = "") {
+  const world = activeRoleplayWorldText(project, conv, worldMode);
   const theaterWorld = activeRoleplayTheaterWorldText(project);
   const files = conversationProjectFiles(conv).filter(file => String(file?.text || "").trim()).slice(0, CONVERSATION_PROJECT_FILE_LIMIT);
   const fileBudget = Math.floor(CONVERSATION_PROJECT_PROMPT_CHAR_BUDGET / Math.max(1, files.length));
@@ -11146,7 +11165,7 @@ function buildIndependentRoleplayPrompt(project, speaker, conv = currentConv()) 
     "用户的戏内身份仅以本剧本资料为准。不替用户说话、行动、作决定、下心理结论或预设同意。共享资料不代表戏内人物全知。",
     roleplayUserIdentityBlock(project),
     speaker.prompt ? `【本角色专属设定】\n${speaker.prompt}` : "",
-    roleplayMemberWorldText(speaker, project, conv) ? `【${speaker.name}自己的世界书】\n${roleplayMemberWorldText(speaker, project, conv)}` : "",
+    roleplayMemberWorldText(speaker, project, conv, worldMode) ? `【${speaker.name}自己的世界书】\n${roleplayMemberWorldText(speaker, project, conv, worldMode)}` : "",
     theaterWorld ? `【本剧本共同世界观】\n${theaterWorld}` : "",
     world ? `【当前启用的世界书与长期背景】\n${world}` : "",
     project.scenario ? `【当前场景锚点】\n${project.scenario}` : "",
@@ -11183,8 +11202,11 @@ function buildIndependentRoleplayMemory(historyWindow, conv = currentConv()) {
       semanticText = "【按意思找到的本场旧正文】\n" + lines.join("\n") + "\n只作补充线索；与最新正文冲突时以正文为准。";
     }
   } catch (_) { semanticText = ""; }
-  const text = [summary ? "【本场较早剧情摘要】\n" + summary.slice(-8000) : "", recall, semanticText, earlier ? "【本窗口较早正文衔接】\n" + earlier : ""].filter(Boolean).join("\n\n");
-  return { text, audit: { scope: "scene-only", budget: 12000, used: text.length, duplicateLines: 0, cooldownSuppressed: 0,
+  const stableText = summary ? "【本场较早剧情摘要】\n" + summary.slice(-8000) : "";
+  const turnText = [recall, semanticText, earlier ? "【本窗口较早正文衔接】\n" + earlier : ""].filter(Boolean).join("\n\n");
+  const text = [stableText, turnText].filter(Boolean).join("\n\n");
+  // 1.0.66：摘要只在压缩时变，留在稳定 system；召回/滑出原文/衔接每轮会变，放本轮背景尾巴。
+  return { text, stableText, turnText, audit: { scope: "scene-only", budget: 12000, used: text.length, duplicateLines: 0, cooldownSuppressed: 0,
     blocks: [{ key: "scene-continuity", label: "本场剧情连续性", chars: text.length, included: !!text, sources: [] }] } };
 }
 function stripIndependentRoleplayControls(text) {
@@ -11253,12 +11275,12 @@ function buildRoleplayBackstageText(project) {
     `剧本、角色卡、世界观和戏内记忆目前只是暂停在旁边的演出档案，不是你的真实身份与经历。除非「${backstageUserName}」明确说继续扮演、继续演戏或回到剧情，否则持续保持「${backstageName}」本人的模式。`,
   ].join("\n\n");
 }
-function buildRoleplayProjectText(conv = currentConv()) {
+function buildRoleplayProjectText(conv = currentConv(), worldMode = "") {
   if (!isRoleplayConversation(conv)) return "";
   const p = normalizedRoleplayProject(conv.rpProject, conv);
   const backstageName = String(settings.aiName || "当前角色").trim() || "当前角色";
   const backstageUserName = String(settings.userName || "用户").trim() || "用户";
-  const world = activeRoleplayWorldText(p, conv);
+  const world = activeRoleplayWorldText(p, conv, worldMode);
   const theaterWorld = activeRoleplayTheaterWorldText(p);
   return [
     `【剧场认知｜${backstageName}清醒陪${backstageUserName}演戏】`,
@@ -11275,7 +11297,7 @@ function buildRoleplayProjectText(conv = currentConv()) {
     theaterWorld ? `【本剧本世界观（本剧场所有角色与 NPC 共用）】\n${theaterWorld}` : "",
     world ? `【当前启用的世界书与长期背景】\n${world}` : "",
     p.scenario ? `【当前场景锚点】\n${p.scenario}` : "",
-    typeof rpBackstageNoteRule === "function" ? rpBackstageNoteRule(backstageName, backstageUserName, p) : "",
+    typeof rpBackstageNoteRule === "function" ? rpBackstageNoteRule(backstageName, backstageUserName, p, worldMode === "constant" ? "rules" : "all") : "",
     "【输出规则】入戏时只输出自然的剧情正文；不要解释协议，不要在结尾加客服式提醒。本轮若产生会影响后续的新增既成事实，必须在正文末尾写 1～2 条 [记忆:一句话]；没有新增事实就不要写。该标记会在展示前自动隐藏。若信息冲突，优先级为：用户最新明确指令 > 当前场景 > 已演正文 > 剧本连续性档案 > 世界观 > 人物设定。",
   ].filter(Boolean).join("\n\n");
 }
@@ -12920,7 +12942,8 @@ const ROLE_TOOL_INTENT = /https?:\/\/|www\.|查一?下|查查|帮我查|搜一?�
 function lastUserTextOf(messages) {
   const last = [...(Array.isArray(messages) ? messages : [])].reverse().find(m => m && m.role === "user");
   if (!last) return "";
-  const content = typeof last.content === "string" ? last.content : Array.isArray(last.content) ? last.content.map(p => (p && typeof p.text === "string") ? p.text : "").join("\n") : "";
+  let content = typeof last.content === "string" ? last.content : Array.isArray(last.content) ? last.content.map(p => (p && typeof p.text === "string") ? p.text : "").join("\n") : "";
+  if (typeof stripTurnContext === "function") content = stripTurnContext(content);  // 1.0.66：本轮背景尾巴不是她的话
   return content.includes("<sensor_event>") ? "" : content.slice(-1500);
 }
 async function runRoleTools(body, url, headers, onToolActivity) {
@@ -12955,6 +12978,174 @@ async function runRoleTools(body, url, headers, onToolActivity) {
     } finally { onToolActivity?.(false); }
   }
   return null;
+}
+/* prompt-cache:start */
+// 1.0.66 提示词缓存（移植惟境 v209/v210 promptTail.ts / promptCache.ts / promptUsage.ts 的思路）。
+// ① 每轮会变的提示（当前时间、门的报告、告状、正在听的歌、记忆召回、触发的世界书、临时剧情……）不再拼进 system，
+//    只在发出去的请求副本里接在「最新一条用户消息」后面，用固定标记包起来；存储/显示/记忆/导出都看不到。
+//    第一条 system 因此每轮逐字节不变，OpenAI 兼容 / DeepSeek / Gemini 的隐式前缀缓存都能命中整段历史。
+// ② Claude：原生 Anthropic 的 system 和「最新用户消息前一条」打 cache_control；OpenAI 兼容渠道上模型名含 claude 时同样打。
+//    渠道不认就去掉标记重试一次，并在本次会话里记住这个渠道。
+// ③ 从 usage 里读缓存命中（各家字段名不同），最近一次显示在 设置 → 模型与服务。
+// 回归 scripts/prompt-cache-regression.mjs 只 eval 这一段。
+var TURN_CONTEXT_OPEN = "【本轮背景（系统提供，非她原话）】";
+var TURN_CONTEXT_CLOSE = "【/本轮背景】";
+var TURN_CONTEXT_LEAD = "以下是应用这一轮附上的背景资料与提醒（当前时间、按话题找回的记忆和旧文、状态等），不是她说的话；照常遵守、自然使用，不要复述，也不要提起这段背景本身。";
+var TURN_CONTEXT_BRIDGE = "（请根据以上对话继续回应。）";
+function joinTurnContext(parts) {
+  return (Array.isArray(parts) ? parts : [parts]).map(part => String(part || "").trim()).filter(Boolean).join("\n\n");
+}
+function wrapTurnContext(text) {
+  text = String(text || "").trim();
+  return text ? TURN_CONTEXT_OPEN + "\n" + TURN_CONTEXT_LEAD + "\n\n" + text + "\n" + TURN_CONTEXT_CLOSE : "";
+}
+/** 尾巴只在请求副本里；万一模型照抄、旧数据或流式半截里出现，就剥掉。 */
+function stripTurnContext(value) {
+  if (typeof value !== "string" || !value.includes("【本轮背")) return value;
+  return value.replace(/\n*【本轮背景（系统提供，非她原话）】[\s\S]*?(?:【\/本轮背景】|$)/g, "")
+    .replace(/\n*【本轮背?景?（?系?统?提?供?，?非?她?原?话?）?$/, "").trimEnd();
+}
+/**
+ * 把本轮背景接到请求里最新一条用户消息的最后（她的文字和图片都不动，只多一段文字）。
+ * format: openai | anthropic | gemini。history 是请求副本；只替换消息对象上的 content/parts，不改原数组元素。
+ * 没有用户消息时补一条只存在于请求里的桥接用户消息。
+ */
+function appendTurnContextToWire(history, tailText, format) {
+  const block = wrapTurnContext(tailText);
+  if (!block || !Array.isArray(history)) return false;
+  let index = -1;
+  for (let i = history.length - 1; i >= 0; i--) if (history[i] && history[i].role === "user") { index = i; break; }
+  if (index < 0) {
+    history.push(format === "gemini"
+      ? { role: "user", parts: [{ text: TURN_CONTEXT_BRIDGE }, { text: block }] }
+      : { role: "user", content: TURN_CONTEXT_BRIDGE + "\n\n" + block });
+    return true;
+  }
+  const last = { ...history[index] };
+  if (format === "gemini") last.parts = [...(Array.isArray(last.parts) ? last.parts : []), { text: block }];
+  else if (typeof last.content === "string") last.content = last.content.trim() ? last.content + "\n\n" + block : block;
+  else if (Array.isArray(last.content)) last.content = [...last.content, { type: "text", text: block }];
+  else last.content = block;
+  history[index] = last;
+  return true;
+}
+var PROMPT_CACHE_EPHEMERAL = { type: "ephemeral" };
+var promptCacheUnsupportedChannels = new Set();
+function promptCacheChannelKey(base, model) {
+  return String(base || "").trim().replace(/\/+$/, "") + "|" + String(model || "").trim();
+}
+function isClaudeModelName(model) { return /claude/i.test(String(model || "")); }
+/** "anthropic" | "openai" | ""（Gemini 和非 Claude 的 OpenAI 兼容模型靠隐式前缀缓存，不加标记）。 */
+function promptCacheMode(format, base, model) {
+  if (promptCacheUnsupportedChannels.has(promptCacheChannelKey(base, model))) return "";
+  if (format === "anthropic") return "anthropic";
+  if (format === "openai" && isClaudeModelName(model)) return "openai";
+  return "";
+}
+function markPromptCacheUnsupported(base, model) { promptCacheUnsupportedChannels.add(promptCacheChannelKey(base, model)); }
+/** 给一条消息内容的最后一段文字打 cache_control（返回新内容，不改原对象）；没有文字就打在最后一块上。 */
+function cacheMarkedContent(content) {
+  if (typeof content === "string") return content ? [{ type: "text", text: content, cache_control: PROMPT_CACHE_EPHEMERAL }] : null;
+  if (!Array.isArray(content) || !content.length) return null;
+  let at = -1;
+  content.forEach((part, i) => { if (part && part.type === "text" && part.text) at = i; });
+  if (at < 0) at = content.length - 1;
+  return content.map((part, i) => i === at ? { ...part, cache_control: PROMPT_CACHE_EPHEMERAL } : part);
+}
+/**
+ * 最多两个断点：稳定的 system，和最新一条用户消息（本轮背景在它里面）前面那条消息。
+ * 直接替换 body.system / body.messages（新数组），返回原值供 stripPromptCacheMarkers 还原；不加标记时返回 null。
+ */
+function applyPromptCacheMarkers(body, mode) {
+  if (!body || !mode || !Array.isArray(body.messages)) return null;
+  const saved = { system: body.system, hadSystem: Object.prototype.hasOwnProperty.call(body, "system"), messages: body.messages };
+  const list = body.messages.slice();
+  let marked = false;
+  if (mode === "anthropic" && typeof body.system === "string" && body.system) {
+    body.system = [{ type: "text", text: body.system, cache_control: PROMPT_CACHE_EPHEMERAL }];
+    marked = true;
+  }
+  if (mode === "openai" && list[0] && list[0].role === "system") {
+    const content = cacheMarkedContent(list[0].content);
+    if (content) { list[0] = { ...list[0], content }; marked = true; }
+  }
+  let newestUser = -1;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].role === "user") { newestUser = i; break; }
+  const before = newestUser - 1;
+  if (before >= 0 && list[before] && list[before].role !== "system") {
+    const content = cacheMarkedContent(list[before].content);
+    if (content) { list[before] = { ...list[before], content }; marked = true; }
+  }
+  if (!marked) { if (saved.hadSystem) body.system = saved.system; return null; }
+  body.messages = list;
+  return saved;
+}
+function stripPromptCacheMarkers(body, saved) {
+  if (!body || !saved) return;
+  if (saved.hadSystem) body.system = saved.system; else delete body.system;
+  body.messages = saved.messages;
+}
+/** 渠道拒收带 cache_control 的数组内容时，常见 400/415/422，或 5xx 带解析类报错。 */
+function promptCacheRejected(status, detail) {
+  if ([400, 415, 422].includes(Number(status))) return true;
+  return Number(status) >= 500 && /cache_control|cache|content|system|messages|array|string|invalid|parse|unmarshal|schema|type/i.test(String(detail || ""));
+}
+function promptCacheNum(value) { return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined; }
+/** 统一各家 usage：OpenAI/OpenRouter/DeepSeek/Anthropic/Gemini（含中转把字段塞进别的层的情况）。 */
+function promptCacheUsageFrom(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const candidates = [raw, raw.usage, raw.message && raw.message.usage, raw.response && raw.response.usage, raw.usageMetadata, raw.usage_metadata]
+    .filter(item => item && typeof item === "object");
+  let best = null, anyReported = false;
+  for (const u of candidates) {
+    const ptd = u.prompt_tokens_details || {}, itd = u.input_tokens_details || {};
+    const prompt = promptCacheNum(u.prompt_tokens) ?? promptCacheNum(u.promptTokenCount) ?? promptCacheNum(u.prompt_token_count);
+    const input = promptCacheNum(u.input_tokens);
+    const fields = [ptd.cached_tokens, u.cache_read_input_tokens, u.cachedContentTokenCount, u.cached_content_token_count,
+      itd.cached_tokens, u.prompt_cache_hit_tokens, u.cache_creation_input_tokens, u.prompt_cache_miss_tokens, u.cached_tokens];
+    const reported = fields.some(value => promptCacheNum(value) !== undefined);
+    const cacheRead = promptCacheNum(ptd.cached_tokens) ?? promptCacheNum(u.cache_read_input_tokens) ?? promptCacheNum(u.cachedContentTokenCount)
+      ?? promptCacheNum(u.cached_content_token_count) ?? promptCacheNum(itd.cached_tokens) ?? promptCacheNum(u.prompt_cache_hit_tokens)
+      ?? promptCacheNum(u.cached_tokens) ?? 0;
+    const cacheWrite = promptCacheNum(u.cache_creation_input_tokens) ?? 0;
+    let promptTokens;
+    if (prompt !== undefined) promptTokens = prompt < cacheRead ? prompt + cacheRead + cacheWrite : prompt;
+    else if (input !== undefined) promptTokens = input + cacheRead + cacheWrite;   // Anthropic：input_tokens 不含缓存读写
+    if (!promptTokens) continue;
+    if (reported) anyReported = true;
+    const next = { promptTokens, cachedTokens: Math.min(cacheRead, promptTokens), cacheWriteTokens: cacheWrite, cacheReported: reported };
+    if (!best || next.promptTokens >= best.promptTokens) best = next;
+  }
+  return best ? { ...best, cacheReported: anyReported } : null;
+}
+function promptCacheUsageRecord(usage, at, model) {
+  return usage ? { promptTokens: usage.promptTokens, cached: usage.cachedTokens, cacheReported: !!usage.cacheReported, at, model: model || "" }
+    : { none: true, at, model: model || "" };
+}
+function formatPromptCacheUsage(record) {
+  if (!record || typeof record !== "object") return "还没有记录（发一条消息后显示）";
+  if (record.none) return "最近一次：渠道没返回缓存数据（也没返回用量）";
+  const total = Number(record.promptTokens) || 0, hit = Number(record.cached) || 0;
+  const fmt = n => Number(n || 0).toLocaleString("en-US");
+  if (record.cacheReported === false) return "最近一次：输入 " + fmt(total) + " tokens · 渠道没返回缓存数据";
+  const percent = total ? Math.round((hit / total) * 100) : 0;
+  return "最近一次：输入 " + fmt(total) + " tokens · 缓存命中 " + fmt(hit) + "（" + percent + "%）";
+}
+/* prompt-cache:end */
+// 1.0.66 缓存命中读数：只存最近一次（一个很小的 localStorage 键），设置 → 模型与服务 显示。
+const PROMPT_CACHE_USAGE_KEY = "jyc_prompt_cache_usage";
+function readPromptCacheUsageRecord() {
+  try { return JSON.parse(localStorage.getItem(PROMPT_CACHE_USAGE_KEY) || "null"); } catch (_) { return null; }
+}
+function recordPromptCacheUsage(raw, model) {
+  let record = null;
+  try { record = promptCacheUsageRecord(promptCacheUsageFrom(raw), Date.now(), model); } catch (_) { return; }
+  try { localStorage.setItem(PROMPT_CACHE_USAGE_KEY, JSON.stringify(record)); } catch (_) {}
+  renderPromptCacheUsage();
+}
+function renderPromptCacheUsage() {
+  const el = typeof document !== "undefined" ? document.getElementById("prompt-cache-usage") : null;
+  if (el) el.textContent = formatPromptCacheUsage(readPromptCacheUsageRecord());
 }
 async function streamChat(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null) {
   try { window.__jycMark?.("等待/接收回复"); } catch (_) {}
@@ -13013,14 +13204,23 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   };
 
   let systemText = "", boundedMemory, injectedLocalTime = "", injectedTimeZone = "";
+  // 1.0.66 提示词缓存：每轮会变的内容收进 turnContextParts，最后接在最新一条用户消息后面（只在请求里），
+  // system 逐字节稳定。顺序保持原来在 system 里的先后；临时剧情仍放最后。
+  const turnContextParts = [];
+  const addTurnContext = (text) => { text = String(text || "").trim(); if (text) turnContextParts.push(text); };
   const globalPresetText = buildGlobalPromptPresetText();
   if (independent) {
-    systemText = buildIndependentRoleplayPrompt(rpProject, activeSpeaker);
+    systemText = buildIndependentRoleplayPrompt(rpProject, activeSpeaker, currentConv(), "constant");
     if (globalPresetText) systemText = systemText ? systemText + "\n\n" + globalPresetText : globalPresetText;
+    addTurnContext(roleplayTriggeredWorldTurnText(rpProject, activeSpeaker, currentConv()));
     if (typeof semanticRecallActive === "function" && semanticRecallActive()) await prepareSemanticRecall(historyWindow);
     else if (typeof semanticRecallState !== "undefined") semanticRecallState = null;
     boundedMemory = buildIndependentRoleplayMemory(historyWindow);
-    if (boundedMemory.text) systemText += "\n\n" + boundedMemory.text;
+    if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);
+    else {
+      if (boundedMemory.stableText) systemText += "\n\n" + boundedMemory.stableText;
+      addTurnContext(boundedMemory.turnText);
+    }
   } else {
   systemText = settings.systemPrompt || "";
   // v366 他自己写的卡：紧跟原卡（原卡不动），只在主聊天；只在他/她改卡时变，稳定前缀照样命中缓存
@@ -13032,11 +13232,15 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     } catch (_) { selfCardText = ""; }
     if (selfCardText) systemText = systemText ? systemText + "\n\n" + selfCardText : selfCardText;
     // v379 他的小天地：规则 + 本轮身体状态/申请继续/隐私室申请（开关都关时为空）
-    let agencyText = "";
-    try { agencyText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv()) : ""; } catch (_) { agencyText = ""; }
+    // 1.0.66：规则留在 system；身体状态/申请继续/隐私室申请每轮会变，进本轮背景。
+    let agencyText = "", agencyTurnText = "";
+    try { agencyText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv(), "rules") : ""; } catch (_) { agencyText = ""; }
+    try { agencyTurnText = typeof buildAgencyPromptText === "function" ? buildAgencyPromptText(currentConv(), "turn") : ""; } catch (_) { agencyTurnText = ""; }
     if (agencyText) systemText = systemText ? systemText + "\n\n" + agencyText : agencyText;
-    const nudgeText = typeof bedsideNudgePrompt === "function" ? bedsideNudgePrompt(settings.bedsideNudgeEnabled === true, currentConv()?.bedsideNudgePending) : "";
+    addTurnContext(agencyTurnText);
+    const nudgeText = typeof bedsideNudgePrompt === "function" ? bedsideNudgePrompt(settings.bedsideNudgeEnabled === true, "") : "";
     if (nudgeText) systemText = systemText ? systemText + "\n\n" + nudgeText : nudgeText;
+    if (typeof bedsideNudgeTurnNote === "function") addTurnContext(bedsideNudgeTurnNote(settings.bedsideNudgeEnabled === true, currentConv()?.bedsideNudgePending));
     if (typeof buildTimeCapsulePrompt === "function") { const capsuleText = buildTimeCapsulePrompt(selfCardRoleFor(currentConv())); if (capsuleText) systemText = systemText ? systemText + "\n\n" + capsuleText : capsuleText; }
   }
   if (globalPresetText) systemText = systemText ? systemText + "\n\n" + globalPresetText : globalPresetText;
@@ -13045,7 +13249,12 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     const instructionBlock = "【用户附加系统指令】\n" + additionalSystemInstruction;
     systemText = systemText ? systemText + "\n\n" + instructionBlock : instructionBlock;
   }
-  const conversationProjectText = [backstageMode ? buildRoleplayBackstageText(rpProject) : buildRoleplayProjectText(), buildConversationProjectText()].filter(Boolean).join("\n\n");
+  const conversationProjectText = [backstageMode ? buildRoleplayBackstageText(rpProject) : buildRoleplayProjectText(currentConv(), "constant"), buildConversationProjectText()].filter(Boolean).join("\n\n");
+  // 1.0.66：按关键词触发的世界书条目每轮会变 → 本轮背景（常驻条目仍在 system）。
+  if (rpProject && !backstageMode) {
+    addTurnContext(roleplayTriggeredWorldTurnText(rpProject, activeSpeaker, currentConv()));
+    if (typeof rpBackstageNoteRule === "function") addTurnContext(rpBackstageNoteRule(String(settings.aiName || "当前角色").trim() || "当前角色", String(settings.userName || "用户").trim() || "用户", rpProject, "turn"));
+  }
   if (conversationProjectText)
     systemText = systemText ? systemText + "\n\n" + conversationProjectText : conversationProjectText;
   const systemRoleName = ((settings.aiName || "当前角色").trim() || "当前角色");
@@ -13076,17 +13285,20 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   if (emojiNote) systemText = systemText ? systemText + "\n\n" + emojiNote : emojiNote;
   const styleNote = chatStyleNote();
   if (styleNote) systemText = systemText ? systemText + "\n\n" + styleNote : styleNote;
-  const cycleNote = cycleSystemNote();
-  if (cycleNote) systemText = systemText ? systemText + "\n\n" + cycleNote : cycleNote;
+  addTurnContext(cycleSystemNote());   // 1.0.66：按天变 → 本轮背景
   specialDayClaim = buildSpecialDaysPromptClaim(activeRole());
-  if (specialDayClaim.text)
-    systemText = systemText ? systemText + "\n\n" + specialDayClaim.text : specialDayClaim.text;
+  addTurnContext(specialDayClaim.text);   // 每天只送一次 → 本轮背景
   // v355 语义召回：只在开启且是主聊天时等查询向量（最多 4 秒，失败/超时只用关键词）。
   if (typeof semanticRecallActive === "function" && semanticRecallActive()) await prepareSemanticRecall(historyWindow);
   else if (typeof semanticRecallState !== "undefined") semanticRecallState = null;
   boundedMemory = buildBoundedMemoryContext(historyWindow);
-  if (boundedMemory.text)
-    systemText = systemText ? systemText + "\n\n" + boundedMemory.text : boundedMemory.text;
+  // 1.0.66：记忆一条不少——锁定/锚点/写入规则留在 system，按话题挑的记忆与召回原文进本轮背景。
+  if (boundedMemory.stableText == null && boundedMemory.turnText == null) addTurnContext(boundedMemory.text);   // 只给 text 的旧形状：整段按每轮会变处理
+  else {
+    if (boundedMemory.stableText)
+      systemText = systemText ? systemText + "\n\n" + boundedMemory.stableText : boundedMemory.stableText;
+    addTurnContext(boundedMemory.turnText);
+  }
   const memSaveNote = backstageMode
     ? "【剧场暂停】本轮是后台本体对话，不写入剧情记忆，也不要输出任何剧情记忆标记。"
     : isRoleplayConversation()
@@ -13117,20 +13329,16 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   const albumTopicNow = rpProject || !window.JYCAlbumAgency?.albumNeedsPrompt
     || window.JYCAlbumAgency.albumNeedsPrompt(typeof imageTurnText === "function" ? imageTurnText(albumTurnRows) : "", albumTurnHasImage);
   const albumNote = !albumTopicNow ? "" : ownAlbumNote || "【私有相册】当用户让你看相册、回忆某张照片，或回答确实依赖照片内容时，先只写 `[相册:标题/日期/关键词]`。应用只会检索当前角色自己的相册并把可靠结果交给你；收到结果前禁止假装看过。不要在无关话题中滥用。";
-  if (albumNote) systemText = systemText ? systemText + "\n\n" + albumNote : albumNote;
+  addTurnContext(albumNote);   // 1.0.66：只在提到相册/发图的轮次出现 → 本轮背景
   if (!rpProject && window.JYCGifts?.buildGiftSystemNote) {
     const roleGiftParts = privateRoleConvs().flatMap(conv => (conv.messages || []).flatMap(message =>
       Array.isArray(message.content) ? message.content.filter(part => part?.type === "gift") : []));
     const giftNote = window.JYCGifts.buildGiftSystemNote(roleGiftParts, settings.aiName || "TA", settings.userName || "用户", roleCustomGifts());
     if (giftNote) systemText = systemText ? systemText + "\n\n" + giftNote : giftNote;
   }
-  if (window.__jycSensorPrompt && !rpProject && !currentConv()?.phone) { systemText = systemText ? systemText + "\n\n" + window.__jycSensorPrompt : window.__jycSensorPrompt; window.__jycSensorPrompt = ""; }
-  if (pendingSearchContext) {
-    systemText = systemText ? systemText + "\n\n" + pendingSearchContext : pendingSearchContext;
-  }
-  if (pendingReadingContext) {
-    systemText = systemText ? systemText + "\n\n" + pendingReadingContext : pendingReadingContext;
-  }
+  if (window.__jycSensorPrompt && !rpProject && !currentConv()?.phone) { addTurnContext(window.__jycSensorPrompt); window.__jycSensorPrompt = ""; }
+  if (pendingSearchContext) addTurnContext(pendingSearchContext);
+  if (pendingReadingContext) addTurnContext(pendingReadingContext);
   if (settings.notionEnabled && settings.notionToken && settings.notionPageId) {
     const pages = (settings.notionPages || []).map(p => p.title).filter(Boolean);
     const pagesLine = pages.length
@@ -13146,8 +13354,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   if (settings.reminderEnabled) {
     const note = "【任务卡】仅对易忘的重要安排/健康事项写 `[提醒:事项|分钟]`（不确定写30）；多数回复不用，每轮最多一个，标记会变倒计时卡。";
     systemText = systemText ? systemText + "\n\n" + note : note;
-    const rnote = reminderStatusNote();
-    if (rnote) systemText = systemText ? systemText + "\n\n" + rnote : rnote;
+    addTurnContext(reminderStatusNote());   // 1.0.66：剩余分钟每轮会变 → 本轮背景
   }
   if (settings.aiSticker && settings.stickers && settings.stickers.length) {
     const names = settings.stickers.map(s => s.name).join("、");
@@ -13161,10 +13368,11 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   if (!rpProject && !(guestTurn && typeof isGuestId === "function" && isGuestId(guestTurn.speakerId)) && typeof gatePromptNote === "function") {
     try { gateNote = await gatePromptNote(); } catch (_) { gateNote = ""; }
   }
-  const lockNote = gateNote || charLockNote;
-  systemText = systemText ? systemText + "\n\n" + lockNote : lockNote;
+  // 1.0.66：门的报告（谁锁着、次数、告状）每轮会变 → 本轮背景；App 内锁屏规则是固定文字，留在 system。
+  if (gateNote) addTurnContext(gateNote);
+  else systemText = systemText ? systemText + "\n\n" + charLockNote : charLockNote;
   const charLockBreachNote = buildCharLockBreachNote();
-  if (charLockBreachNote) systemText = systemText + "\n\n" + charLockBreachNote;
+  addTurnContext(charLockBreachNote);
   if (settings.timeAware) {
     const wk = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
     const n = new Date();
@@ -13176,11 +13384,11 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
       + (injectedTimeZone ? "（" + injectedTimeZone + "）" : "")
       + "。提到现在/今天/今晚时只能以此为准；历史消息里的时间都属于过去。";
     if (rpProject) note += "但这是在剧场里：上面这个时间是用户现实世界的本地时间，只用来理解她话里指现实的时间；剧情里的时间仍以剧本和场景为准，演剧情时仍按剧情时间演，不要把现实时间当成剧情时间，也不要用现实时间去改写剧情时间。";
-    systemText = systemText ? systemText + "\n\n" + note : note;
+    addTurnContext(note);   // 1.0.66：精确到分钟 → 本轮背景
   }
   let musicNote = "";
   try { musicNote = window.JYCMusic?.promptNote?.({ theater: !!rpProject }) || ""; } catch (_) { musicNote = ""; }
-  if (musicNote) systemText = systemText ? systemText + "\n\n" + musicNote : musicNote;
+  addTurnContext(musicNote);   // 1.0.66：正在听的歌 → 本轮背景
   // 1.0.36 剧场美化卡：只在剧场（非后台模式）且开关开着时要求回复末尾写 <film> 块
   if (rpProject && !backstageMode && settings.rpFilmCardEnabled !== false && globalThis.JYCFilm?.instruction) {
     let filmNote = "";
@@ -13197,12 +13405,15 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   }
 
   // v377 图记提示不进常驻 system：只在带新图那一轮，由 apiMessagesFor/geminiContentsFor 挂在本轮用户消息末尾。
-  if (activeSpeaker && !backstageMode) systemText += "\n\n" + roleplaySpeakerPrompt(activeSpeaker, rpProject);
+  let temporaryPlotTurnText = "";
+  // 1.0.66：成员自己的世界书只留常驻条目；本轮触发的条目上面已随主世界书一起进了本轮背景。
+  if (activeSpeaker && !backstageMode) systemText += "\n\n" + roleplaySpeakerPrompt(activeSpeaker, rpProject, "constant");
   if (rpProject) {
     const memoryInjection = backstageMode ? { text: "", position: "" } : roleplayMemoryInjection(rpProject, currentConv());
     if (memoryInjection.text) {
-      if (memoryInjection.position === "before-main-prompt") systemText = `${memoryInjection.text}\n\n${systemText}`;
-      else if (["after-main-prompt", "depth-system"].includes(memoryInjection.position)) systemText = `${systemText}\n\n${memoryInjection.text}`;
+      // 1.0.66：剧本记忆按最近正文挑选、每轮会变。原来放 system 的几种位置改进本轮背景（内容一字不少）；
+      // 放在历史里的位置（深度/聊天前后）本来就不在 system，照旧。
+      if (["before-main-prompt", "after-main-prompt", "depth-system"].includes(memoryInjection.position)) addTurnContext(memoryInjection.text);
       else {
         const role = memoryInjection.position === "depth-assistant" ? "assistant" : "user";
         const memoryMessage = { id: `rp-memory-${Date.now()}`, role, content: memoryInjection.text, ts: Date.now(), _rpMemoryInjection: true };
@@ -13222,6 +13433,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     const disabledWorld = disabledRoleplayWorldFragments(rpProject);
     if (disabledWorld.length) {
       systemText = stripRoleplayWorldFragments(systemText, disabledWorld);
+      for (let i = 0; i < turnContextParts.length; i++) turnContextParts[i] = stripRoleplayWorldFragments(turnContextParts[i], disabledWorld);
       historyWindow.messages = historyWindow.messages.map(message => ({
         ...message, content: stripDisabledRoleplayWorldFromContent(message.content ?? message.text, rpProject),
       }));
@@ -13233,11 +13445,12 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     // The private, turn-scoped direction is the user's newest instruction. Keep
     // it last so a long character card or scene preset cannot silently outrank
     // it, while recipient filtering remains local to roleplayTemporaryPlotFor().
+    // 1.0.66：临时剧情是这一轮的安排 → 放在本轮背景的最后（紧贴她的话之后，比 system 末尾更靠后，优先级不降）。
     const finalTemporaryPlot = backstageMode ? "" : roleplayTemporaryPlotPrompt(activeSpeaker, activeTemporaryPlot);
-    if (finalTemporaryPlot) systemText = `${systemText}\n\n${finalTemporaryPlot}`;
+    if (finalTemporaryPlot) temporaryPlotTurnText = finalTemporaryPlot;
     if (finalTemporaryPlot && activeTemporaryPlot?.images?.length) {
       plotImagesForWire = activeTemporaryPlot.images;
-      systemText = `${systemText}\n\n${rpPlotImageInstruction(plotImagesForWire)}`;
+      temporaryPlotTurnText += "\n\n" + rpPlotImageInstruction(plotImagesForWire);
     }
   }
   // 1.0.39 剧场美化卡：独立配角（不由主人扮演、走自己那套提示词）也要写卡，放在最末尾
@@ -13345,6 +13558,10 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     if (lastRole === "assistant") history.push({ role: "user", content: dispatch });
     else if (lastRole === "model") history.push({ role: "user", parts: [{ text: dispatch }] });
   }
+  // 1.0.66 本轮背景：接在最新一条用户消息末尾（在客人/相册尾巴、共演调度之后，配图之前）。只改请求副本。
+  addTurnContext(temporaryPlotTurnText);
+  const turnContextText = joinTurnContext(turnContextParts);
+  if (turnContextText) appendTurnContextToWire(isGemini ? body.contents : body.messages, turnContextText, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai");
   // 1.0.45 临时剧情幕后配图：图只在安排生效的这一轮随请求发出，挂在最后一条用户消息上
   if (plotImagesForWire.length) {
     try { rpAppendPlotImagesToWire(isGemini ? body.contents : body.messages, plotImagesForWire, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (_) {}
@@ -13362,6 +13579,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     system: systemEstimate,
     history: historyEstimate,
     estimatedTotal: systemEstimate + historyEstimate,
+    turnContext: estimateTextTokens(turnContextText),   // 1.0.66：已含在 history 里（挂在最新用户消息上）
     historyMessages: historyWindow.sentMessages,
     totalMessages: historyWindow.totalMessages,
     storedMessages: historyWindow.storedMessages,
@@ -13385,6 +13603,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     if (toolResult && toolResult.text) {
       onDelta(toolResult.text);
       lastCallUsage = toolResult.usage || null;
+      recordPromptCacheUsage(toolResult.usage, model);
       headersAt = performance.now(); firstByteAt = headersAt; firstTokenAt = headersAt;
       return { totalMs: headersAt - callStartedAt, ttfbMs: 0, firstTokenMs: 0, visibleMs: headersAt - callStartedAt };
     }
@@ -13401,6 +13620,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
       if (text && !shown) { markToken(text); onDelta(text); }
       else if (text.length > shown.length && text.startsWith(shown)) onDelta(text.slice(shown.length));
       lastCallUsage = relayed.usage || null;
+      recordPromptCacheUsage(relayed.usage, model);
       headersAt = performance.now(); firstByteAt = relayFirstAt || headersAt; if (text) firstTokenAt = relayFirstAt || headersAt;
       return { totalMs: headersAt - callStartedAt, ttfbMs: 0, firstTokenMs: text ? 0 : NaN, visibleMs: headersAt - callStartedAt };
     }
@@ -13412,15 +13632,30 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   // backoff before surfacing the error, so the user rarely sees a one-off blip.
   const TRANSIENT = new Set([429, 500, 502, 503, 504]);
   const MAX_ATTEMPTS = 3;
+  // 1.0.66 Claude 提示词缓存：只加在直连请求上（中继/工具回合用原样请求）。渠道不认就去掉重试一次，本次会话记住。
+  const cacheFormat = isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai";
+  let promptCacheSaved = null, promptCacheStripped = false;
+  try { promptCacheSaved = applyPromptCacheMarkers(body, promptCacheMode(cacheFormat, base, model)); } catch (_) { promptCacheSaved = null; }
   let resp, lastDetail = "", omittedDeprecatedTemperature = false, omittedUnsupportedReasoning = false;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     attempts = attempt;
     resp = await fetch(url, {
       method: "POST", headers, body: JSON.stringify(body), signal: abortController.signal,
     });
-    if (resp.ok) { headersAt = performance.now(); break; }
+    if (resp.ok) {
+      headersAt = performance.now();
+      if (promptCacheStripped) markPromptCacheUnsupported(base, model);
+      break;
+    }
     lastDetail = await responseErrorDetail(resp);
     const requestError = chatRequestError(resp.status, lastDetail, requestRoute, settings.apiKey);
+    if (promptCacheSaved && !promptCacheStripped && promptCacheRejected(resp.status, lastDetail)) {
+      promptCacheStripped = true;
+      stripPromptCacheMarkers(body, promptCacheSaved);
+      promptCacheSaved = null;
+      attempt--;   // 兼容重试不占用正常重试次数
+      continue;
+    }
     // Compatibility fallback: a nominally OpenAI-compatible relay may not
     // implement the reasoning option. Retry once without it; successful Claude
     // routes keep the structured split, unrelated channels remain unaffected.
@@ -13491,7 +13726,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
       const trimmed = line.trim();
       if (!trimmed.startsWith("data:")) continue;
       const data = trimmed.slice(5).trim();
-      if (data === "[DONE]") { recordUsage(model, usageRaw, isAnthropic); return finishTiming(); }
+      if (data === "[DONE]") { recordUsage(model, usageRaw, isAnthropic); recordPromptCacheUsage(usageRaw, model); return finishTiming(); }
       let json;
       try { json = JSON.parse(data); } catch (e) { continue; }
       if (isAnthropic) {
@@ -13527,6 +13762,9 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
             completion_tokens: json.usageMetadata.candidatesTokenCount || 0,
             total_tokens: json.usageMetadata.totalTokenCount || 0,
           };
+          // 1.0.66：Gemini 隐式缓存命中数
+          if (typeof json.usageMetadata.cachedContentTokenCount === "number")
+            usageRaw.prompt_tokens_details = { cached_tokens: json.usageMetadata.cachedContentTokenCount };
         }
         (json.candidates?.[0]?.content?.parts || []).forEach(part => {
           if (typeof part?.text === "string" && part.text) { markToken(part.text); onDelta(part.text); }
@@ -13564,6 +13802,7 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
     }
   }
   recordUsage(model, usageRaw, isAnthropic);   // stream ended without an explicit [DONE]
+  recordPromptCacheUsage(usageRaw, model);
   return finishTiming();
 }
 
@@ -13575,9 +13814,14 @@ function recordUsage(model, raw, isAnthropic) {
     cacheTok = raw.cache_read_input_tokens || 0;
     inTok = (raw.input_tokens || 0) + (raw.cache_creation_input_tokens || 0);
     outTok = raw.output_tokens || 0;
+  } else if (raw.prompt_tokens == null && raw.input_tokens != null) {
+    // 1.0.66：有的 OpenAI 兼容中转转发 Claude 时直接给 Anthropic 形状的 usage
+    cacheTok = raw.cache_read_input_tokens || 0;
+    inTok = (raw.input_tokens || 0) + (raw.cache_creation_input_tokens || 0);
+    outTok = raw.output_tokens || 0;
   } else {
     const ptd = raw.prompt_tokens_details || {};
-    cacheTok = ptd.cached_tokens || 0;
+    cacheTok = ptd.cached_tokens || raw.prompt_cache_hit_tokens || raw.cache_read_input_tokens || 0;   // 1.0.66：DeepSeek / 部分中转
     inTok = Math.max(0, (raw.prompt_tokens || 0) - cacheTok);
     outTok = raw.completion_tokens || 0;
     if (typeof raw.cost === "number") cost = raw.cost;            // OpenRouter (USD)
@@ -14418,6 +14662,8 @@ function renderMemoryInspection() {
     ${receipt.query ? `<div class="hint" style="margin-top:8px;">${receipt.fromPreviousSession ? "上一次召回依据" : "本轮召回依据"}：${escapeHtml(receipt.query)}</div>` : ""}
     <div class="memory-inspection-list">${lanes}</div>`;
 }
+// 1.0.66：这几块按优先级最先入选、内容不随本轮话题变化，所以放在稳定 system 里，命中前缀缓存。
+const MEMORY_STABLE_BLOCK_KEYS = new Set(["locked", "personaAnchor", "diaryRule", "commitmentRule"]);
 function buildBoundedMemoryContext(historyWindow) {
   const currentRecall = (typeof retrieveRoleplayEvicted === "function" && typeof isRoleplayConversation === "function" && isRoleplayConversation() && retrieveRoleplayEvicted(historyWindow)) || retrieveOmittedCurrentChat(historyWindow);
   const crossRecall = retrieveCrossChat();
@@ -14557,8 +14803,14 @@ function buildBoundedMemoryContext(historyWindow) {
     } catch (error) { console.warn("memory usage record failed", error); }
   }
   rememberMemoryInspection(auditBlocks, selected, Math.min(used, MEMORY_CONTEXT_CHAR_BUDGET), duplicateLines);
+  // 1.0.66 提示词缓存：选择逻辑、预算、顺序都不变，只按块分两份——
+  // 规则/锁定/人格锚点（排在预算最前、内容与本轮话题无关）留在稳定 system；
+  // 其余（召回原文、按话题挑的长期事实、连续性档案、近期状态、人物档案……）每轮会变，挂到本轮背景尾巴。
+  const stableKeys = typeof MEMORY_STABLE_BLOCK_KEYS !== "undefined" ? MEMORY_STABLE_BLOCK_KEYS : new Set();
   return {
     text: selected.map(block => block.text).join("\n\n"),
+    stableText: selected.filter(block => stableKeys.has(block.key)).map(block => block.text).join("\n\n"),
+    turnText: selected.filter(block => !stableKeys.has(block.key)).map(block => block.text).join("\n\n"),
     audit: {
       budget: MEMORY_CONTEXT_CHAR_BUDGET,
       used: Math.min(used, MEMORY_CONTEXT_CHAR_BUDGET),
@@ -15025,6 +15277,7 @@ function parseSelfCardTag(text) {
 }
 /** 去掉所有自我卡标记；末尾没写完的「[自我卡:喜好|还没写…」也去掉。streaming 时连「[」「【自」「[自我」这种半截开头也先藏起来。 */
 function stripSelfCardTags(text, streaming) {
+  if (typeof stripTurnContext === "function") text = stripTurnContext(text);
   if (typeof stripSongAnnotationTags === "function") text = stripSongAnnotationTags(text, streaming);
   if (typeof stripBedsideNudgeTags === "function") text = stripBedsideNudgeTags(text, streaming);
   if (typeof stripTimeCapsuleTags === "function") text = stripTimeCapsuleTags(text, streaming);
@@ -15458,6 +15711,8 @@ function parseBedsideNudgeTag(text) { if (typeof text !== "string") return null;
 function stripBedsideNudgeTags(text, streaming) { if (typeof text !== "string") return text; let out = text.replace(/(?:\[|【|［)\s*戳一戳\s*[:：][\s\S]*?(?:\]|】|］)/g, ""); out = out.replace(/(?:\[|【|［)\s*戳(?:一戳)?\s*[:：][^\]\n]*$/, ""); if (streaming) out = out.replace(/(?:\[|【|［)\s*(?:戳(?:一戳?)?)?$/, ""); return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim(); }
 function applyBedsideNudgeReply(text, role, mainChat) { const tag = parseBedsideNudgeTag(text); if (!tag || !mainChat || !role) return { text: stripBedsideNudgeTags(text), note: null }; const list = bedsideNotes(role), note = { id: "nudge-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7), kind: tag.kind, text: tag.text, createdAt: Date.now() }; list.push(note); role.bedsideNotes = list.slice(-40); return { text: stripBedsideNudgeTags(text), note }; }
 function chooseBedsideNudge(notes, body) { const all = [...(Array.isArray(notes) ? notes : []), ...BEDSIDE_DEFAULT_NOTES]; const kind = Number(body?.sleepy) >= 65 ? "sleepy" : Number(body?.energy) <= 35 ? "low" : "default"; const matching = all.filter(x => x && x.text && x.kind === kind); const eligible = matching.length ? matching : all.filter(x => x && x.text && x.kind === "default"); const item = eligible[Math.floor(Math.random() * eligible.length)] || BEDSIDE_DEFAULT_NOTES[0]; return { ...item }; }
+/** 1.0.66：她刚戳过的那张纸条每轮会变，单独放进本轮背景尾巴；规则仍由 bedsideNudgePrompt(enabled) 放在 system。 */
+function bedsideNudgeTurnNote(enabled, pending) { if (!enabled || !pending) return ""; return "【床头戳一戳·本轮】她刚刚戳过你一下，纸条内容是：「" + String(pending).slice(0, 180) + "」。请在这次回复里自然接住一句，不要提应用、签筒或隐藏信息。"; }
 function bedsideNudgePrompt(enabled, pending) { if (!enabled) return ""; return "【床头戳一戳】她偶尔会点一下聊天框角落的小挂件，应用会给她一张你的签筒纸条；这不是她发来的消息，不要说成她刚刚发了什么。" + (pending ? "\n她刚刚戳过你一下，纸条内容是：「" + String(pending).slice(0, 180) + "」。请在这次回复里自然接住一句，不要提应用、签筒或隐藏信息。" : ""); }
 /* bedside-nudge:end */
 /* agency:start — v379 他的小天地（移植惟境 v261 personaAgency）：暂停的权利、隐私室、身体状态。纯函数在前，回归脚本只 eval 这一段 */
@@ -16033,7 +16288,7 @@ function applyAlbumReply(text, conv, mainChat, turnList) {
   return stripped;
 }
 /** streamChat 里调用（只在主聊天）：规则 + 这一轮的状态/申请。 */
-function buildAgencyPromptText(conv) {
+function buildAgencyPromptText(conv, scope = "all") {
   const flags = agencyFlags();
   if (!flags.pause && !flags.room && !flags.body) return "";
   const { name, user } = agencyNames();
@@ -16053,6 +16308,9 @@ function buildAgencyPromptText(conv) {
     const note = (role.privateRoom || []).find(n => n.id === last.roomAskId);
     if (note) parts.push(`【隐私室｜只有你看得到】${user}刚才申请看你写的《${note.title}》。那篇的内容：\n${note.text}\n你决定给不给：愿意就在回复末尾写 [分享:${note.title}]，不愿意就直说，不必勉强，也不要复述原文。`);
   }
+  // 1.0.66：scope "rules" = 只要规则（稳定 system）；"turn" = 只要身体状态/申请继续/隐私室这些每轮会变的（本轮背景尾巴）。
+  if (scope === "rules") return parts[0] || "";
+  if (scope === "turn") return parts.slice(1).filter(Boolean).join("\n\n");
   return parts.filter(Boolean).join("\n\n");
 }
 /** 回复完成后调用：读标记、改状态、弹提示，返回剥掉标记的正文。mainChat=false 时只剥不改。 */
@@ -19043,7 +19301,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.65";
+const APP_VERSION = "1.0.66";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -22766,6 +23024,7 @@ function showSettingsTab(tab, remember = true) {
   const intro = $("settings-page-intro");
   intro.innerHTML = `<h2>${page.title}</h2><p>${page.desc}</p>`;
   if (tab === "memory") renderMemoryInspection();
+  if (tab === "services" && typeof renderPromptCacheUsage === "function") renderPromptCacheUsage();
   inner.scrollTop = 0;
   if (remember) localStorage.setItem("rolechat_settings_tab", tab);
 }

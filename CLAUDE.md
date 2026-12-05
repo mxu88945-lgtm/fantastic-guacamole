@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 2026-12-05｜提示词缓存：稳定 system + 本轮背景尾巴（1.0.66，sw v467）
+- 移植惟境 v209/v210（promptTail.ts / promptCache.ts / promptUsage.ts）的思路。index.html `/* prompt-cache:start */…/* prompt-cache:end */` 是纯函数（回归只 eval 这一段），运行时紧跟其后、在 streamChat 之前。
+- streamChat 里每轮会变的提示不再拼进 system，而是 `addTurnContext()` 收进 `turnContextParts`，最后由 `appendTurnContextToWire` 接在**请求副本**里最新一条用户消息末尾（她的文字/图片不动，多一段文字；Gemini 是多一个 part；没有用户消息时补一条只在请求里的桥接用户消息），用 `【本轮背景（系统提供，非她原话）】…【/本轮背景】` 包起来，开头一句说明这不是她的话。存储/显示/记忆/导出都不变；`stripTurnContext` 挂在 stripSelfCardTags 开头兜底，role-tools 的意图判断也先剥掉尾巴。
+- 进尾巴的：当前时间（分钟）、天气/地点（注入器 HOOK 改成 `addTurnContext(wxNote)`）、门的 /report 说明（开着门时整段；没开门时 App 内锁屏规则仍在 system）、告状、正在听的歌、记忆召回（见下）、经期关心、临近的重要日子、相册说明（只在提到相册/发图那轮出现）、传感器一次性提示、[搜索:]/[旧文:] 结果、陪读结果、任务卡状态、小天地的身体状态/申请继续/隐私室申请（规则仍在 system：`buildAgencyPromptText(conv, "rules"|"turn")`）、床头纸条（`bedsideNudgeTurnNote`）、剧场：按关键词触发的世界书条目（常驻条目 = constant 或没关键词，仍在 system；`activeRoleplayWorldText(p, conv, "constant"|"triggered")`）、幕后手记的她的回复 + 召回的旧手记（`rpBackstageNoteRule(..., "rules"|"turn")`）、原来放 system 的剧本记忆注入（before/after-main-prompt、depth-system；放在历史里的位置照旧）、临时剧情 + 幕后配图说明（**尾巴最后一项**，比原来的 system 末尾更靠后）。剧本系统预设、美化卡提醒等固定的「最后执行」规则仍在 system 末尾。
+- 记忆一条不少：`buildBoundedMemoryContext` 选择/预算/顺序完全不变，只多返回 `stableText`（`MEMORY_STABLE_BLOCK_KEYS` = locked / personaAnchor / diaryRule / commitmentRule，优先级最先、与话题无关）和 `turnText`（其余全部：本窗/跨窗原文、按话题挑的长期事实、连续性档案、近期状态、人物档案、剧场滑出原文、语义召回…）。连续性档案的截断长度取决于本轮召回占了多少预算，所以也放尾巴。独立配角：本场摘要留 system，召回/语义/衔接进尾巴。只给 `text` 的旧形状整段进尾巴。[记忆:] 等标记解析不受影响。
+- Claude cache_control：只加在直连请求上（中继 / role-tools 用原样请求）。原生 Anthropic：system 变成带 `cache_control: ephemeral` 的块数组，最新用户消息前一条再打一个断点；OpenAI 兼容且模型名含 claude：system 和同一位置改成 content 数组打标记。渠道回 400/415/422（或 5xx 带解析类报错）就去掉标记重试一次（不占正常重试次数），去掉后成功就本次会话记住该渠道（`promptCacheUnsupportedChannels`，按 baseUrl|model）。Gemini 原生不加（隐式缓存）。
+- 缓存读数：`promptCacheUsageFrom` 认 prompt_tokens_details.cached_tokens / cache_read_input_tokens（+creation）/ usageMetadata.cachedContentTokenCount / prompt_cache_hit_tokens / input_tokens_details.cached_tokens。streamChat 收尾（含中继、工具回合）写 localStorage `jyc_prompt_cache_usage`（只存最近一次），设置 → 模型与服务「提示词缓存」`#prompt-cache-usage` 显示「最近一次：输入 X tokens · 缓存命中 Y（Z%）」/「渠道没返回缓存数据」。用量日志也顺带认 Gemini 和 DeepSeek 的缓存字段。
+- 回归：新增 `scripts/prompt-cache-regression.mjs`（三种格式跑真实 streamChat：两轮时间/召回/歌/告状都不同时 system 逐字节相同、尾巴里有它们、上一轮用户消息干净重发、存储的消息和图片 parts 没被改；记忆分块不丢；Claude 标记与 strip-retry 和会话记忆；各家 usage 解析）。`rp-group-regression` 改成检查「system + 尾巴」并断言临时剧情是尾巴最后一项；agency / rp-backstage-notes 回归跟着新调用改。提交前已 `--strip`，不提交 dist/。未真机验证。
+
 ## 2026-12-04｜磨砂气泡正文横向铺展（v1.0.65，sw v466）
 - `frostbubble` 主题主聊天的角色长正文气泡在保留消息列表安全边距的基础上向左右各外扩 8px，减少两侧空缝；用户气泡和其他主题不变。
 - 回归为 `scripts/theme-regression.mjs`，旧回归的 Service Worker 断言同步到 `role-chat-cache-v466`。提交前运行 `python3 scripts/inject-weather-time.py --strip index.html`，不提交 `dist/`。

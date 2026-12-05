@@ -325,7 +325,16 @@ vm.runInContext(source("function stripRoleplaySpeakerMarker(", "// Map the chose
 vm.runInContext(source("function chatRuntimeSettings(", "// Normalize a raw usage object"), context);
 const captured = [];
 context.fetch = async (url, init) => { captured.push({ url, init, body: JSON.parse(init.body) }); throw new Error("captured-request"); };
-const requestSystem = request => request.body.system || request.body.systemInstruction?.parts[0].text || request.body.messages[0].content;
+// 1.0.66 提示词缓存：每轮会变的内容（剧本记忆召回、临时剧情、近况……）接在最新一条用户消息后面，
+// system 只留稳定部分。这里检查「system + 本轮背景尾巴」合起来送到了模型。
+const wireText = content => typeof content === "string" ? content : Array.isArray(content) ? content.map(part => part?.text || "").join("\n") : "";
+const systemOnly = request => request.body.systemInstruction?.parts[0].text || wireText(request.body.system) || (request.body.messages?.[0]?.role === "system" ? wireText(request.body.messages[0].content) : "");
+const lastUserText = request => {
+  const history = request.body.contents || request.body.messages || [];
+  const last = [...history].reverse().find(item => item.role === "user");
+  return !last ? "" : last.parts ? last.parts.map(part => part.text || "").join("\n") : wireText(last.content);
+};
+const requestSystem = request => systemOnly(request) + "\n\n" + lastUserText(request);
 project.temporaryPlot = "让导演安排一通只在本轮响起的紧急电话";
 project.temporaryPlotMode = "once";
 project.temporaryPlotRemainingUses = 1;
@@ -334,7 +343,9 @@ context.conv.messages = [{ role: "user", content: "继续", rpReplyMemberIds: ["
 for (const provider of ["openai", "gemini", "anthropic"]) {
   await assert.rejects(() => context.streamChat(() => {}, () => {}, { ...context.settings, provider, baseUrl: "https://member.test/v1", apiKey: "member-key", model: "member-model", temperature: 0.8 }, project.members[0]), /captured-request/);
   const request = captured.at(-1);
-  const system = request.body.system || request.body.systemInstruction?.parts[0].text || request.body.messages[0].content;
+  const system = requestSystem(request);
+  assert.doesNotMatch(systemOnly(request), /紧急电话|已经签字/, "1.0.66: per-turn plot and recalled scene memories stay out of the cached system");
+  assert.match(lastUserText(request), /【本轮背景（系统提供，非她原话）】[\s\S]*本轮最高优先级临时剧情执行令[\s\S]*紧急电话[\s\S]*【\/本轮背景】$/, "1.0.66: the temporary plot closes the turn tail");
   assert.match(system, /已经签字/, "automatic scene memories must reach every member's actual request");
   assert.match(system, /已离婚/, "manual scene memory must reach every member");
   assert.match(system, /较早摘要：签字后离开/);
@@ -342,7 +353,7 @@ for (const provider of ["openai", "gemini", "anthropic"]) {
   assert.match(system, /SCENE_ADULT_PRESET_DEFAULT/, "the scene-specific system preset must reach every member request");
   assert.ok(system.lastIndexOf("SCENE_ADULT_PRESET_DEFAULT") > system.lastIndexOf("仅由「导演」发言"), "the scene preset must be appended after the role card and speaker prompt");
   assert.match(system, /本轮最高优先级临时剧情执行令[\s\S]*紧急电话/, "the selected member's real wire request must contain the temporary plot");
-  assert.ok(system.lastIndexOf("本轮最高优先级临时剧情执行令") > system.lastIndexOf("SCENE_ADULT_PRESET_DEFAULT"), "the newest temporary plot must remain the final system instruction");
+  assert.ok(system.lastIndexOf("本轮最高优先级临时剧情执行令") > system.lastIndexOf("SCENE_ADULT_PRESET_DEFAULT"), "the newest temporary plot must remain the final instruction (now the end of the turn tail)");
   assert.equal(context.lastPromptAudit.temporaryPlotRecipient, "导演", "the request receipt must identify the actual temporary-plot recipient");
   assert.match(system, /本条消息唯一的发言身份是「导演」/, "independent speakers keep the original single identity boundary");
   assert.doesNotMatch(system, /后台主体身份锁|本轮身份终检/, "wire prompts must not repeat a conflicting late identity contract");
