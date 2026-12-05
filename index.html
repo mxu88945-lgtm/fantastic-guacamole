@@ -6945,6 +6945,11 @@ function switchConversation(id, openChatView) {
   jumpToBottom();
   if (openChatView) window.dispatchEvent(new CustomEvent("jyc:chat-opened", { detail: { conversationId: target.id } }));
   window.dispatchEvent(new CustomEvent("jyc:conversation-changed", { detail: { conversationId: target.id, space: target.space || "private" } }));
+  // 1.0.69：换到主聊天窗口 → 后台补提炼刚离开的窗口；她离开的窗口最后一段立刻可以进语义索引。
+  if (!isRoleplayConversation(target)) {
+    try { if (typeof scheduleMainChatExtractionOnWindowSwitch === "function") scheduleMainChatExtractionOnWindowSwitch(); } catch (error) { console.warn(error); }
+    try { if (typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(2000); } catch (_) {}
+  }
   if (isMobile()) closeSidebar();
   return true;
 }
@@ -11749,6 +11754,37 @@ function indexedMainChatCandidates(convs, queryTokens, includeAllForTime) {
   }
   return { candidates: [...found.values()], indexedConversations };
 }
+// 1.0.69 稀有词加权：关键词召回原来每个双字词同分，名字（全库只出现几次）和「下午/窗口/系统」
+// 这类到处都有的词一样只值 1–2 分；问句里带「下午/今天」时当天所有消息都会进候选，名字那条就被
+// 时间分 + 常见词淹掉。这里按主聊天倒排索引算每个查询词出现在多少条消息里，越少越加分。
+function historyRareTokenWeights(convs, tokens) {
+  const weights = new Map();
+  const list = [...(tokens || [])];
+  if (!list.length) return weights;
+  let docs = 0;
+  const df = new Map(list.map(token => [token, 0]));
+  for (const conv of convs || []) {
+    const index = buildMainChatRecallIndex(conv);
+    if (!index) continue;
+    docs += index.documents.length;
+    for (const token of list) df.set(token, df.get(token) + (index.postings.get(token)?.length || 0));
+  }
+  if (!docs) return weights;
+  const rare = Math.max(3, docs * 0.004), uncommon = Math.max(8, docs * 0.015);
+  for (const [token, count] of df) {
+    if (!count) continue;
+    const bonus = count <= rare ? 2 : count <= uncommon ? 1 : 0;
+    if (bonus) weights.set(token, bonus);
+  }
+  return weights;
+}
+function historyRareTokenBonus(weights, text) {
+  if (!weights?.size) return 0;
+  const candidate = memTokens(text);
+  let bonus = 0;
+  weights.forEach((value, token) => { if (candidate.has(token)) bonus += value; });
+  return Math.min(4, bonus);
+}
 function scheduleMainChatRecallIndexWarmup() {
   const queue = (typeof conversations !== "undefined" ? conversations : [])
     .filter(conv => conv && conv.space !== "roleplay");
@@ -11822,6 +11858,8 @@ function referentialRecallFollowUp(value) {
 }
 function recallSpeakerAuthority(queryText, message) {
   const latest = recallLatestUserText(queryText);
+  // 1.0.69：「给你说过/跟你讲过/告诉你」是她对他说的，找她的原话；以前被下面「你…说」当成他说的，反而偏向他的回复。
+  if (/(?:给|跟|和|对|同|向)(?:你|顾祁砚)(?:说|讲|提)|告诉(?:你|顾祁砚)/.test(latest)) return message?.role === "user" ? 4 : 0;
   if (/(?:你|顾祁砚).{0,8}(?:说|讲|答|提过|写过)/.test(latest)) return message?.role === "assistant" ? 4 : 0;
   if (/(?:我|惟惟).{0,8}(?:说|讲|告诉|提过|写过)/.test(latest)) return message?.role === "user" ? 4 : 0;
   if (identityCorrectionRecallIntent(latest) || /(?:身份|关系|是谁|叫什么|老公|老婆|伴侣)/.test(latest))
@@ -11846,13 +11884,18 @@ function currentMemoryRecallQuery() {
   // 1.0.68：句中用「这个人物/那个人/这位」指代前面点过名的人（如「下午在旧窗口说过的这个人物，为啥你不知道」），
   // 这句本身没有名字，只靠它搜不到那个人；同样带上前面几句她的原话。
   const personReference = /(?:这个|那个|这位|那位|这|那|此)(?:人物|人|角色|姑娘|女生|男生|家伙|朋友|同事|同学)/.test(latestText);
-  const contextTurns = vagueFollowUp || personReference ? userTurns.slice(-4, -1) : [];
-  const previousContext = contextTurns.map(turn => messageText(turn).trim().slice(-360))
-    .filter(Boolean).join("\n");
-  const combined = previousContext
-    ? previousContext + "\n当前追问：" + latestText
-    : latestText;
-  return combined.slice(0, 1600);
+  // 1.0.69：指人时名字可能在更早几句（她先点名，聊了几句才问「这个人物」），往回多看到 6 句。
+  const contextTurns = personReference ? userTurns.slice(-7, -1) : vagueFollowUp ? userTurns.slice(-4, -1) : [];
+  const perTurn = personReference ? 240 : 360;
+  // 1.0.69：总长超限时从最前面的前文砍，「当前追问」永远完整保留在末尾
+  // （以前 combined.slice(0, 1600) 从尾巴砍，长追问会被截掉、recallLatestUserText 拿到半句）。
+  const latestClip = latestText.slice(0, 1200);
+  const rows = contextTurns.map(turn => messageText(turn).trim().slice(-perTurn)).filter(Boolean);
+  while (rows.length && rows.join("\n").length + latestClip.length + 6 > 1600) rows.shift();
+  const previousContext = rows.join("\n");
+  return previousContext
+    ? previousContext + "\n当前追问：" + latestClip
+    : latestText.slice(0, 1600);
 }
 // 多问法召回：同一问题换 2–3 种问法分别搜再合并（裴屿 memory_search 同款思路）。
 // 变体 1：当前完整问句（含指代补全的前文）；变体 2：最新一句原话；
@@ -12277,6 +12320,72 @@ function buildRecentStateContext(windowInfo) {
   rows.reverse();
   return "【当前窗口近况·最近36小时的用户原话】\n" + rows.join("\n")
     + "\n只在相关话题中自然承接，不要每轮逐条复述；『准备/等会』是计划，不能当作已经完成。";
+}
+// 1.0.69 新窗口衔接：主聊天新开（或刚切到）一个几乎空的窗口时，把同一角色上一个主聊天窗口
+// 最后一段的原文（+ 它的连续性档案里「关系与当下情绪」「未完事项」两段）带进前几轮，
+// 让他接着刚才的场景、情绪和没说完的事往下聊，而不是像换了个人。约定账本、小天地状态本来就是角色级的，不重复带。
+// 只在当前窗口还很新（正文 < WINDOW_HANDOFF_ACTIVE_MESSAGES 条）且上个窗口 72 小时内说过话时出现；整段 ≤ 1500 字。
+const WINDOW_HANDOFF_ACTIVE_MESSAGES = 12;
+const WINDOW_HANDOFF_MAX_AGE_MS = 72 * 60 * 60 * 1000;
+const WINDOW_HANDOFF_TAIL_MESSAGES = 10;
+const WINDOW_HANDOFF_CHAR_BUDGET = 1500;
+function windowHandoffContentMessages(conv) {
+  return (conv?.messages || []).filter(m => isChatContentMessage(m) && !m._summary && !m._event && messageText(m).trim());
+}
+function windowHandoffSource(cur) {
+  if (!cur || cur.space === "roleplay") return null;
+  const all = typeof conversations !== "undefined" && Array.isArray(conversations) ? conversations : [];
+  const now = Date.now();
+  let best = null, bestTs = 0;
+  for (const conv of all) {
+    if (!conv || conv === cur || conv.id === cur.id || conv.space === "roleplay") continue;
+    if ((conv.roleId || "") !== (cur.roleId || "")) continue;
+    const rows = windowHandoffContentMessages(conv);
+    if (rows.length < 2) continue;
+    const lastTs = Number(rows[rows.length - 1].ts) || 0;
+    if (!lastTs || now - lastTs > WINDOW_HANDOFF_MAX_AGE_MS) continue;
+    if (lastTs > bestTs) { best = conv; bestTs = lastTs; }
+  }
+  return best ? { conv: best, lastTs: bestTs } : null;
+}
+function windowHandoffSummarySections(conv) {
+  if (typeof activeRollingSummary !== "function" || typeof rollingSummaryText !== "function") return "";
+  const text = rollingSummaryText(activeRollingSummary(conv?.messages || []));
+  if (!text) return "";
+  const pick = name => {
+    const at = text.indexOf("【" + name);
+    if (at < 0) return "";
+    const rest = text.slice(at);
+    const next = rest.slice(1).search(/\n?【/);
+    return clipUnicodeChars((next >= 0 ? rest.slice(0, next + 1) : rest).trim(), 260);
+  };
+  return [pick("关系与当下情绪"), pick("未完事项")].filter(Boolean).join("\n");
+}
+function buildWindowHandoffContext() {
+  const cur = typeof currentConv === "function" ? currentConv() : null;
+  if (!cur || cur.space === "roleplay") return "";
+  if (windowHandoffContentMessages(cur).length >= WINDOW_HANDOFF_ACTIVE_MESSAGES) return "";
+  const source = windowHandoffSource(cur);
+  if (!source) return "";
+  // 新窗口里已经说过的话比上个窗口新：上个窗口的最后一句必须早于这个窗口第一句（或这个窗口还没说话）。
+  const firstHere = windowHandoffContentMessages(cur)[0];
+  if (firstHere?.ts && source.lastTs > Number(firstHere.ts)) return "";
+  const nameFor = message => message.role === "user" ? userRef() : (settings.aiName || "你");
+  const tail = windowHandoffContentMessages(source.conv).slice(-WINDOW_HANDOFF_TAIL_MESSAGES);
+  const summary = windowHandoffSummarySections(source.conv);
+  const head = "【上一个窗口的衔接·「" + String(source.conv.title || "对话").replace(/[\r\n]/g, " ").slice(0, 40) + "」"
+    + (typeof formatRecallTime === "function" ? " · 最后一句在 " + formatRecallTime(source.lastTs) : "") + "】";
+  const foot = "她刚换了一个新窗口，这是同一段关系的延续：接着上面的场景、情绪和没说完的事自然往下聊，不要像重新认识、不要复述这段、也不要说「上个窗口」。若与她在新窗口的话冲突，以新窗口为准。";
+  let room = WINDOW_HANDOFF_CHAR_BUDGET - head.length - foot.length - (summary ? summary.length + 12 : 0) - 16;
+  const rows = [];
+  for (let i = tail.length - 1; i >= 0 && room > 40; i--) {
+    const row = nameFor(tail[i]) + "：" + clipUnicodeChars(messageText(tail[i]).replace(/\s+/g, " ").trim(), 150);
+    if (row.length + 1 > room) break;
+    rows.unshift(row); room -= row.length + 1;
+  }
+  if (!rows.length && !summary) return "";
+  return clipUnicodeChars([head, summary ? "（档案）\n" + summary : "", rows.length ? "（最后几句原文）\n" + rows.join("\n") : "", foot]
+    .filter(Boolean).join("\n"), WINDOW_HANDOFF_CHAR_BUDGET);
 }
 // Build the wire-format message list, coalescing consecutive same-role turns.
 // (Multi-bubble replies store several assistant messages; APIs — esp. Anthropic —
@@ -14766,6 +14875,7 @@ function retrieveCrossChat() {
   const indexed = useMainIndex
     ? indexedMainChatCandidates(convs, q, !!recallTimeWindow(queryText))
     : { candidates: convs.flatMap(c => (c.messages || []).map(m => ({ c, m, txt: messageText(m) }))), indexedConversations: 0 };
+  const rareWeights = useMainIndex && typeof historyRareTokenWeights === "function" ? historyRareTokenWeights(convs, q) : null;
   for (const row of indexed.candidates) {
     const { c, m } = row;
       if (!isChatContentMessage(m) || m._summary || m._event) continue;
@@ -14776,7 +14886,8 @@ function retrieveCrossChat() {
       const affinity = recallIntentAffinity(queryText, txt);
       const semantic = recallSemanticAffinity(queryText, txt);
       const speaker = recallSpeakerAuthority(queryText, m);
-      const s = lexical + temporal + affinity + semantic + speaker;
+      const rare = lexical >= 1 && rareWeights ? historyRareTokenBonus(rareWeights, txt) : 0;
+      const s = lexical + temporal + affinity + semantic + speaker + rare;
       if (lexical >= 1 || ((explicit || timeExplicit) && (temporal + affinity + semantic >= 1))) hits.push({
         key: "cross:" + c.id + ":" + (m.id || normalizedPromptFact(txt).slice(0, 80)),
         s, speaker, ts: m.ts || c.updatedAt || 0,
@@ -14957,6 +15068,7 @@ function buildBoundedMemoryContext(historyWindow) {
     ? buildPeopleProfileContext() : { text: "", people: [], eventRefs: [], memoryIds: [] };
   const continuity = rollingSummaryPrompt(messages);
   const pendingContinuity = buildPendingContinuityBridge(historyWindow);
+  const windowHandoff = typeof buildWindowHandoffContext === "function" ? buildWindowHandoffContext() : "";
   const personaAnchor = `【稳定人格锚点】你当前是「${String(settings.aiName || activeRole()?.name || "当前角色").trim()}」。这是同一个持续存在的角色，不因切换窗口、旧聊天片段、自动摘要或暂时情绪而改名、换人格或退回客服模式。角色设定与最新用户原话优先；记忆只补充事实，不能重写你的身份、立场和表达习惯。`;
   const profile = settings.memSummary?.trim()
     ? "【跨窗口人物速写·辅助整理层】\n" + settings.memSummary.trim()
@@ -14999,6 +15111,7 @@ function buildBoundedMemoryContext(historyWindow) {
     { key: "commitmentLedger", label: "惦记与约定账本", priority: 2, order: 75, cap: 1050, text: commitmentLedger },
     { key: "recentState", label: "近期状态与进展", priority: 2, order: 80, cap: RECENT_STATE_CHAR_BUDGET, text: recentState },
     { key: "pendingContinuity", label: "旧文临时衔接", priority: 3, order: 85, cap: PENDING_CONTINUITY_BRIDGE_CHAR_BUDGET, text: pendingContinuity },
+    { key: "windowHandoff", label: "上一窗口衔接", priority: 3, order: 84, cap: 1500, text: windowHandoff },
     { key: "currentExact", label: currentRecall.prepacked ? "滑出窗口的剧情原文" : "本窗旧文", priority: 3, order: 90, cap: 1400, recall: currentRecall, text: currentRecall.text },
     { key: "crossExact", label: "其他窗口原文", priority: 4, order: 91, cap: 1400, recall: crossRecall, text: crossRecall.text },
     { key: "facts", label: "用户确认长期事实", priority: 5, order: 30, cap: 1550, text: facts,
@@ -15121,6 +15234,7 @@ function searchHistoryRecall(query) {
   const indexed = useMainIndex
     ? indexedMainChatCandidates(convs, q, !!recallTimeWindow(query))
     : { candidates: convs.flatMap(c => (c.messages || []).map(m => ({ c, m, txt: messageText(m) }))), indexedConversations: 0 };
+  const rareWeights = useMainIndex && typeof historyRareTokenWeights === "function" ? historyRareTokenWeights(convs, q) : null;
   for (const row of indexed.candidates) {
       const { c, m } = row;
       if (!isChatContentMessage(m) || m._summary || m._event || m === currentQuestion) continue;
@@ -15131,7 +15245,8 @@ function searchHistoryRecall(query) {
       const affinity = recallIntentAffinity(query, txt);
       const semantic = recallSemanticAffinity(query, txt);
       const speaker = recallSpeakerAuthority(query, m);
-      const s = lexical + temporal + affinity + semantic + speaker;
+      const rare = lexical >= 1 && rareWeights ? historyRareTokenBonus(rareWeights, txt) : 0;
+      const s = lexical + temporal + affinity + semantic + speaker + rare;
       if (lexical >= 1 || ((explicit || timeExplicit) && (temporal + affinity + semantic >= 1))) hits.push({ key: c.id + ":" + m.id, s, ts: m.ts || c.updatedAt || 0,
         speaker,
         who: m.rpSpeakerName || (m.role === "user" ? (c.rpProject?.userRole || settings.userName || "我") : (c.rpProject?.actorName || settings.aiName || "当前角色")),
@@ -16977,6 +17092,7 @@ const PEOPLE_EVENT_LIMIT = 300;          // per person; oldest beyond this are t
 const PEOPLE_PROFILE_CHAR_BUDGET = 800;  // per person inside the injected block
 const PEOPLE_PROFILE_MAX_PEOPLE = 3;
 const PEOPLE_MARKERS_PER_REPLY = 3;
+const PEOPLE_REFERENCE_PATTERN = /(?:这个|那个|这位|那位|此)(?:人物|人|角色|姑娘|女生|男生|家伙|朋友|同事|同学)/;
 let peopleUsageSaveTimer = 0;
 function peopleDayKey(timestamp) {
   const d = new Date(timestamp || Date.now());
@@ -17239,8 +17355,10 @@ function clipPeopleSection(lines, maxChars) {
 function buildPeopleProfileContext() {
   const empty = { text: "", people: [], eventRefs: [], memoryIds: [] };
   if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) return empty;
-  const recent = peopleRecentUserTexts(2);
+  let recent = peopleRecentUserTexts(2);
   if (!recent.length) return empty;
+  // 1.0.69：她这句用「这个人物/那个人」指代、名字在更早几句里 → 往回看到 7 句再找点名的人。
+  if (PEOPLE_REFERENCE_PATTERN.test(recent[0])) recent = peopleRecentUserTexts(7);
   const matched = [];
   peopleList().forEach(person => {
     for (let turn = 0; turn < recent.length; turn++) {
@@ -17510,7 +17628,7 @@ function semanticConversationChunks(conv, includeOpenTail = false) {
   }
   if (cur) {
     // 最后一段还在长：默认等 30 分钟没新消息才建，免得每来一句都重新嵌入；
-    // 当前窗口的最后一段由 runSemanticIndexBuild 显式要走，不等。
+    // 1.0.69：不是当前窗口的（她已经离开了）由 allSemanticChunks 传 includeOpenTail，不等。
     const lastTs = Number(cur.msgs[cur.msgs.length - 1].ts) || 0;
     if (includeOpenTail || (lastTs && Date.now() - lastTs >= SEMANTIC_OPEN_TAIL_MS)) close(); else cur = null;
   }
@@ -17545,7 +17663,11 @@ function semanticMemoryChunks() {
 }
 function allSemanticChunks() {
   const chunks = [];
-  semanticChatConversations().forEach(conv => { semanticConversationChunks(conv).forEach(chunk => chunks.push(chunk)); });
+  // 1.0.69：她已经离开的窗口（不是当前窗口）最后一段不再等 30 分钟，直接建——
+  // 下午聊完马上开新窗口时，旧窗口最后那几条（往往就是刚说的人和事）以前要等半小时才进索引。
+  // 当前窗口的最后一段本来就在请求里，仍按原规则等它稳定。
+  const cur = typeof currentConv === "function" ? currentConv() : null;
+  semanticChatConversations().forEach(conv => { semanticConversationChunks(conv, !!cur && conv !== cur).forEach(chunk => chunks.push(chunk)); });
   return chunks.concat(semanticMemoryChunks());
 }
 function semanticCountStats(chunks, cache, model) {
@@ -19585,7 +19707,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.68";
+const APP_VERSION = "1.0.69";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -25110,7 +25232,8 @@ function mainChatMemoryScannedCount(conv) {
 async function extractMainChatMemories(conv, options = {}) {
   const automatic = options.automatic === true;
   if (!conv || isRoleplayConversation(conv)) throw new Error("没有找到这个主聊天窗口");
-  if (automatic && conv.id !== currentId) throw new Error("请先打开这个窗口再提取记忆");
+  // 1.0.69：background = 切换/新开窗口时替她刚离开的窗口补提炼，那个窗口不是当前窗口。
+  if (automatic && conv.id !== currentId && options.background !== true) throw new Error("请先打开这个窗口再提取记忆");
   if (abortController || replyBooting || roleplayGroupRun) throw new Error("等当前回复结束后再提取记忆");
   if (mainChatMemoryRun) return { added: 0, candidates: 0, busy: true };
   const runtime = memoryRuntimeConfig();
@@ -25118,19 +25241,23 @@ async function extractMainChatMemories(conv, options = {}) {
   const allRows = mainChatMemoryMessages(conv);
   const scanned = mainChatMemoryScannedCount(conv);
   const pending = allRows.slice(scanned, scanned + 100);
-  if (pending.length < 2) return { added: 0, candidates: 0, total: activeMemoryEntries().length, pending: 0 };
+  const minPending = Math.max(2, Number(options.minPending) || 2);
+  if (pending.length < minPending) return { added: 0, candidates: 0, total: activeMemoryEntries().length, pending: pending.length };
   const transcript = pending.map(message => `${message.role === "user" ? (settings.userName || "她") : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");
   const existing = activeMemoryEntries().slice(-12).map(e => "- " + e.text).join("\n") || "（暂无）";
+  const knownPeople = mainChatKnownPeopleNames().slice(0, 40).join("、") || "（暂无）";
   mainChatMemoryRun = true;
   try {
     const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼值得长期记住的事实。",
       "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
-      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}]}。最多 10 条；没有新增时 memories 为空数组。"].join("\n\n");
-    const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
-    let extracted = [];
+      `另外，如果「${settings.userName || "她"}」本人在对话里点名提到了她生活中的某个人（朋友、家人、同事、同学等，不是「${settings.aiName || "他"}」，也不是「${settings.userName || "她"}」自己，不是剧情或小说里的角色），在 people 里写：name 用她原话里的名字（原样，不改字）；新人物写 background（她说的这个人是谁、和她什么关系，一句话）；这批对话里关于这个人的新事写 event（一句话）。只记她说过的事实，最多 3 人，没有就空数组。`,
+      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}],\"people\":[{\"name\":\"名字\",\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
+    const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `已有人物档案（仅用于对上名字）：${knownPeople}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
+    let extracted = [], peopleProposals = [];
     try {
       const out = await completeOnce(systemText, userText, 2600, true);
       extracted = parseRoleplayLongMemoryExtraction(out).map(item => item.text).filter(Boolean);
+      peopleProposals = parseMainChatPeopleProposals(out);
     } catch (error) {
       if (maintenanceQuotaError(error) || maintenanceBalanceError(error)) {
         // 额度不足不硬调：只推进游标，不写记忆，下次不再重复提炼同一批。
@@ -25146,12 +25273,140 @@ async function extractMainChatMemories(conv, options = {}) {
       const ok = addMemEntry(text, false, "event", { authority: "model_derived", confidence: 0.72, sourceConvId: conv.id, sourceMessageIds, sourceType: "auto-main" });
       if (ok) added++;
     }
+    const peopleSaved = applyMainChatPeopleProposals(peopleProposals, pending, conv);
     conv._mainMemoryScannedCount = scanned + pending.length;
-    conv.updatedAt = Date.now(); saveConversations();
-    return { added, candidates: extracted.length, total: activeMemoryEntries().length };
+    // 1.0.69：后台补提炼的是她已经离开的窗口，不改它的 updatedAt（不然它会跳回侧栏最上面、也会被当成「最近的窗口」）。
+    if (options.background !== true) conv.updatedAt = Date.now();
+    saveConversations();
+    return { added, candidates: extracted.length, people: peopleSaved, total: activeMemoryEntries().length };
   } finally {
     mainChatMemoryRun = false;
   }
+}
+// 1.0.69：提炼时顺带提议人物档案。只收她（用户）在这批原话里一字不差写过的名字，
+// 不收角色自己/她自己/当前角色库里的角色名；已有人物只追加事件（同样查重），新人物要有一句背景才建。
+function mainChatKnownPeopleNames() {
+  return (typeof peopleList === "function" ? peopleList() : []).map(person => person.name).filter(Boolean);
+}
+function parseMainChatPeopleProposals(output) {
+  let text = (typeof visibleAssistantText === "function" ? visibleAssistantText(String(output || "")) : String(output || ""))
+    .trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch (_) {
+    const fragment = text.match(/\{[\s\S]*\}/)?.[0];
+    if (fragment) try { parsed = JSON.parse(fragment); } catch (_) {}
+  }
+  const rows = Array.isArray(parsed?.people) ? parsed.people : [];
+  return rows.map(row => ({
+    name: peopleCleanName(row?.name),
+    background: String(row?.background || "").replace(/\s+/g, " ").trim().slice(0, 200),
+    event: String(row?.event || "").replace(/\s+/g, " ").trim().slice(0, 200),
+  })).filter(row => row.name).slice(0, 3);
+}
+function mainChatPeopleBlockedNames() {
+  const names = new Set(["她", "他", "我", "你", "宝宝", "老公", "老婆"]);
+  [settings.userName, settings.aiName].forEach(name => { if (name) names.add(String(name).trim()); });
+  (settings.roles || []).forEach(role => { [role?.aiName, role?.name].forEach(name => { if (name) names.add(String(name).trim()); }); });
+  return names;
+}
+function applyMainChatPeopleProposals(proposals, pending, conv) {
+  if (!proposals?.length || typeof addPersonProfile !== "function") return [];
+  const blocked = mainChatPeopleBlockedNames();
+  const userRows = (pending || []).filter(message => message.role === "user");
+  const saved = [];
+  for (const proposal of proposals) {
+    const name = proposal.name;
+    if (Array.from(name).length < 2 || Array.from(name).length > 12 || blocked.has(name)) continue;
+    const existing = findPersonByName(name);
+    const probe = existing || { name, aliases: [] };
+    const source = [...userRows].reverse().find(message => personMentionIndex(probe, messageText(message)) >= 0 || messageText(message).includes(name));
+    if (!source) continue; // 她没在这批原话里写过这个名字 → 不建
+    const provenance = { source: "auto-extract", date: peopleDayKey(source.ts || Date.now()), sourceConvId: conv?.id || "", sourceMessageId: source.id || "" };
+    if (existing) {
+      if (proposal.event && addPersonEvent(existing, proposal.event, provenance) === "added") saved.push(existing.name);
+      continue;
+    }
+    if (!proposal.background) continue;
+    const person = addPersonProfile(name, proposal.background, { source: "auto-extract" });
+    if (!person) continue;
+    if (proposal.event) addPersonEvent(person, proposal.event, provenance);
+    saved.push(person.name);
+  }
+  if (saved.length) {
+    saveSettings();
+    if (typeof renderPeopleProfiles === "function") renderPeopleProfiles();
+  }
+  return saved;
+}
+// 1.0.69：她新开或切到一个主聊天窗口时，把同一角色其他主聊天窗口里还没提炼的消息（不等攒够 40 条，
+// 至少 MAIN_CHAT_SWITCH_EXTRACT_MIN 条）在后台补提炼一次：不挡聊天（等回复结束、空闲时跑），
+// 共用 mainChatMemoryRun 锁和每个窗口的提炼游标（不会重复提炼同一批），额度不足照旧跳过、出错只记日志。
+const MAIN_CHAT_SWITCH_EXTRACT_MIN = 4;
+const MAIN_CHAT_SWITCH_EXTRACT_MAX_WINDOWS = 2;
+const MAIN_CHAT_SWITCH_EXTRACT_RETRY_MS = 20000;
+const MAIN_CHAT_SWITCH_EXTRACT_MAX_ATTEMPTS = 6;
+let mainChatSwitchExtractTimer = 0;
+let mainChatSwitchExtractRunning = false;
+function mainChatWindowsNeedingExtraction(current) {
+  const list = typeof conversations !== "undefined" && Array.isArray(conversations) ? conversations : [];
+  return list.filter(conv => conv && conv !== current && !isRoleplayConversation(conv)
+      && (conv.roleId || "") === (current?.roleId ?? settings.activeRoleId ?? ""))
+    .map(conv => ({ conv, pending: mainChatMemoryMessages(conv).length - mainChatMemoryScannedCount(conv) }))
+    .filter(row => row.pending >= MAIN_CHAT_SWITCH_EXTRACT_MIN)
+    .sort((a, b) => (b.conv.updatedAt || 0) - (a.conv.updatedAt || 0))
+    .slice(0, MAIN_CHAT_SWITCH_EXTRACT_MAX_WINDOWS)
+    .map(row => row.conv);
+}
+function scheduleMainChatExtractionOnWindowSwitch(delay = 4000, attempt = 0) {
+  const current = currentConv();
+  if (!current || isRoleplayConversation(current)) return false;
+  if (settings.mainChatMemoryAutoExtract === false || !memoryRuntimeConfig().apiKey) return false;
+  if (!mainChatWindowsNeedingExtraction(current).length) return false;
+  clearTimeout(mainChatSwitchExtractTimer);
+  mainChatSwitchExtractTimer = setTimeout(() => {
+    mainChatSwitchExtractTimer = 0;
+    const go = () => { void runMainChatExtractionOnWindowSwitch(attempt); };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 8000 }); else go();
+  }, Math.max(0, delay));
+  return true;
+}
+async function runMainChatExtractionOnWindowSwitch(attempt = 0) {
+  if (mainChatSwitchExtractRunning) return false;
+  // 正在回复/正在提炼：过一会儿再来，最多试 6 次，不跟聊天抢。
+  if (abortController || replyBooting || roleplayGroupRun || mainChatMemoryRun) {
+    if (attempt + 1 < MAIN_CHAT_SWITCH_EXTRACT_MAX_ATTEMPTS)
+      scheduleMainChatExtractionOnWindowSwitch(MAIN_CHAT_SWITCH_EXTRACT_RETRY_MS, attempt + 1);
+    return false;
+  }
+  const current = currentConv();
+  const queue = mainChatWindowsNeedingExtraction(current);
+  if (!queue.length) return false;
+  mainChatSwitchExtractRunning = true;
+  let added = 0, people = [];
+  try {
+    for (const conv of queue) {
+      // 一个窗口最多两批（每批 100 条），剩下的下次切换再补。
+      for (let batch = 0; batch < 2; batch++) {
+        if (abortController || replyBooting || roleplayGroupRun) {
+          scheduleMainChatExtractionOnWindowSwitch(MAIN_CHAT_SWITCH_EXTRACT_RETRY_MS, attempt + 1);
+          return false;
+        }
+        let result;
+        try { result = await extractMainChatMemories(conv, { automatic: true, background: true, minPending: MAIN_CHAT_SWITCH_EXTRACT_MIN }); }
+        catch (error) { console.warn("window-switch memory extraction failed", error); break; }
+        if (!result || result.busy || result.quotaSkipped || result.pending !== undefined) break;
+        added += result.added || 0;
+        people = people.concat(result.people || []);
+        if (mainChatMemoryMessages(conv).length - mainChatMemoryScannedCount(conv) < MAIN_CHAT_SWITCH_EXTRACT_MIN) break;
+      }
+    }
+  } finally {
+    mainChatSwitchExtractRunning = false;
+  }
+  if ((added || people.length) && typeof showToast === "function")
+    showToast("🧠 整理了刚才窗口的记忆" + (added ? "：" + added + " 条" : "") + (people.length ? "；人物档案：" + [...new Set(people)].join("、") : ""));
+  if (added && typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(3000);
+  return true;
 }
 async function maybeAutoExtractMainChatMemories(conv = currentConv()) {
   if (!conv || isRoleplayConversation(conv) || abortController || replyBooting || roleplayGroupRun || mainChatMemoryRun) return false;
