@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-06｜磨砂信笺主题（1.0.71，sw v472）
+- 新主题 `{ key: "frostnote", name: "磨砂信笺" }`：浅灰信笺的副本（结构、Mon Chéri 抬头、à toi/pour toi、主题色变量都照抄），样式全在 `src/theme-frostnote.css`（index.html 里紧跟 theme-greynote.css 引入）。**浅灰信笺一个字节没动**（`src/theme-greynote.css` sha256 写进回归；greynote-regression 只把档案主题数组的正则放宽为可带 `, "frostnote"`）。
+- 设计：① 信纸 `rgba(255,255,255,.6)` + `backdrop-filter: blur(18px) saturate(1.2)`（带 -webkit-）+ 1px `rgba(255,255,255,.6)` 边 + 柔阴影 + inset 高光；放在 `@supports` 里，不支持时是 `.92` 白。正文 #33312f、旁白 #6f6c69（比浅灰信笺深，半透明底上要够对比），名字/小字加白光 text-shadow。② 对白选了**省的方案**：`rgba(225,232,245,.45)` 底 + 1px `rgba(255,255,255,.55)` 边 + 极淡阴影、圆角 10px，**自己不 blur**（压在已磨砂的信纸上；HANDOFF 说过每条消息/行内 span 加 backdrop-filter 会卡）；`box-decoration-break: clone` 逐行成泡、颜色仍是 `--chat-quote-color,#3a6482`。③ 她的信纸同款磨砂（`rgba(244,246,250,.55)`，fallback .9），fit-content 不变。④ 输入框磨砂胶囊（.58 白 + 18px blur，fallback .9）；有背景图时 composer-wrap 的实色渐变换成很淡的渐变，照片透得过来。⑤ 主题卡：`renderThemeCards` 给每张卡加 `data-theme-key`，`.theme-card[data-theme-key="frostnote"] .preview` 画彩色"照片"+ 一张磨砂小信纸。
+- 唯一的 blur 层就是每条消息的信纸本身（磨砂必须有它），条数多时 iPhone 可能比浅灰信笺重；卡就把信纸那条 @supports 去掉（变成 .92 白）。
+- 壁纸是按主题存的：磨砂信笺自己没设背景时 `loadThemeBackground` 只读借浅灰信笺的壁纸、`themeBgPrefs` 借浅灰信笺的模糊/遮罩（不复制）；在磨砂信笺里「清除背景」会记 `settings.frostnoteBgCleared`，之后不再借；在磨砂信笺里换背景存到 frostnote 自己的 key。
+- 回归 `scripts/frostnote-regression.mjs`。提交前已 `--strip`，不提交 dist/。**未真机验证**（沙盒里也没有浏览器截图）。
+
 ## 2026-12-05｜人物别名 / 合并 / 描述对上 + 记忆检查里语义召回的去向（1.0.70，sw v471）
 - 起因：23:18 她问「那个台湾哥哥」，本轮记忆检查「人物档案」= 未注入（标签里没有名字 → `buildPeopleProfileContext` 一个人都没对上，不是预算/冷却：人物档案层没有冷却，预算不够时标签仍会带名字）；档案里同一个人有两张卡「台湾哥哥」「艾杰」（本名高国杰）。
 - 根因（代码层面；没拿到她的数据，按卡片内容推断）：人物档案只按「名字/别名」字面匹配（≥2 字、她最近两句，指人时 7 句；省钱/稳妥排布、工具第二轮、稳妥回退都用同一个全局 `messages`，看的消息一样）。那一刻能对上的卡只有「艾杰」，它没有「台湾哥哥」这个别名、背景里也只有「台湾朋友」，所以对不上；「台湾哥哥」那张卡很可能是这一轮回复的 `[人物:台湾哥哥|…]`（或之后的换窗口补提炼）新建的 —— 模型和提炼器都只拿到名字列表、不知道别名/背景，于是另建一张，形成重复。CJK 子串、最小长度、1.0.69 的往回看都不是原因。卡片现在显示「建于 … · 来源」，她可以核对「台湾哥哥」是不是 23:18 之后建的。

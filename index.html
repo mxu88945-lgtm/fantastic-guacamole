@@ -3075,6 +3075,7 @@
 <link rel="stylesheet" href="./src/manuscript-themes.css" />
 <link rel="stylesheet" href="./src/theme-archives.css" />
 <link rel="stylesheet" href="./src/theme-greynote.css" />
+<link rel="stylesheet" href="./src/theme-frostnote.css" />
 <link rel="stylesheet" href="./src/rp-manuscript-themes.css" />
 <link rel="stylesheet" href="./src/plus-standalone.css" />
 <link rel="stylesheet" href="./src/wallpaper-readability.css" />
@@ -9562,6 +9563,8 @@ function mainArchiveHeading(theme, name, avatar, user) {
   if (theme === "letter") return `<div class="archive-heading"><div class="letter-cover" aria-hidden="true"><span>LETTERS · AFTERGLOW</span><i>✦</i></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "@answer_before_dawn" : "@letters_at_midnight"}</small><p>${user ? "循着纸页的微光而来，把回信交给你。" : "把未寄出的黄昏折进信里，等你醒来。"}</p><div class="letter-stats" aria-hidden="true"><span><b>1314</b> Following</span><span><b>5.20k</b> Letters</span></div></div></div>`;
   if (theme === "nightglow") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong></div></div>`;
   if (theme === "greynote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
+  // 1.0.71 磨砂信笺：结构照抄浅灰信笺，只换样式（src/theme-frostnote.css）。
+  if (theme === "frostnote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
   if (theme === "mistnote") return `<div class="archive-heading"><div class="mistnote-kicker" aria-hidden="true"><span>LETTERS · MIST</span><i>✦</i></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "循光而来" : "雾色来信"}</small><p>${user ? "纸页翻向你，回声停在右岸。" : "长夜很轻，话落成一封未寄出的信。"}</p></div></div>`;
   const vinyl = theme === "vinyl";
   return `<div class="archive-heading">${vinyl ? '<div class="archive-kicker" aria-hidden="true"><span>REEL 24 / 33⅓ RPM</span><b>✦ SCENE ✦</b><span>CYAN & AMBER ✦</span></div>' : ""}<div class="archive-portrait"><div class="archive-disc" aria-hidden="true"></div><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy">${vinyl ? '<small>SIDE A · CHARACTER ARCHIVE</small>' : ""}<strong class="archive-name">${escapeHtml(name)}</strong>${vinyl ? '<em>Spinning softly, frame by frame.</em><div class="archive-track" aria-hidden="true"><i></i><span>33⅓</span></div>' : ""}</div>${vinyl ? '<div class="archive-caption" aria-hidden="true">ANALOG PHONOGRAPH & CINEMA ARCHIVE</div>' : `<span class="archive-grade" aria-hidden="true">${user ? "A+" : "B−"}</span>`}</div>`;
@@ -9571,7 +9574,7 @@ function makeMsgEl(role, content, opts) {
   // A scene always uses its own prose layout. Main-chat bubble/flat switches
   // must never rebuild RP messages with a different DOM structure.
   const sceneArchive = { "scene-academy": "academy", "scene-vinyl": "vinyl", "scene-mobile": "mobile", "scene-letter": "letter", "scene-mistnote": "mistnote", "scene-nightglow": "nightglow", "scene-pudding": "pudding" }[currentConv()?.rpProject?.rpTheme];
-  const archiveTheme = !isRoleplayConversation() && ["academy", "vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote"].includes(settings.themeName) ? settings.themeName : (isRoleplayConversation() ? sceneArchive || "" : "");
+  const archiveTheme = !isRoleplayConversation() && ["academy", "vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote", "frostnote"].includes(settings.themeName) ? settings.themeName : (isRoleplayConversation() ? sceneArchive || "" : "");
   const flat = isRoleplayConversation() || settings.chatLayout === "flat" || !!archiveTheme;
   const el = document.createElement("div");
   const stickerOnly = Array.isArray(content) && content.length > 0 && content.every(p => p.type === "sticker");
@@ -19935,7 +19938,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.70";
+const APP_VERSION = "1.0.71";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -22210,6 +22213,9 @@ THEMES.push(
     bg:"#f6f1ee", "bg-soft":"#faf7f4", "bg-panel":"#ffffff", border:"#e8dfd8", text:"#2b2522", "text-dim":"#7a6e68", accent:"#9a4a4a", "accent-soft":"#f3e6e4", "assistant-bubble":"#faf7f4", "user-bubble":"#efe7e1", "code-bg":"#f2ece8", "err-bg":"#fbe4e6", "err-text":"#b4232f", "item-active":"#ede5df" } },
   { key: "greynote", name: "浅灰信笺", dark: false, textColor: "#3a3836", textDim: "#8f8c89", vars: {
     bg:"#f1f1f0", "bg-soft":"#f7f7f6", "bg-panel":"#ffffff", border:"#e2e1df", text:"#3a3836", "text-dim":"#8f8c89", accent:"#8c8a88", "accent-soft":"#ececeb", "assistant-bubble":"#ffffff", "user-bubble":"#fbfafa", "code-bg":"#f2f2f1", "err-bg":"#f6e8e7", "err-text":"#a34d52", "item-active":"#e8e7e6" } },
+  // 1.0.71 磨砂信笺：浅灰信笺的副本，信纸/对白/用户信纸/输入框换成磨砂玻璃。样式在 src/theme-frostnote.css。
+  { key: "frostnote", name: "磨砂信笺", dark: false, textColor: "#3a3836", textDim: "#8f8c89", vars: {
+    bg:"#f1f1f0", "bg-soft":"#f7f7f6", "bg-panel":"#ffffff", border:"#e2e1df", text:"#3a3836", "text-dim":"#8f8c89", accent:"#8c8a88", "accent-soft":"#ececeb", "assistant-bubble":"#ffffff", "user-bubble":"#fbfafa", "code-bg":"#f2f2f1", "err-bg":"#f6e8e7", "err-text":"#a34d52", "item-active":"#e8e7e6" } },
   { key: "vinyl", name: "青橙唱片", dark: false, textColor: "#315868", textDim: "#7b98a4", vars: {
     bg:"#ffffff", "bg-soft":"#f8fbfc", "bg-panel":"#f8fbfc", border:"#c8d9df", text:"#315868", "text-dim":"#7b98a4", accent:"#416978", "accent-soft":"#edf4f6", "assistant-bubble":"#ffffff", "user-bubble":"#ffffff", "code-bg":"#eaf1f5", "err-bg":"#fbe8e6", "err-text":"#a34850", "item-active":"#dfeaf0" } },
   // 暖茶笺 — 奶油纸底、焦糖点缀、普通左右气泡（v358）。样式在 src/theme-archives.css 末尾。
@@ -22276,7 +22282,7 @@ function applyTheme() {
   applyBubbleStyle();
   applyFont();
   updateSilentUI();
-  if (priorThemeKey !== t.key && [priorThemeKey, t.key].some(key => ["academy", "vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote"].includes(key))
+  if (priorThemeKey !== t.key && [priorThemeKey, t.key].some(key => ["academy", "vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote", "frostnote"].includes(key))
       && !isRoleplayConversation() && document.querySelector("#messages .msg")) renderMessages();
   if (typeof webFontCss === "function" && webFontCss(settings.fontFamily)) {
     ensureWebFont(settings.fontFamily).then(applyFont).catch(() => {});
@@ -22628,7 +22634,8 @@ async function dataUrlToBlob(dataUrl) {
 }
 function themeBgPrefs(theme) {
   const all = settings.chatBgThemes && typeof settings.chatBgThemes === "object" ? settings.chatBgThemes : {};
-  const p = all[theme] || {};
+  // 1.0.71 磨砂信笺还没单独调过背景时，沿用浅灰信笺的模糊/遮罩。
+  const p = all[theme] || (theme === "frostnote" && !settings.frostnoteBgCleared ? all.greynote : null) || {};
   return { blur: Number.isFinite(p.blur) ? p.blur : 6, dim: Number.isFinite(p.dim) ? p.dim : 35 };
 }
 function saveThemeBgPrefs() {
@@ -22650,6 +22657,10 @@ async function loadThemeBackground() {
   syncBgSliders();
   let blob = null;
   try { blob = await dbGet(chatBgKeyFor(theme)); } catch (error) { console.warn("Theme background load failed", error); }
+  // 1.0.71 磨砂信笺自己还没设背景时，只读借用浅灰信笺的壁纸（不复制、不改浅灰信笺）；她在磨砂信笺里清除过背景就不再借。
+  if (!(blob instanceof Blob) && theme === "frostnote" && !settings.frostnoteBgCleared) {
+    try { blob = await dbGet(chatBgKeyFor("greynote")); } catch (_) { blob = null; }
+  }
   if (revision !== chatBgLoadRevision) return;
   replaceChatBgObjectUrl(blob instanceof Blob ? blob : null);
   applyChatBg();
@@ -22723,6 +22734,7 @@ async function clearChatBackground() {
   ++chatBgLoadRevision;
   try { await dbDelete(chatBgKeyFor(settings.themeName || "claude")); }
   catch (error) { console.warn("Background delete deferred", error); }
+  if (settings.themeName === "frostnote") settings.frostnoteBgCleared = true;
   replaceChatBgObjectUrl(null);
   settings.chatBg = "";
   saveSettings();
@@ -22752,6 +22764,7 @@ function renderThemeCards() {
   for (const t of THEMES) {
     const card = document.createElement("div");
     card.className = "theme-card" + (t.key === settings.themeName ? " active" : "");
+    card.dataset.themeKey = t.key;
     card.innerHTML = `<div class="preview" style="background:${t.gradient || t.vars.bg}">
         <div class="dot" style="background:${t.vars.accent}"></div></div>
       <div class="tname"><span class="theme-hint" style="background:${t.vars.accent}"></span>${t.name}</div>`;
