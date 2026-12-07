@@ -14,8 +14,8 @@ const source = (start, end) => {
   assert.ok(b > a, "missing end " + end);
   return html.slice(a, b);
 };
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v474";'), "service worker cache bumped");
-assert.ok(html.includes('const APP_VERSION = "1.0.73"'), "app version bumped");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v475";'), "service worker cache bumped");
+assert.ok(html.includes('const APP_VERSION = "1.0.74"'), "app version bumped");
 
 // ---------- 1. pure helpers ----------
 const pure = vm.createContext({});

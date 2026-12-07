@@ -1,16 +1,28 @@
 // 1.0.73 一起看：选一段本地视频，app 里播放；他（当前角色、当前窗口的渠道）先看一遍，按时间点写陪看反应，
 // 播到那一刻以弹幕浮在视频上；暂停时能直接跟他聊「这一段」；看完把这次存成当前窗口里的一条记录 + 他的感想。
-// 纯函数（选路、组请求、解析 JSON、记录文字）在 index.html 的 /* watch-together:start */ 段，桥是 window.JYCWatchBridge。
+// 1.0.74：① 中转站单次图片上限（too_many_images）→ 自动减半/按报错上限分批看，记住渠道上限，批次间带上前面说过的；
+// ② 声音：抽帧路先试把原声音轨（Web Audio 解码 → 16kHz 单声道 WAV）一起发，渠道不收 → 有 API 转写就转写 → 再不行只读烧录字幕
+//    （听不到声音时帧画大一点、去黑边）；③ 弹幕不再横飘出屏：在画面内最多三行、点开看全文，下面有「他说过的」列表；
+// ④ 键盘：弹层跟随 visualViewport（resize + scroll），键盘弹起时视频缩小、输入框贴键盘；
+// ⑤ 暂停聊的每一轮实时写进主聊天（普通消息，带 🎬 标记）；看完 / ✕ 只追加一张汇总卡 + 一条记忆。
+// 纯函数（选路、分批、组请求、解析 JSON、音频编码、记录/记忆文字）在 index.html 的 /* watch-together:start */ 段，桥是 window.JYCWatchBridge。
 const PREFS_KEY = "jyc_watch_prefs";
+const PREFS_VERSION = 2;
 const g = globalThis;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MAX_BUBBLES = 3;
 
 function loadPrefs() {
-  try { return { mode: "auto", interval: 4, danmaku: true, ...(JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {}) }; }
-  catch (_) { return { mode: "auto", interval: 4, danmaku: true }; }
+  const base = { mode: "auto", interval: 3, danmaku: true, v: PREFS_VERSION };
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {};
+    const p = { ...base, ...saved };
+    if (saved.v !== PREFS_VERSION) { p.v = PREFS_VERSION; if (Number(saved.interval) === 4 || !saved.interval) p.interval = 3; }   // 1.0.74 默认更密（字幕）
+    return p;
+  } catch (_) { return base; }
 }
-function savePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (_) {} }
+function savePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ ...p, v: PREFS_VERSION })); } catch (_) {} }
 
 let state = null;
 
@@ -41,6 +53,7 @@ window.addEventListener("jyc:watch-open", () => {
 function fmtSize(bytes) { return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(bytes / 1024)) + "KB"; }
 function fmtTokens(n) { return n >= 10000 ? (n / 10000).toFixed(1).replace(/\.0$/, "") + " 万" : String(n); }
 function baseTitle(name) { return String(name || "一段视频").replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 60) || "一段视频"; }
+function errText(e) { return String(e?.message || e || "").slice(0, 200); }
 
 function buildOverlay() {
   const el = document.createElement("div");
@@ -60,11 +73,15 @@ function buildOverlay() {
     <div class="watch-panel">
       <div class="watch-setup" data-w="setup">
         <label>方式<select data-w="mode"><option value="auto">自动（能发视频就发）</option><option value="video">优先整段视频</option><option value="frames">只抽帧</option></select></label>
-        <label>抽帧间隔<select data-w="interval"><option value="3">3 秒</option><option value="4">4 秒</option><option value="5">5 秒</option><option value="8">8 秒</option></select></label>
+        <label>抽帧间隔<select data-w="interval"><option value="2">2 秒</option><option value="3">3 秒</option><option value="4">4 秒</option><option value="5">5 秒</option><option value="8">8 秒</option></select></label>
         <button type="button" class="watch-start" data-w="start">开始一起看</button>
       </div>
       <div class="watch-status" data-w="status">正在读取视频…</div>
       <div class="watch-progress" data-w="progressWrap" hidden><i data-w="progress"></i></div>
+      <details class="watch-said" data-w="said" hidden>
+        <summary>他说过的（<b data-w="saidCount">0</b>）</summary>
+        <div class="watch-said-list" data-w="saidList"></div>
+      </details>
       <div class="watch-log" data-w="log"></div>
       <form class="watch-composer" data-w="form">
         <input data-w="input" placeholder="暂停下来，跟他聊这一段…" autocomplete="off" enterkeyhint="send" />
@@ -96,11 +113,17 @@ function planFor(prefs) {
 function describePlan() {
   if (!state || !state.duration) return;
   const prefs = state.prefs;
+  const bridge = g.JYCWatchBridge;
   const { ch, plan, times, est } = planFor(prefs);
   const parts = [`《${esc(state.title)}》${g.watchFmtTime(state.duration)} · ${fmtSize(state.file.size)}`];
-  parts.push(plan.mode === "video"
-    ? `把整段视频交给 ${esc(ch.name)} / ${esc(ch.model)}（不收就自动改抽帧）`
-    : `抽 ${times.length} 帧（约每 ${Math.max(prefs.interval, Math.round(state.duration / Math.max(1, times.length)))} 秒一张）给他看，没有声音`);
+  if (plan.mode === "video") parts.push(`把整段视频交给 ${esc(ch.name)} / ${esc(ch.model)}（不收就自动改抽帧）`);
+  else {
+    const per = g.watchFramesPerRequest(bridge.imageCap(ch.key), bridge.historyImages());
+    const batches = Math.max(1, Math.ceil(times.length / Math.max(1, per)));
+    const audioNo = plan.format === "anthropic" || bridge.audioCap(ch.key) === "no";
+    parts.push(`抽 ${times.length} 帧（约每 ${Math.max(prefs.interval, Math.round(state.duration / Math.max(1, times.length)))} 秒一张）给他看${batches > 1 ? `，这个渠道一次最多收 ${per} 张，分 ${batches} 次看` : ""}`);
+    parts.push(audioNo ? (bridge.sttReady() ? "声音：渠道不收音轨，会先把对白转成文字给他" : "声音：这个渠道不收音轨，他靠画面下方的字幕看台词") : "声音：会试着把原声音轨一起给他（渠道不收就改读字幕）");
+  }
   if (plan.reason) parts.push(esc(plan.reason));
   if (state.file.size > g.WATCH_WARN_BYTES) parts.push("⚠️ 文件比较大，读取会慢一点");
   parts.push(`粗估约 ${fmtTokens(est)} tokens 输入`);
@@ -113,12 +136,13 @@ function openSession(file) {
   const ui = buildOverlay();
   const url = URL.createObjectURL(file);
   state = {
-    file, url, ui, prefs, title: baseTitle(file.name), duration: 0, reactions: [], summary: "", frames: [],
-    exchanges: [], lastT: 0, maxT: 0, working: false, generated: false, startedAt: Date.now(), mode: "", lanes: [0, 0, 0, 0],
+    file, url, ui, prefs, title: baseTitle(file.name), duration: 0, reactions: [], summary: "", frames: [], notes: { plot: "", characters: [], scenes: [] },
+    exchanges: [], lastT: 0, maxT: 0, working: false, generated: false, startedAt: Date.now(), mode: "", hearing: "none",
+    sessionId: "watch-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), saidShown: 0, audio: null, contentBox: null,
   };
   ui.q("title").value = state.title;
   ui.q("mode").value = ["frames", "video"].includes(prefs.mode) ? prefs.mode : "auto";
-  ui.q("interval").value = String([3, 4, 5, 8].includes(Number(prefs.interval)) ? prefs.interval : 4);
+  ui.q("interval").value = String([2, 3, 4, 5, 8].includes(Number(prefs.interval)) ? prefs.interval : 3);
   syncDanmakuButton();
   const video = ui.q("video");
   video.muted = false;
@@ -131,30 +155,62 @@ function openSession(file) {
   video.addEventListener("error", () => setStatus("这段视频播放不了（iPhone 上 mp4/mov 最稳）"));
   video.addEventListener("timeupdate", onTime);
   video.addEventListener("seeking", () => { if (state) state.lastT = video.currentTime; });
-  video.addEventListener("pause", () => ui.q("layer").classList.add("is-paused"));
+  video.addEventListener("pause", () => { ui.q("layer").classList.add("is-paused"); renderSaid(); });
   video.addEventListener("play", () => ui.q("layer").classList.remove("is-paused"));
   ui.q("title").addEventListener("input", () => { state.title = ui.q("title").value.trim() || baseTitle(file.name); });
   ui.q("mode").addEventListener("change", () => { state.prefs.mode = ui.q("mode").value; savePrefs(state.prefs); describePlan(); });
-  ui.q("interval").addEventListener("change", () => { state.prefs.interval = Number(ui.q("interval").value) || 4; savePrefs(state.prefs); describePlan(); });
+  ui.q("interval").addEventListener("change", () => { state.prefs.interval = Number(ui.q("interval").value) || 3; savePrefs(state.prefs); describePlan(); });
   ui.q("danmaku").addEventListener("click", () => { state.prefs.danmaku = !state.prefs.danmaku; savePrefs(state.prefs); syncDanmakuButton(); });
   ui.q("start").addEventListener("click", () => start());
+  // ✕：有反应或聊过 → 跟「看完了」一样存汇总卡 + 记忆（不丢）；什么都没有才直接关。
   ui.q("close").addEventListener("click", () => {
-    if (state && state.working) g.JYCWatchBridge.stop();
-    if (state && (state.generated || state.exchanges.length) && !confirm("不存这次一起看就关掉？")) return;
-    closeSession();
+    if (state && (state.generated || state.exchanges.length)) finish();
+    else { if (state && state.working) g.JYCWatchBridge.stop(); closeSession(); }
   });
   ui.q("done").addEventListener("click", () => finish());
   ui.q("form").addEventListener("submit", (e) => { e.preventDefault(); chat(); });
+  ui.q("layer").addEventListener("click", (e) => {
+    const b = e.target.closest(".watch-bubble");
+    if (b) toggleBubble(b);
+  });
+  ui.q("saidList").addEventListener("click", (e) => {
+    const row = e.target.closest("[data-t]");
+    if (!row || !state) return;
+    const v = state.ui.q("video");
+    try { v.currentTime = Math.max(0, Number(row.dataset.t) - 1); } catch (_) {}
+  });
+  const input = ui.q("input");
+  input.addEventListener("focus", () => { ui.el.classList.add("kb"); [0, 120, 320, 650].forEach(ms => setTimeout(fitViewport, ms)); });
+  input.addEventListener("blur", () => { setTimeout(() => { if (state && document.activeElement !== input) { ui.el.classList.remove("kb"); fitViewport(); } }, 80); });
+  // 防止滚动穿透到后面的聊天：弹层里只有记录 / 他说过的列表能滚
+  ui.el.addEventListener("touchmove", (e) => { if (!e.target.closest(".watch-log, .watch-said-list, select")) e.preventDefault(); }, { passive: false });
   fitViewport();
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", fitViewport);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", fitViewportSoon);
+    window.visualViewport.addEventListener("scroll", fitViewportSoon);
+  }
+  window.addEventListener("resize", fitViewportSoon);
   document.documentElement.classList.add("watch-open");
 }
 
+let fitFrame = 0;
+function fitViewportSoon() {
+  if (fitFrame) return;
+  fitFrame = requestAnimationFrame(() => { fitFrame = 0; fitViewport(); });
+}
+/** 弹层永远盖住「看得见的那块」：top/height 跟 visualViewport；键盘弹起时 iOS 把页面往上推，这里贴回去。 */
 function fitViewport() {
   if (!state) return;
   const vv = window.visualViewport;
-  state.ui.el.style.height = vv ? Math.round(vv.height) + "px" : "";
-  state.ui.el.style.top = vv ? Math.round(vv.offsetTop) + "px" : "";
+  const el = state.ui.el;
+  if (!vv) { el.style.top = "0px"; el.style.height = ""; return; }
+  const h = Math.round(vv.height), top = Math.round(vv.offsetTop);
+  el.style.top = top + "px";
+  el.style.height = h + "px";
+  const full = window.innerHeight || h;
+  const kb = h < full - 120;
+  // iOS 把页面往上推时 offsetTop 会变，弹层跟着它走（不去跟 iOS 抢 scrollTo），所以后面的聊天页永远露不出来
+  el.classList.toggle("kb", kb || document.activeElement === state.ui.q("input"));
 }
 
 function closeSession(silent) {
@@ -163,9 +219,14 @@ function closeSession(silent) {
   try { state.extractor?.remove(); } catch (_) {}
   try { URL.revokeObjectURL(state.url); } catch (_) {}
   state.ui.el.remove();
-  if (window.visualViewport) window.visualViewport.removeEventListener("resize", fitViewport);
+  if (window.visualViewport) {
+    window.visualViewport.removeEventListener("resize", fitViewportSoon);
+    window.visualViewport.removeEventListener("scroll", fitViewportSoon);
+  }
+  window.removeEventListener("resize", fitViewportSoon);
   document.documentElement.classList.remove("watch-open");
   state = null;
+  try { g.__jycSyncAppH && g.__jycSyncAppH(); } catch (_) {}
 }
 
 function syncDanmakuButton() {
@@ -183,21 +244,46 @@ function onTime() {
   const due = g.watchDueReactions(state.reactions, state.lastT, t);
   state.lastT = t;
   for (const r of due) bubble(r.text);
+  renderSaid();
 }
 
+// ---------- 弹幕：画面内、最多三行、不出屏；点一下展开全文 ----------
+let bubbleSeq = 0;
 function bubble(text, kind) {
   if (!state || !state.prefs.danmaku) return;
   const layer = state.ui.q("layer");
-  const now = Date.now();
-  let lane = 0;
-  for (let i = 1; i < state.lanes.length; i++) if (state.lanes[i] < state.lanes[lane]) lane = i;
-  state.lanes[lane] = now;
   const el = document.createElement("div");
-  el.className = "watch-bubble" + (kind ? " is-" + kind : "");
-  el.style.top = (8 + lane * 13) + "%";
+  const align = kind === "reply" ? "left" : ["left", "right", "center"][bubbleSeq++ % 3];
+  el.className = "watch-bubble is-" + align + (kind ? " is-" + kind : "");
   el.textContent = text;
+  el.setAttribute("role", "button");
+  el.title = "点一下看全文";
   layer.appendChild(el);
-  el.addEventListener("animationend", () => el.remove());
+  while (layer.children.length > MAX_BUBBLES) layer.firstElementChild.remove();
+  const life = Math.min(14000, 4500 + String(text).length * 220) + (kind === "reply" ? 4000 : 0);
+  el._timer = setTimeout(() => fadeBubble(el), life);
+}
+function fadeBubble(el) {
+  if (!el.isConnected || el.classList.contains("is-open")) return;
+  el.classList.add("is-out");
+  setTimeout(() => el.remove(), 400);
+}
+function toggleBubble(el) {
+  const open = !el.classList.contains("is-open");
+  el.classList.toggle("is-open", open);
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.classList.remove("is-open"); fadeBubble(el); }, open ? 12000 : 2500);
+}
+/** 「他说过的」：播到过的反应随时间累积（拖进度也算看过的部分），点一行跳到那一刻。 */
+function renderSaid() {
+  if (!state) return;
+  const seen = state.reactions.filter(r => r.t <= state.maxT + 0.5);
+  const box = state.ui.q("said");
+  box.hidden = !seen.length;
+  if (seen.length === state.saidShown) return;
+  state.saidShown = seen.length;
+  state.ui.q("saidCount").textContent = String(seen.length);
+  state.ui.q("saidList").innerHTML = seen.map(r => `<div class="watch-said-row" data-t="${r.t}"><span class="watch-t">${g.watchFmtTime(r.t)}</span><span>${esc(r.text)}</span></div>`).join("");
 }
 
 function addLog(who, text, t) {
@@ -211,7 +297,7 @@ function addLog(who, text, t) {
   log.scrollTop = log.scrollHeight;
 }
 
-// ---------- 抽帧：另一个静音、不可见的 video，seek 到每个时间点画到 canvas（长边约 512px JPEG） ----------
+// ---------- 抽帧：另一个静音、不可见的 video，seek 到每个时间点画到 canvas ----------
 function extractorVideo() {
   if (state.extractor) return state.extractor;
   const v = document.createElement("video");
@@ -230,7 +316,20 @@ function waitEvent(target, name, ms) {
     target.addEventListener(name, on);
   });
 }
-async function grabFrame(v, t) {
+/** 上下黑边（竖屏录屏里横屏剧那种）：缩成 32 宽的小图按行算亮度。只算一次。 */
+function detectContentBox(v) {
+  try {
+    const w = 32, h = 96;
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(v, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const rows = [];
+    for (let y = 0; y < h; y++) { let sum = 0; for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; sum += data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114; } rows.push(sum / w); }
+    return g.watchContentRows(rows, 14);
+  } catch (_) { return { top: 0, bottom: 1 }; }
+}
+async function grabFrame(v, t, subtitle) {
   if (v.readyState < 1) await waitEvent(v, "loadedmetadata", 8000);
   if (Math.abs(v.currentTime - t) > 0.05) {
     const seeked = waitEvent(v, "seeked", 6000);
@@ -245,20 +344,27 @@ async function grabFrame(v, t) {
   });
   const w = v.videoWidth, h = v.videoHeight;
   if (!w || !h) throw new Error("没有画面");
-  const scale = Math.min(1, g.WATCH_FRAME_EDGE / Math.max(w, h));
+  // 听不到声音时靠字幕：去掉上下黑边、画面给大一点（长边 768 / 短边 ≥432），JPEG 0.8
+  let sy = 0, sh = h;
+  if (subtitle) {
+    if (!state.contentBox && t > 1) state.contentBox = detectContentBox(v);
+    const box = state.contentBox || { top: 0, bottom: 1 };
+    sy = Math.round(box.top * h); sh = Math.max(1, Math.round((box.bottom - box.top) * h));
+  }
+  const scale = g.watchFrameScale(w, sh, subtitle);
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(h * scale));
-  canvas.getContext("2d").drawImage(v, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.72);
+  canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(sh * scale));
+  canvas.getContext("2d").drawImage(v, 0, sy, w, sh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", subtitle ? 0.8 : 0.72);
 }
-async function extractFrames(times, label) {
+async function extractFrames(times, label, subtitle) {
   const v = extractorVideo();
   const out = [];
   let fails = 0;
   for (let i = 0; i < times.length; i++) {
     if (!state) return out;
     setStatus(`${label} ${i + 1}/${times.length}`, (i + 1) / times.length);
-    try { out.push({ t: times[i], dataUrl: await grabFrame(v, times[i]) }); }
+    try { out.push({ t: times[i], dataUrl: await grabFrame(v, times[i], subtitle) }); }
     catch (_) { if (++fails > 3 && !out.length) throw new Error("抽不出画面（这个视频格式 Safari 解不开？）"); }
   }
   return out;
@@ -273,7 +379,50 @@ function readBase64(file) {
   });
 }
 
-// ---------- 他先看一遍：原生视频 → 失败自动改抽帧 ----------
+// ---------- 声音：Web Audio 解码视频里的音轨 → 16kHz 单声道 ----------
+async function decodeAudioTrack(file) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) throw new Error("这个浏览器不能解码音频");
+  if (file.size > 160 * 1048576) throw new Error("视频太大，不解码音轨");
+  const buf = await file.arrayBuffer();
+  const ctx = new AC();
+  let decoded;
+  try {
+    decoded = await new Promise((resolve, reject) => {
+      try { const p = ctx.decodeAudioData(buf, resolve, reject); if (p && p.then) p.then(resolve, reject); } catch (e) { reject(e); }
+    });
+  } finally { try { ctx.close(); } catch (_) {} }
+  if (!decoded || !decoded.length) throw new Error("视频里没有音轨");
+  const chans = [];
+  for (let c = 0; c < Math.min(2, decoded.numberOfChannels); c++) chans.push(decoded.getChannelData(c));
+  const samples = g.watchResampleMono(chans, decoded.sampleRate, g.WATCH_AUDIO_RATE);
+  if (g.watchAudioSilent(samples)) throw new Error("音轨是静音的");
+  return { samples, rate: g.WATCH_AUDIO_RATE };
+}
+function audioPayload(from, to) {
+  if (!state || !state.audio) return null;
+  const slice = g.watchAudioSlice(state.audio.samples, state.audio.rate, Math.max(0, from), Math.max(from + 1, to));
+  if (!slice.samples.length) return null;
+  return { data: g.watchBytesToBase64(g.watchWavBytes(slice.samples, slice.rate)), format: "wav", from, to };
+}
+/** 用输入框「说」的 STT 接口按 30 秒一段转写（带大致时间段）。 */
+async function transcribeAudio(bridge) {
+  const segs = [];
+  const total = state.audio.samples.length / state.audio.rate;
+  for (let from = 0; from < total; from += g.WATCH_STT_CHUNK_SEC) {
+    if (!state) return segs;
+    const to = Math.min(total, from + g.WATCH_STT_CHUNK_SEC);
+    setStatus(`把对白转成文字 ${watchMin(from)}–${watchMin(to)}…`, to / total);
+    const slice = g.watchAudioSlice(state.audio.samples, state.audio.rate, from, to);
+    const blob = new Blob([g.watchWavBytes(slice.samples, slice.rate)], { type: "audio/wav" });
+    try { const text = await bridge.transcribe(blob); if (text) segs.push({ from, to, text }); }
+    catch (e) { if (!segs.length) throw e; }
+  }
+  return segs;
+}
+function watchMin(s) { return g.watchFmtTime(s); }
+
+// ---------- 他先看一遍：原生视频 → 失败自动改抽帧（图片上限分批 + 声音/转写/字幕） ----------
 async function start() {
   if (!state || state.working || !state.duration) return;
   const bridge = g.JYCWatchBridge;
@@ -284,7 +433,7 @@ async function start() {
   const names = bridge.names();
   const { ch, plan, times } = planFor(state.prefs);
   extractorVideo();   // 赶在这次点按里先 play 一下（iOS），之后降级抽帧也能解码
-  let result = null;
+  let done = false;
   try {
     if (plan.mode === "video") {
       const data = await readBase64(state.file);
@@ -294,11 +443,12 @@ async function start() {
         if (!state) return;
         setStatus(`${names.ai}在看（整段视频${plan.format === "openai" ? "，格式 " + style : ""}）…一般要 20–60 秒，可以先播着`, null);
         try {
-          const reply = await bridge.ask({ text: g.watchReactionPrompt({ title: state.title, duration: state.duration, mode: "video", aiName: names.ai, userName: names.user }),
+          const reply = await bridge.ask({ text: g.watchReactionPrompt({ title: state.title, duration: state.duration, mode: "video", hearing: "video", aiName: names.ai, userName: names.user }),
             video: { mimeType, data }, style, fileName: state.file.name });
           const parsed = g.watchParseReactions(reply.text, state.duration);
           if (!parsed.ok) throw new Error("没读出他的反应（渠道可能收了视频但没看懂）");
-          result = parsed; state.mode = "video";
+          publish(parsed.reactions, parsed.notes, parsed.summary);
+          state.mode = "video"; state.hearing = "video"; done = true;
           bridge.setCap(ch.key, plan.format === "openai" ? style : "gemini");
           break;
         } catch (e) {
@@ -306,39 +456,131 @@ async function start() {
           console.warn("[watch] native video failed", style, e);
           if (plan.styles.length > 1 && style !== plan.styles[plan.styles.length - 1]) continue;
           bridge.setCap(ch.key, "no");
-          state.fellBack = String(e?.message || e).slice(0, 120);
+          state.fellBack = errText(e).slice(0, 120);
           bridge.toast("这个渠道没接住视频，改成抽帧给他看", 3200);
         }
       }
     }
-    if (!result) {
+    if (!done) {
       if (!state) return;
-      state.frames = await extractFrames(times, "抽帧");
-      if (!state) return;
-      if (!state.frames.length) throw new Error("一帧都没抽出来");
-      setStatus(`${names.ai}在看（${state.frames.length} 张画面）…一般要 20–60 秒，可以先播着`, null);
-      const reply = await bridge.ask({ text: g.watchReactionPrompt({ title: state.title, duration: state.duration, mode: "frames", aiName: names.ai, userName: names.user }), frames: state.frames });
-      result = g.watchParseReactions(reply.text, state.duration);
-      if (!result.ok) throw new Error("没读出他的反应：" + String(reply.text || "（空）").slice(0, 80));
-      state.mode = "frames";
+      await watchByFrames(bridge, ch, plan, times, names);
     }
     if (!state) return;
-    state.reactions = result.reactions;
-    state.summary = result.summary;
-    state.generated = true;
-    state.lastT = state.ui.q("video").currentTime;
     const t = state.ui.q("video").currentTime;
-    setStatus(`${state.fellBack ? "（整段视频没发成：" + state.fellBack + "，改成了抽帧）" : ""}${names.ai}看好了：${result.reactions.length} 句${state.mode === "frames" ? "（看的是抽帧，没听到声音）" : ""}。${t > 3 ? "拖回前面也能看到他的弹幕。" : "点播放，和他一起看。"}暂停时可以直接跟他聊这一段。`);
+    const hearingText = { video: "整段视频，听到了声音", audio: "抽帧 + 原声音轨，听到了声音", transcript: "抽帧 + 对白转写，没直接听到声音", none: "抽帧，没听到声音，靠字幕看台词" }[state.hearing] || "";
+    setStatus(`${state.fellBack ? "（整段视频没发成：" + state.fellBack + "，改成了抽帧）" : ""}${state.audioWhy ? "（声音没给上：" + state.audioWhy + "）" : ""}${state.partial ? "（" + state.partial + "）" : ""}${names.ai}看好了：${state.reactions.length} 句（${hearingText}）。${t > 3 ? "拖回前面也能看到他的弹幕。" : "点播放，和他一起看。"}暂停时可以直接跟他聊这一段。`);
   } catch (e) {
     if (!state) return;
-    state.ui.q("setup").hidden = false;
+    if (!state.generated) state.ui.q("setup").hidden = false;
     setStatus((e && e.name === "AbortError") ? "停下了" : "没看成：" + String(e?.message || e).slice(0, 300));
   } finally {
     if (state) state.working = false;
   }
 }
 
-// ---------- 暂停聊这一段 ----------
+/** 把一批反应放上去（分批时看完一段就能先播着）。 */
+function publish(reactions, notes, summary) {
+  state.reactions = g.watchMergeReactions([state.reactions, reactions]);
+  state.notes = g.watchMergeNotes([state.notes, notes]);
+  if (summary) state.summary = summary;
+  state.generated = true;
+  state.lastT = state.ui.q("video").currentTime;
+  renderSaid();
+}
+
+async function watchByFrames(bridge, ch, plan, times, names) {
+  // 声音：先解码音轨（解不出就说明），决定这次他是听原声 / 看转写 / 只读字幕
+  let audioWhy = "";
+  try { setStatus("读取音轨…", null); state.audio = await decodeAudioTrack(state.file); }
+  catch (e) { state.audio = null; audioWhy = errText(e); console.warn("[watch] audio decode", e); }
+  if (!state) return;
+  let hearing = "none", transcript = [];
+  const canAudio = state.audio && plan.format !== "anthropic" && bridge.audioCap(ch.key) !== "no";
+  if (canAudio) hearing = "audio";
+  else if (state.audio && bridge.sttReady()) {
+    try { transcript = await transcribeAudio(bridge); hearing = transcript.length ? "transcript" : "none"; }
+    catch (e) { audioWhy = "转写失败：" + errText(e).slice(0, 80); }
+  }
+  if (!state) return;
+  const subtitle = hearing !== "audio";   // 没有原声 → 帧画大一点读字幕（转写也可能错，字幕对照）
+  state.frames = await extractFrames(times, "抽帧", subtitle);
+  if (!state) return;
+  if (!state.frames.length) throw new Error("一帧都没抽出来");
+  let per = Math.max(1, g.watchFramesPerRequest(bridge.imageCap(ch.key), bridge.historyImages()));
+  let idx = 0, batchNo = 0, tries = 0;
+  const say = (msg) => setStatus(msg, null);
+  while (idx < state.frames.length) {
+    if (!state) return;
+    if (++tries > 40) throw new Error("重试太多次了");
+    const rest = state.frames.slice(idx);
+    const first = { frames: rest.slice(0, per) };
+    const prev = state.frames[idx - 1], next = state.frames[idx + first.frames.length];
+    const from = prev ? Math.round(((prev.t + first.frames[0].t) / 2) * 10) / 10 : 0;
+    const to = next ? Math.round(((first.frames[first.frames.length - 1].t + next.t) / 2) * 10) / 10 : state.duration;
+    const total = batchNo + Math.max(1, Math.ceil(rest.length / per));
+    const batch = total > 1 ? { index: batchNo + 1, total, from, to } : null;
+    const hearNote = hearing === "audio" ? "，带原声" : hearing === "transcript" ? "，带对白转写" : "，读字幕";
+    say(`${names.ai}在看${batch ? `第 ${batch.index}/${batch.total} 段（${g.watchFmtTime(from)}–${g.watchFmtTime(to)}，${first.frames.length} 张画面${hearNote}）` : `（${first.frames.length} 张画面${hearNote}）`}…一般要 20–60 秒，可以先播着`);
+    const turn = {
+      text: g.watchReactionPrompt({ title: state.title, duration: state.duration, mode: "frames", hearing, aiName: names.ai, userName: names.user,
+        batch, prior: state.reactions, transcript: hearing === "transcript" ? g.watchTranscriptText(transcript, from, to) : "" }),
+      frames: first.frames,
+      audio: hearing === "audio" ? audioPayload(from, to) : null,
+    };
+    let reply;
+    try { reply = await bridge.ask(turn); }
+    catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      const hist = Number(e?.watchHistoryImages) || 0;
+      if (g.watchTooManyImages(e)) {
+        if (first.frames.length <= 1) throw new Error(hist ? `这个渠道一次收的图太少：聊天记录里最近已经有 ${hist} 张图，再加 1 帧就超了（too_many_images）。可以换个窗口或换渠道再看` : "这个渠道连 1 张图都不收（too_many_images）");
+        const cap = g.watchNextImageCap(first.frames.length + hist, e);
+        per = Math.max(1, Math.min(first.frames.length - 1, cap - hist));
+        bridge.setImageCap(ch.key, per + hist);
+        say(`这个渠道一次最多收不了 ${first.frames.length + hist} 张图，改成每次 ${per} 张分批给他看…`);
+        continue;
+      }
+      if (turn.audio && g.watchShouldFallback(e)) {
+        bridge.setAudioCap(ch.key, "no");
+        console.warn("[watch] audio rejected", e);
+        if (state.audio && bridge.sttReady() && !transcript.length) {
+          try { transcript = await transcribeAudio(bridge); } catch (_) { transcript = []; }
+        }
+        hearing = transcript.length ? "transcript" : "none";
+        audioWhy = "渠道不收音轨（" + errText(e).slice(0, 60) + "）";
+        bridge.toast(hearing === "transcript" ? "渠道不收音轨，改成把对白转成文字给他" : "渠道不收音轨，改成让他读画面里的字幕", 3200);
+        // 已经抽好的帧是 512 小图，没声音了要读字幕 → 剩下的部分重新抽大图
+        if (hearing === "none" && !state.subtitleFrames) {
+          state.subtitleFrames = true;
+          const rest = await extractFrames(state.frames.slice(idx).map(f => f.t), "重新抽帧（读字幕用）", true);
+          if (!state) return;
+          if (rest.length) state.frames = state.frames.slice(0, idx).concat(rest);
+        }
+        continue;
+      }
+      if (state.reactions.length) { state.partial = `看到 ${g.watchFmtTime(from)} 就断了：${errText(e).slice(0, 80)}`; break; }
+      throw e;
+    }
+    if (!state) return;
+    const parsed = g.watchParseReactions(reply.text, state.duration);
+    if (!parsed.ok) {
+      if (!state.reactions.length && !batch) throw new Error("没读出他的反应：" + String(reply.text || "（空）").slice(0, 80));
+      console.warn("[watch] batch unparsed", reply.text);
+    } else {
+      if (turn.audio) bridge.setAudioCap(ch.key, "ok");
+      publish(parsed.reactions.filter(r => r.t >= from - 1 && r.t <= to + 1), parsed.notes, parsed.summary);
+    }
+    if (!state.mode) state.mode = "frames";
+    idx += first.frames.length;
+    batchNo++;
+  }
+  state.mode = "frames";
+  state.hearing = hearing;
+  if (audioWhy && hearing !== "audio") state.audioWhy = audioWhy;
+  if (!state.reactions.length) throw new Error("没读出他的反应");
+}
+
+// ---------- 暂停聊这一段：她的话和他的回复实时写进主聊天（普通消息 + 🎬 标记） ----------
 async function chat() {
   if (!state) return;
   if (state.working) { g.JYCWatchBridge.toast("他还在看，等他一下"); return; }
@@ -353,29 +595,52 @@ async function chat() {
   input.blur();
   addLog("me", said, t);
   state.working = true;
+  const ch = bridge.channel();
   try {
-    let frames = g.watchNearbyFrames(state.frames, t, 3, 8);
-    if (!frames.length) {
-      const times = [Math.max(0, t - 4), Math.max(0, t - 2), t].filter((x, i, a) => a.indexOf(x) === i && x <= state.duration);
-      try { frames = await extractFrames(times, "截这一段的画面"); } catch (_) { frames = []; }
+    const budget = g.watchFramesPerRequest(bridge.imageCap(ch.key), bridge.historyImages(), g.WATCH_CHAT_FRAMES);
+    let n = Math.min(g.WATCH_CHAT_FRAMES, budget);
+    let frames = n > 0 ? g.watchNearbyFrames(state.frames, t, n, 8) : [];
+    if (n > 0 && !frames.length) {
+      const times = [Math.max(0, t - 4), Math.max(0, t - 2), t].filter((x, i, a) => a.indexOf(x) === i && x <= state.duration).slice(-n);
+      try { frames = await extractFrames(times, "截这一段的画面", state.hearing !== "audio" && state.hearing !== "video"); } catch (_) { frames = []; }
     }
-    setStatus(`${bridge.names().ai}在想…`, null);
-    const text = g.watchChatPrompt({ title: state.title, duration: state.duration, t, paused: video.paused, frames: frames.length,
-      reactions: state.reactions, exchanges: state.exchanges }) + `\n她此刻说：「${said}」`;
-    const reply = await bridge.ask({ text, frames });
-    const answer = String(reply.text || "").replace(/\[(?:记忆|人物|贴纸|提醒)[:：][^\]]*\]/g, "").trim() || "（他没出声）";
-    state.exchanges.push({ t, user: said, reply: answer });
-    addLog("him", answer, t);
-    bubble(answer, "reply");
-    setStatus("继续播放，或者接着聊。");
+    const withAudio = (state.hearing === "audio" || state.hearing === "video") && state.audio && ch.provider !== "anthropic" && bridge.audioCap(ch.key) !== "no";
+    const label = g.watchChatLabel(state.title, t);
+    let retryOf = "", out = null;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      setStatus(`${bridge.names().ai}在想…（这句会写进你们的聊天里）`, null);
+      const text = g.watchChatPrompt({ title: state.title, duration: state.duration, t, paused: video.paused, frames: frames.length,
+        reactions: state.reactions, hearing: state.hearing, plot: state.notes.plot });
+      const turn = { text, frames, audio: withAudio && attempt === 0 ? audioPayload(Math.max(0, t - 10), t + 0.5) : null };
+      out = await bridge.chat({ said, label, turn, retryOf, meta: { title: state.title, t: Math.round(t * 10) / 10, sessionId: state.sessionId } });
+      retryOf = out.userMsgId;
+      if (!out.error) break;
+      if (out.error.name === "AbortError") break;
+      if (g.watchTooManyImages(out.error) && frames.length) {
+        const cap = g.watchNextImageCap(frames.length + (out.historyImages || 0), out.error);
+        const keep = Math.max(0, Math.min(frames.length - 1, cap - (out.historyImages || 0)));
+        bridge.setImageCap(ch.key, Math.max(1, keep + (out.historyImages || 0)));
+        frames = frames.slice(frames.length - keep);
+        setStatus(`渠道嫌图太多，改成带 ${frames.length} 张画面再问一次…`, null);
+        continue;
+      }
+      if (turn.audio) { bridge.setAudioCap(ch.key, "no"); continue; }
+      break;
+    }
+    if (out && out.text) {
+      state.exchanges.push({ t, user: said, reply: out.text });
+      addLog("him", out.text, t);
+      bubble(out.text, "reply");
+      setStatus("继续播放，或者接着聊。（这段对话已经在主聊天里了）");
+    } else setStatus("他没接上：" + errText(out && out.error));
   } catch (e) {
-    setStatus("他没接上：" + String(e?.message || e).slice(0, 200));
+    setStatus("他没接上：" + errText(e));
   } finally {
     if (state) state.working = false;
   }
 }
 
-// ---------- 看完：存记录 + 他的感想 ----------
+// ---------- 看完 / ✕：存 🎬 汇总卡（剧情 + 弹幕）+ 一条记忆 + 他的感想 ----------
 async function finish() {
   if (!state) return;
   if (state.working) g.JYCWatchBridge.stop();
@@ -386,12 +651,18 @@ async function finish() {
   const video = state.ui.q("video");
   const watchedTo = Math.max(state.maxT, video.currentTime || 0);
   const s = state;
-  const record = g.watchRecordText({ title: s.title, duration: s.duration, startedAt: s.startedAt, watchedTo, reactions: s.reactions, exchanges: s.exchanges });
+  const record = g.watchRecordText({ title: s.title, duration: s.duration, startedAt: s.startedAt, watchedTo, reactions: s.reactions, exchanges: s.exchanges, notes: s.notes });
   const nearEnd = watchedTo >= s.duration - 3;
-  const meta = { title: s.title, duration: Math.round(s.duration), mode: s.mode || "frames", reactions: s.reactions.length, watchedTo: Math.round(watchedTo) };
+  const meta = { title: s.title, duration: Math.round(s.duration), mode: s.mode || "frames", hearing: s.hearing, reactions: s.reactions.length, watchedTo: Math.round(watchedTo), sessionId: s.sessionId };
+  const seen = s.reactions.filter(r => r.t <= watchedTo + 1);
+  const memory = {
+    sessionId: s.sessionId, happenedAt: s.startedAt,
+    text: g.watchMemoryText({ title: s.title, duration: s.duration, startedAt: s.startedAt, watchedTo, notes: s.notes, reactions: seen, exchanges: s.exchanges }),
+    tags: g.watchMemoryTags(s.title, s.notes),
+  };
   const payload = (!s.exchanges.length && nearEnd && s.summary)
-    ? { record, summary: s.summary, meta }
-    : { record, summaryPrompt: g.watchSummaryPrompt({ title: s.title, duration: s.duration, watchedTo }), meta };
+    ? { record, summary: s.summary, meta, memory }
+    : { record, summaryPrompt: g.watchSummaryPrompt({ title: s.title, duration: s.duration, watchedTo }), meta, memory };
   closeSession();
   try { await g.JYCWatchBridge.finish(payload); }
   catch (e) { g.JYCWatchBridge.toast("存记录时出错：" + String(e?.message || e).slice(0, 120)); }

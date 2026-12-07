@@ -1,8 +1,9 @@
 /* 1.0.73 一起看：全屏播放层 + 弹幕 + 暂停聊这一段。只有弹层本身一处 blur（不给每条弹幕加 backdrop-filter，iPhone 会卡）。 */
-html.watch-open, html.watch-open body { overflow: hidden; }
+html.watch-open, html.watch-open body { overflow: hidden; overscroll-behavior: none; }
 html.watch-open .toast { z-index: 9995; }   /* 提示（改抽帧等）要浮在一起看上面 */
 .watch-overlay {
-  position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 9990;
+  /* 1.0.74：top/height 由 JS 跟 visualViewport（键盘弹起时贴住看得见的那块），这里是没有 visualViewport 时的兜底 */
+  position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 9990; overscroll-behavior: contain; touch-action: manipulation;
   display: flex; flex-direction: column; background: #0b0b0d; color: #f2f2f4;
   padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
   font-size: 15px; -webkit-text-size-adjust: 100%;
@@ -16,17 +17,32 @@ html.watch-open .toast { z-index: 9995; }   /* 提示（改抽帧等）要浮在
 .watch-done { background: #f2f2f4; color: #111; border-color: transparent; font-weight: 600; }
 .watch-stage { position: relative; flex: 1 1 auto; min-height: 180px; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
 .watch-stage video { width: 100%; height: 100%; max-height: 100%; object-fit: contain; background: #000; }
-.watch-danmaku { position: absolute; inset: 0 0 52px 0; pointer-events: none; overflow: hidden; }
-.watch-bubble {
-  position: absolute; left: 100%; max-width: 78%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  padding: 5px 12px; border-radius: 999px; background: rgba(20,20,24,.62); color: #fff; font-size: 15px; line-height: 1.35;
-  text-shadow: 0 1px 2px rgba(0,0,0,.6); box-shadow: 0 1px 6px rgba(0,0,0,.25);
-  animation: watch-drift 8s linear forwards; will-change: transform;
+/* 1.0.74 弹幕：不再从右往左飘（会从屏幕左边切掉）；在画面里竖着排，最多三条、每条最多三行、左右不出屏，点一下展开全文 */
+.watch-danmaku {
+  position: absolute; top: 8px; left: 10px; right: 10px; max-height: calc(100% - 64px);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; overflow: hidden;
 }
-.watch-bubble.is-reply { background: rgba(255,236,244,.92); color: #3a2430; text-shadow: none; white-space: normal; max-width: 70%; left: 4%; animation: watch-pop 7s ease forwards; border-radius: 14px; }
-.watch-danmaku.is-paused .watch-bubble { animation-play-state: paused; }
-@keyframes watch-drift { from { transform: translateX(0); } to { transform: translateX(calc(-100vw - 100%)); } }
-@keyframes watch-pop { 0% { opacity: 0; transform: translateY(6px); } 6% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
+.watch-bubble {
+  position: relative; max-width: 100%; box-sizing: border-box; pointer-events: auto; cursor: pointer;
+  padding: 5px 12px; border-radius: 14px; background: rgba(20,20,24,.66); color: #fff; font-size: 15px; line-height: 1.4;
+  white-space: normal; overflow-wrap: anywhere; word-break: break-word;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  text-shadow: 0 1px 2px rgba(0,0,0,.6); box-shadow: 0 1px 6px rgba(0,0,0,.25);
+  animation: watch-in .28s ease both; transition: opacity .35s ease;
+}
+.watch-bubble.is-right { align-self: flex-end; }
+.watch-bubble.is-center { align-self: center; }
+.watch-bubble.is-open { -webkit-line-clamp: unset; line-clamp: none; display: block; max-height: none; background: rgba(20,20,24,.86); }
+.watch-bubble.is-out { opacity: 0; }
+.watch-bubble.is-reply { background: rgba(255,236,244,.94); color: #3a2430; text-shadow: none; align-self: flex-start; }
+@keyframes watch-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* 他说过的：随播放累积，点一行跳回那一刻 */
+.watch-said { flex-shrink: 0; font-size: 13px; color: #c8c8cc; }
+.watch-said[hidden] { display: none; }
+.watch-said summary { cursor: pointer; padding: 2px 0; }
+.watch-said-list { max-height: 26vh; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+.watch-said-row { display: flex; gap: 8px; line-height: 1.45; color: #ffd9e8; }
+.watch-said-row .watch-t { color: #888; flex-shrink: 0; font-size: 12px; padding-top: 1px; font-variant-numeric: tabular-nums; }
 .watch-panel { flex: 0 0 auto; max-height: 42%; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 10px; background: #141418; border-top: 1px solid rgba(255,255,255,.08); }
 .watch-setup { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .watch-setup label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #bbb; }
@@ -37,7 +53,7 @@ html.watch-open .toast { z-index: 9995; }   /* 提示（改抽帧等）要浮在
 .watch-progress { height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
 .watch-progress[hidden] { display: none; }
 .watch-progress i { display: block; height: 100%; width: 0; background: #f2f2f4; transition: width .2s; }
-.watch-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 6px; }
+.watch-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; }
 .watch-log:empty { display: none; }
 .watch-line { display: flex; gap: 8px; font-size: 14px; line-height: 1.5; }
 .watch-line .watch-t { color: #888; font-variant-numeric: tabular-nums; flex-shrink: 0; font-size: 12px; padding-top: 2px; }
@@ -46,6 +62,12 @@ html.watch-open .toast { z-index: 9995; }   /* 提示（改抽帧等）要浮在
 .watch-composer { display: flex; gap: 8px; flex-shrink: 0; }
 .watch-composer input { flex: 1; min-width: 0; font-size: 16px; padding: 9px 14px; border-radius: 999px; border: 1px solid #333; background: #1f1f24; color: #fff; }
 .watch-composer button { border: 0; border-radius: 999px; padding: 0 16px; background: #f2f2f4; color: #111; font-weight: 600; font-size: 15px; }
+/* 1.0.74 键盘弹起：视频缩小，设置/状态/列表收起，输入框贴在键盘上方 */
+.watch-overlay.kb { padding-bottom: 0; }
+.watch-overlay.kb .watch-stage { flex: 1 1 auto; min-height: 120px; }
+.watch-overlay.kb .watch-panel { max-height: 55%; padding-bottom: 8px; }
+.watch-overlay.kb .watch-setup, .watch-overlay.kb .watch-progress, .watch-overlay.kb .watch-said { display: none; }
+.watch-overlay.kb .watch-log { max-height: 22vh; }
 .watch-extractor { position: fixed; left: -10px; top: -10px; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
 @media (orientation: landscape) and (max-height: 500px) {
   .watch-overlay { flex-direction: row; flex-wrap: wrap; }
