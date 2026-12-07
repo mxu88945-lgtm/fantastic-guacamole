@@ -1,5 +1,18 @@
 # CLAUDE.md
 
+## 2026-12-07｜记忆时间标记（1.0.72，sw v473）
+- 起因：她 12/6 早上闪到腰，12/7 18:49 他说「早上闪到的地方」，把昨天早上当成今天早上。她说「记忆这个能不能有个时间标记」。根因（代码层面）：发给模型的历史消息完全没有时间；长期记忆注入只有「- 文字」；连续性档案的整理原文没有时间却要求按日时间线；召回/近况的时间是「今天/昨天 HH:MM」。
+- 纯函数段 `/* time-labels:start */…/* time-labels:end */`（在 recallQuoteDate 前）：`tlAbsDate / tlRelativeDay / tlRecallTime / tlDayMarker / tlStripDayMarker / tlPrefixContent / tlHistoryDayMarkers / tlAbsolutizeRelative / tlBackfillMemoryDate / tlMemoryDateText / tlMemoryPromptTag / tlParseExtractedDate / TL_TIME_RULE`。时间按本机时区（她在上海），和【本轮唯一当前时间】同一套。
+- 记忆条目新字段 `happenedAt`（ms，0 = 日期未知）、可选 `happenedAtEnd`（一批跨天）、`happenedAtSource`（message/messages/extract/recorded/unknown）。`normalizeMemoryEntry` 对没有这个字段的旧条目只回填一次：来源消息时间（sourceMessageId/sourceMessageIds/sourceIds，查所有窗口）→ recordedAt → 旧库迁入（legacy/imported）标「日期未知」。随角色记忆一起存/同步。
+- 写入：`[记忆:]` 先 `tlAbsolutizeRelative(t, now)`（今天早上/昨晚/前天/明天 → 绝对日期，剧场不动），happenedAt = 现在。主聊天提炼（含 1.0.69 换窗口后台补提炼）：对话每句前标 `[12月6日 周日 08:05]`，提示词要求文字写绝对日期、每条多给 `date`；`mainChatExtractedDates` 读出来，`tlParseExtractedDate` 只收这批对话 ±1 天内的日期，没给就按这批消息的时间（跨天记成范围）。「整理记忆」payload 带 date，提示不同日期的同类事不是重复。
+- 注入：`memoryPromptLane`（已确认事实 / 提炼线索两层）每条前面 `[12月6日 周日 08:05·昨天]`（相对说法只在这两层，它们在本轮背景；稳妥排布整段在 system，本来就每轮变）；人物档案的「相关长期记忆」同样带。`memoryContextFactText` 去重前先剥日期标签。锁定层不加日期（稳定 system 不变）。
+- `formatRecallTime` → `tlRecallTime`：「12月6日 周日 08:05（昨天）」，旧文召回头、近况、衔接块头、记忆修改历史都用它。
+- 历史消息：`historyDayMarkersFor` + `tlHistoryDayMarkers`：主聊天里她每天第一条消息开头加 `〔12月6日 周日 08:05〕`（openai/anthropic 的 apiMessagesFor 和 gemini 的 geminiContentsFor 都有）。只用绝对时间 → 同一条消息每轮一样，不破坏缓存；剧场不加；只在请求副本，存储/显示不变。模型照抄时 `stripTurnContext` 开头剥掉。
+- 连续性档案整理原文：每换一天第一句前标〔日期〕，提示词要求把今天/昨天换算成绝对日期。新窗口衔接的最后几句也按天标。
+- 规则：`TL_TIME_RULE`（≤320 字）作为 bounded memory 的 `timeRule` 块（priority 1, order 7），进 `MEMORY_STABLE_BLOCK_KEYS` → 省钱排布在稳定 system；剧场不加。
+- 界面：设置 → 记忆管理每条的小灰标签最前面是日期（「12月6日」/「12月5日–12月7日间」/「日期未知」）。
+- 回归：新增 `scripts/time-labels-regression.mjs`（46 项，含真实 apiMessagesFor/geminiContentsFor 抽出来跑：标记进请求、存储不变、重建逐字相同、剧场不加）。提交前已 `--strip`，不提交 dist/。未真机验证。
+
 ## 2026-12-06｜磨砂信笺主题（1.0.71，sw v472）
 - 新主题 `{ key: "frostnote", name: "磨砂信笺" }`：浅灰信笺的副本（结构、Mon Chéri 抬头、à toi/pour toi、主题色变量都照抄），样式全在 `src/theme-frostnote.css`（index.html 里紧跟 theme-greynote.css 引入）。**浅灰信笺一个字节没动**（`src/theme-greynote.css` sha256 写进回归；greynote-regression 只把档案主题数组的正则放宽为可带 `, "frostnote"`）。
 - 设计：① 信纸 `rgba(255,255,255,.6)` + `backdrop-filter: blur(18px) saturate(1.2)`（带 -webkit-）+ 1px `rgba(255,255,255,.6)` 边 + 柔阴影 + inset 高光；放在 `@supports` 里，不支持时是 `.92` 白。正文 #33312f、旁白 #6f6c69（比浅灰信笺深，半透明底上要够对比），名字/小字加白光 text-shadow。② 对白选了**省的方案**：`rgba(225,232,245,.45)` 底 + 1px `rgba(255,255,255,.55)` 边 + 极淡阴影、圆角 10px，**自己不 blur**（压在已磨砂的信纸上；HANDOFF 说过每条消息/行内 span 加 backdrop-filter 会卡）；`box-decoration-break: clone` 逐行成泡、颜色仍是 `--chat-quote-color,#3a6482`。③ 她的信纸同款磨砂（`rgba(244,246,250,.55)`，fallback .9），fit-content 不变。④ 输入框磨砂胶囊（.58 白 + 18px blur，fallback .9）；有背景图时 composer-wrap 的实色渐变换成很淡的渐变，照片透得过来。⑤ 主题卡：`renderThemeCards` 给每张卡加 `data-theme-key`，`.theme-card[data-theme-key="frostnote"] .preview` 画彩色"照片"+ 一张磨砂小信纸。

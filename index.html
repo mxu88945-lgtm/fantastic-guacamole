@@ -7087,6 +7087,7 @@ function rollingSummarySystemPrompt() {
     + "【未完事项与隐性张力】保留正在进行的事、承诺、悬念、误会、没说透的话和下一轮应自然承接的点。\n"
     + "规则：只写原文能支持的内容，不编造；新信息明确推翻旧信息时保留新版；不要道德评价、不要分析模型机制、不要写通用建议。"
     + "近期生活报备即使不值得长期收藏，只要后续一两天仍可能被追问，也要留在对应段落。"
+    + "原文里的〔日期 时间〕标记表示从那句起是哪一天：档案里一律写绝对日期（例：「12月6日早上闪到腰」），把原话里的「今天/昨天/今早/昨晚/刚才」按那天换算成具体日期，不要照抄相对说法。"
     + "优先保留会改变下一轮语气和判断的细节。中文分点，控制在 900～1400 字内，宁可合并重复事实，也不要为了凑长度扩写。";
 }
 // JS string slicing can leave half of an emoji (a lone UTF-16 surrogate).
@@ -7146,10 +7147,16 @@ function clipUnicodeChars(value, maxChars) {
 }
 function buildCompactionTranscript(prefix, batch, byteBudget) {
   const safePrefix = clipUtf8(prefix, Math.floor(byteBudget * 0.4));
+  // 1.0.72：主聊天每换一天，那一天的第一句前面标〔12月6日 周六 08:12〕，档案里的时间线才分得清哪天。
+  let lastDay = "";
+  const stampRows = !(typeof isRoleplayConversation === "function" && isRoleplayConversation()) && typeof tlDayKey === "function";
   const rows = batch.map(m => {
     const text = normalizeMemoryTransportText(messageText(m)).replace(/\s+/g, " ").trim();
     const body = text || (messageImages(m).length ? "[图片]" : "");
-    return { lead: normalizeMemoryTransportText((m.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(m) ? "〔客人" + (m.speakerName || "") + "〕" : "") || nameFor(m.role)) + "："), body };
+    const day = stampRows ? tlDayKey(m.ts) : "";
+    const stamp = day && day !== lastDay ? tlDayMarker(m.ts) : "";
+    if (day) lastDay = day;
+    return { lead: stamp + normalizeMemoryTransportText((m.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(m) ? "〔客人" + (m.speakerName || "") + "〕" : "") || nameFor(m.role)) + "："), body };
   });
   const structuralBytes = utf8ByteLength(safePrefix)
     + rows.reduce((sum, row) => sum + utf8ByteLength(row.lead) + 1, 0);
@@ -11997,6 +12004,167 @@ function recallSemanticAffinity(queryText, candidateText) {
   topics.forEach(([q, c]) => { if (q.test(query) && c.test(text)) score += 2; });
   return score;
 }
+/* time-labels:start */
+// 1.0.72 时间标记：记忆、召回、历史都带绝对日期（本机时区，她在上海），相对说法（今天/昨天）只放在每轮会变的本轮背景里。
+const TL_WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+function tlValidTs(ts) {
+  const n = Number(ts);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function tlDayKey(ts) {
+  const n = tlValidTs(ts);
+  if (!n) return "";
+  const d = new Date(n);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function tlAbsDate(ts, opts = {}) {
+  const n = tlValidTs(ts);
+  if (!n) return "";
+  const d = new Date(n);
+  const nowYear = new Date(tlValidTs(opts.now) || Date.now()).getFullYear();
+  let text = (d.getFullYear() !== nowYear ? d.getFullYear() + "年" : "") + (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  if (opts.weekday !== false) text += " " + TL_WEEK[d.getDay()];
+  if (opts.time) text += " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return text;
+}
+function tlDayDiff(ts, now) {
+  const n = tlValidTs(ts);
+  if (!n) return NaN;
+  const a = new Date(n), b = new Date(tlValidTs(now) || Date.now());
+  const startA = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
+  const startB = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
+  return Math.round((startB - startA) / 86400000);
+}
+function tlRelativeDay(ts, now) {
+  const diff = tlDayDiff(ts, now);
+  if (!Number.isFinite(diff)) return "";
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  if (diff === 2) return "前天";
+  if (diff === -1) return "明天";
+  if (diff === -2) return "后天";
+  return diff > 0 ? diff + "天前" : (-diff) + "天后";
+}
+// 召回原文、近况、衔接块的时间：绝对日期 + 星期 + 时刻，后面括号里给相对说法（这些块都在每轮会变的部分）。
+function tlRecallTime(ts, now) {
+  const abs = tlAbsDate(ts, { time: true, now });
+  if (!abs) return "";
+  const rel = tlRelativeDay(ts, now);
+  return abs + (rel ? "（" + rel + "）" : "");
+}
+// 发给模型的历史消息：她每天第一条消息开头的日期标记（只用绝对时间，同一条消息每轮都一样，不破坏缓存）。
+function tlDayMarker(ts, now) {
+  const abs = tlAbsDate(ts, { time: true, now });
+  return abs ? "〔" + abs + "〕" : "";
+}
+const TL_DAY_MARKER_RE = /^\s*〔(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: 周[日一二三四五六])?(?: \d{1,2}:\d{2})?〕[ \t]*\n?/;
+function tlStripDayMarker(value) {
+  return typeof value === "string" ? value.replace(TL_DAY_MARKER_RE, "") : value;
+}
+function tlPrefixContent(content, marker) {
+  if (!marker) return content;
+  if (typeof content === "string") return content.trim() ? marker + "\n" + content : content;
+  if (Array.isArray(content) && content.length) return [{ type: "text", text: marker }].concat(content);
+  return content;
+}
+/** 历史里每一天她的第一条消息 → 日期标记。skip(m) 为 true 的消息不算（和发请求时跳过的一致）。 */
+function tlHistoryDayMarkers(list, skip, now) {
+  const out = new Map();
+  let lastDay = "";
+  for (const m of list || []) {
+    if (!m || (skip && skip(m))) continue;
+    if (m.role !== "user") continue;
+    const day = tlDayKey(m.ts);
+    if (!day || day === lastDay) continue;
+    out.set(m, tlDayMarker(m.ts, now));
+    lastDay = day;
+  }
+  return out;
+}
+// 「今天早上/昨晚/前天」→ 绝对日期（以说这句话的时间 anchor 为准）。只改相对日子词，别的字不动。
+const TL_RELATIVE_WORDS = [
+  ["今天早上", 0, "早上"], ["今天上午", 0, "上午"], ["今天中午", 0, "中午"], ["今天下午", 0, "下午"], ["今天傍晚", 0, "傍晚"], ["今天晚上", 0, "晚上"],
+  ["今早", 0, "早上"], ["今晨", 0, "早上"], ["今晚", 0, "晚上"], ["今夜", 0, "夜里"], ["今天", 0, ""], ["今日", 0, ""],
+  ["昨天早上", -1, "早上"], ["昨天上午", -1, "上午"], ["昨天中午", -1, "中午"], ["昨天下午", -1, "下午"], ["昨天傍晚", -1, "傍晚"], ["昨天晚上", -1, "晚上"],
+  ["昨早", -1, "早上"], ["昨晚", -1, "晚上"], ["昨夜", -1, "夜里"], ["昨天", -1, ""], ["昨日", -1, ""],
+  ["前天晚上", -2, "晚上"], ["前晚", -2, "晚上"], ["前天", -2, ""],
+  ["明天早上", 1, "早上"], ["明天晚上", 1, "晚上"], ["明早", 1, "早上"], ["明晚", 1, "晚上"], ["明天", 1, ""], ["后天", 2, ""],
+];
+const TL_RELATIVE_RE = new RegExp(TL_RELATIVE_WORDS.map(row => row[0]).sort((a, b) => b.length - a.length).join("|"), "g");
+function tlAbsolutizeRelative(text, anchorTs) {
+  const n = tlValidTs(anchorTs);
+  const value = String(text || "");
+  if (!n || !value) return value;
+  const table = new Map(TL_RELATIVE_WORDS.map(row => [row[0], row]));
+  const base = new Date(n);
+  return value.replace(TL_RELATIVE_RE, word => {
+    const row = table.get(word);
+    if (!row) return word;
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + row[1], 12);
+    return tlAbsDate(d.getTime(), { weekday: false, now: n }) + row[2];
+  });
+}
+// ---- 记忆条目的发生日期：happenedAt（毫秒，0 = 日期未知）、可选 happenedAtEnd（跨天的一批）、happenedAtSource ----
+let tlMessageTsCache = null, tlMessageTsCacheAt = 0;
+function tlMessageTsLookup() {
+  if (tlMessageTsCache && Date.now() - tlMessageTsCacheAt < 10000) return tlMessageTsCache;
+  const map = new Map();
+  const all = typeof conversations !== "undefined" && Array.isArray(conversations) ? conversations : [];
+  all.forEach(conv => (conv?.messages || []).forEach(m => { if (m?.id && tlValidTs(m.ts)) map.set(String(m.id), Number(m.ts)); }));
+  tlMessageTsCache = map; tlMessageTsCacheAt = Date.now();
+  return map;
+}
+/** 只在条目还没有 happenedAt 时调用：来源消息时间 → 创建时间 → 日期未知（旧库迁入的）。 */
+function tlBackfillMemoryDate(entry, lookup) {
+  if (!entry || typeof entry !== "object" || entry.happenedAt !== undefined) return entry;
+  const ids = [entry.sourceMessageId].concat(entry.sourceMessageIds || [], entry.sourceIds || []).filter(Boolean).map(String);
+  const map = lookup || (ids.length ? tlMessageTsLookup() : null);
+  const times = [...new Set(ids)].map(id => map?.get(id)).filter(tlValidTs).sort((a, b) => a - b);
+  if (times.length) {
+    entry.happenedAt = times[0];
+    const last = times[times.length - 1];
+    if (tlDayKey(last) !== tlDayKey(times[0])) entry.happenedAtEnd = last;
+    entry.happenedAtSource = times.length === 1 ? "message" : "messages";
+  } else if (entry.source === "legacy" || entry.sourceType === "legacy" || entry.authority === "imported" || !tlValidTs(entry.recordedAt)) {
+    entry.happenedAt = 0;
+    entry.happenedAtSource = "unknown";
+  } else {
+    entry.happenedAt = Number(entry.recordedAt);
+    entry.happenedAtSource = "recorded";
+  }
+  return entry;
+}
+/** 记忆管理界面的小字日期（绝对日期，不带相对说法）。 */
+function tlMemoryDateText(entry, now) {
+  if (!entry || !tlValidTs(entry.happenedAt)) return "日期未知";
+  const start = tlAbsDate(entry.happenedAt, { weekday: false, now });
+  if (tlValidTs(entry.happenedAtEnd) && tlDayKey(entry.happenedAtEnd) !== tlDayKey(entry.happenedAt))
+    return start + "–" + tlAbsDate(entry.happenedAtEnd, { weekday: false, now }) + "间";
+  return start;
+}
+/** 注入给模型的日期标签：[12月6日 周六 08:12·昨天]。相对说法只出现在本轮背景里（召回的记忆本来就在那）。 */
+function tlMemoryPromptTag(entry, now, withRelative = true) {
+  if (!entry || !tlValidTs(entry.happenedAt)) return "[日期未知]";
+  if (tlValidTs(entry.happenedAtEnd) && tlDayKey(entry.happenedAtEnd) !== tlDayKey(entry.happenedAt)) {
+    const range = tlAbsDate(entry.happenedAt, { weekday: false, now }) + "–" + tlAbsDate(entry.happenedAtEnd, { weekday: false, now }) + "间";
+    return "[" + range + (withRelative ? "·最晚" + tlRelativeDay(entry.happenedAtEnd, now) : "") + "]";
+  }
+  const abs = tlAbsDate(entry.happenedAt, { time: entry.happenedAtSource === "message", now });
+  return "[" + abs + (withRelative ? "·" + tlRelativeDay(entry.happenedAt, now) : "") + "]";
+}
+/** 提炼器给的 date（YYYY-MM-DD）→ 当天中午的时间戳；不在这批对话的日期范围（±1 天）里就不收。 */
+function tlParseExtractedDate(value, minTs, maxTs) {
+  const match = String(value || "").match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if (!match) return 0;
+  const ts = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12).getTime();
+  if (!Number.isFinite(ts)) return 0;
+  const lo = tlValidTs(minTs), hi = tlValidTs(maxTs);
+  if (lo && tlDayDiff(ts, lo) > 1) return 0;
+  if (hi && tlDayDiff(hi, ts) > 1) return 0;
+  return ts;
+}
+const TL_TIME_RULE = "【时间判断】判断一件事发生在哪天，以记忆、旧文和聊天消息上标的日期为准，对照本轮当前时间：不是今天的事不要说成今天，记忆或旧话里的「早上/晚上/刚才」要先看是哪一天的早上；日期不确定就说「那天」或问她，别默认是今天。历史消息开头的〔日期〕是应用加的时间标记，回复里不要写。写 [记忆:] 时用绝对日期（如「12月6日早上闪到腰」），不要写「今天/昨晚」。";
+/* time-labels:end */
 // v354 原话带日期：召回注入的原话统一写成「M月D日 她说：…」/「M月D日 他说：…」，
 // 让模型能自然地说「你那天说…」。其他角色或剧场里的话仍写出说话人名字，保持身份隔离。
 function recallQuoteDate(timestamp) {
@@ -12037,6 +12205,8 @@ function recallNeighborhood(sourceMessages, targetMessage) {
 }
 function formatRecallTime(timestamp) {
   if (!timestamp) return "";
+  // 1.0.72：绝对日期 + 星期 + 时刻（相对说法放括号里），模型不会再把「昨天早上」当成今天早上。
+  if (typeof tlRecallTime === "function") return tlRecallTime(timestamp);
   const d = new Date(timestamp), now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const msgStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -12390,10 +12560,21 @@ function buildWindowHandoffContext() {
   const foot = "她刚换了一个新窗口，这是同一段关系的延续：接着上面的场景、情绪和没说完的事自然往下聊，不要像重新认识、不要复述这段、也不要说「上个窗口」。若与她在新窗口的话冲突，以新窗口为准。";
   let room = WINDOW_HANDOFF_CHAR_BUDGET - head.length - foot.length - (summary ? summary.length + 12 : 0) - 16;
   const rows = [];
+  // 1.0.72：最后几句原文在每一天的第一句前标〔12月6日 周六 08:12〕，跨天时不会把昨天的话当成今天的。
+  const dayStamp = i => {
+    if (typeof tlDayKey !== "function" || !tail[i]?.ts) return "";
+    const day = tlDayKey(tail[i].ts);
+    return day && (i === 0 || tlDayKey(tail[i - 1]?.ts) !== day) ? tlDayMarker(tail[i].ts) : "";
+  };
   for (let i = tail.length - 1; i >= 0 && room > 40; i--) {
-    const row = nameFor(tail[i]) + "：" + clipUnicodeChars(messageText(tail[i]).replace(/\s+/g, " ").trim(), 150);
+    const row = dayStamp(i) + nameFor(tail[i]) + "：" + clipUnicodeChars(messageText(tail[i]).replace(/\s+/g, " ").trim(), 150);
     if (row.length + 1 > room) break;
     rows.unshift(row); room -= row.length + 1;
+  }
+  // 从后往前装，最前面那句如果不是当天第一句，也补上它的日期。
+  if (rows.length && !/^〔/.test(rows[0]) && typeof tlDayMarker === "function") {
+    const firstKept = tail[tail.length - rows.length];
+    if (firstKept?.ts) rows[0] = tlDayMarker(firstKept.ts) + rows[0];
   }
   if (!rows.length && !summary) return "";
   return clipUnicodeChars([head, summary ? "（档案）\n" + summary : "", rows.length ? "（最后几句原文）\n" + rows.join("\n") : "", foot]
@@ -12405,6 +12586,14 @@ function buildWindowHandoffContext() {
 function hasReferenceAttachment(message) {
   return Array.isArray(sendContent(message))
     && sendContent(message).some(part => part?.type === "file");
+}
+// 1.0.72 跨天日期标记：主聊天里她每天的第一条消息开头加〔12月6日 周六 08:12〕（只用绝对时间，同一条消息每轮一样，缓存不受影响）。
+// 剧场是戏内时间，不加。存储/显示都不变，只在请求副本里。
+function historyDayMarkersFor(source) {
+  if (typeof tlHistoryDayMarkers !== "function") return new Map();
+  if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) return new Map();
+  return tlHistoryDayMarkers(source, m => m.role === "reminder" || m._compactedBy || m._summary || m._event || m._rpMemoryInjection
+    || (typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m)));
 }
 function apiMessagesFor(isAnthropic, sourceMessages) {
   const out = [];
@@ -12419,6 +12608,7 @@ function apiMessagesFor(isAnthropic, sourceMessages) {
   // local gallery, but are archived to one short 图记 line on the wire.
   const liveImages = liveImageMessages(source);
   const memoTailMessage = imageMemoTailMessage(source);
+  const dayMarkers = typeof historyDayMarkersFor === "function" ? historyDayMarkersFor(source) : new Map();
   for (const m of source) {
     if (m.role === "reminder" || m._compactedBy || m._summary || isNoReplyPlaceholder(m)) continue;
     const fileBudget = m === fullReferenceMessage
@@ -12428,6 +12618,7 @@ function apiMessagesFor(isAnthropic, sourceMessages) {
       m === memoTailMessage ? imageMemoPrompt() : "");
     let promptContent = isRoleplayConversation() && m.role === "assistant" && typeof sourceContent === "string"
       ? stripRoleplayPresentationalHtmlForPrompt(sourceContent) : sourceContent;
+    if (dayMarkers.has(m)) promptContent = tlPrefixContent(promptContent, dayMarkers.get(m));
     const content = toApiContent(promptContent, isAnthropic, fileBudget);
     if (!apiContentHasValue(content)) continue;
     const last = out[out.length - 1];
@@ -12472,6 +12663,7 @@ function geminiContentsFor(sourceMessages) {
     ? newest : null;
   const liveImages = liveImageMessages(source);
   const memoTailMessage = imageMemoTailMessage(source);
+  const dayMarkers = typeof historyDayMarkersFor === "function" ? historyDayMarkersFor(source) : new Map();
   for (const m of source) {
     if (m.role === "reminder" || m._compactedBy || m._summary || isNoReplyPlaceholder(m)) continue;
     const fileBudget = m === fullReferenceMessage
@@ -12481,6 +12673,7 @@ function geminiContentsFor(sourceMessages) {
       m === memoTailMessage ? imageMemoPrompt() : "");
     let promptContent = isRoleplayConversation() && m.role === "assistant" && typeof sourceContent === "string"
       ? stripRoleplayPresentationalHtmlForPrompt(sourceContent) : sourceContent;
+    if (dayMarkers.has(m)) promptContent = tlPrefixContent(promptContent, dayMarkers.get(m));
     const parts = geminiPartsForContent(promptContent, fileBudget);
     if (!parts.length) continue;
     const role = m.role === "assistant" ? "model" : "user";
@@ -13166,6 +13359,7 @@ function wrapTurnContext(text) {
 }
 /** 尾巴只在请求副本里；万一模型照抄、旧数据或流式半截里出现，就剥掉。 */
 function stripTurnContext(value) {
+  if (typeof value === "string" && value.includes("〔") && typeof tlStripDayMarker === "function") value = tlStripDayMarker(value);
   if (typeof value !== "string" || !value.includes("【本轮背")) return value;
   return value.replace(/\n*【本轮背景（系统提供，非她原话）】[\s\S]*?(?:【\/本轮背景】|$)/g, "")
     .replace(/\n*【本轮背?景?（?系?统?提?供?，?非?她?原?话?）?$/, "").trimEnd();
@@ -14623,6 +14817,8 @@ function normalizeMemoryEntry(entry) {
   entry.tags = normalizeMemoryTags(entry.tags, entry.text, entry.kind);
   if (!Number.isFinite(entry.importance)) entry.importance = defaultMemoryImportance(entry);
   entry.importance = Math.max(0, Math.min(1, Number(entry.importance) || 0));
+  // 1.0.72 发生日期：旧条目按来源消息时间 → 创建时间回填，旧库迁入的标「日期未知」（只算一次，之后存着）。
+  if (entry.happenedAt === undefined && typeof tlBackfillMemoryDate === "function") tlBackfillMemoryDate(entry);
   entry.schemaVersion = MEMORY_ENTRY_SCHEMA_VERSION;
   return entry;
 }
@@ -14835,11 +15031,17 @@ function memoryPromptLane(authorities, receiptKey) {
     .filter(entry => allowed.has(entry.authority) && entry.autoInject !== false);
   const picked = takePromptItems(candidates.map(entry => entry.text), 18, 4800);
   const pickedKeys = new Set(picked.items.map(normalizedPromptFact));
+  // 1.0.72：每条召回的记忆前面带发生日期 + 相对说法（这两层在本轮背景里，稳妥排布时整段在 system，本来就每轮变）。
+  const byKey = new Map(candidates.map(entry => [normalizedPromptFact(String(entry.text || "").slice(0, 420)), entry]));
+  const tagFor = text => {
+    const entry = byKey.get(normalizedPromptFact(text));
+    return entry && typeof tlMemoryPromptTag === "function" ? tlMemoryPromptTag(entry) + " " : "";
+  };
   lastMemoryLaneReceipts[receiptKey] = candidates.filter(entry => pickedKeys.has(normalizedPromptFact(entry.text))).map(entry => ({
     id: entry.id, text: entry.text.slice(0, 180), score: Number(entry._recallScore || 0).toFixed(2),
     reasons: entry.core ? ["核心记忆"] : (entry._recallReasons?.length ? entry._recallReasons : ["长期记忆"]),
   }));
-  return picked.items.map(t => "- " + t).join("\n");
+  return picked.items.map(t => "- " + tagFor(t) + t).join("\n");
 }
 function buildMemoryForPrompt() {
   if (!activeMemoryEntries().length)
@@ -14943,6 +15145,7 @@ function memoryContextInstructionLine(line) {
 function memoryContextFactText(line) {
   return String(line || "")
     .replace(/^[-*•]\s*/, "")
+    .replace(/^\[[^\]\n]{1,32}\]\s*/, "")
     .replace(/^（在「[^」]+」[^）]*）[^：:]{0,24}[：:]\s*/, "")
     .replace(/^[^：:]{1,20}[：:]\s*/, "")
     .trim();
@@ -15073,7 +15276,7 @@ function renderMemoryInspection() {
     <div class="memory-inspection-list">${lanes}</div>`;
 }
 // 1.0.66：这几块按优先级最先入选、内容不随本轮话题变化，所以放在稳定 system 里，命中前缀缓存。
-const MEMORY_STABLE_BLOCK_KEYS = new Set(["locked", "personaAnchor", "diaryRule", "commitmentRule"]);
+const MEMORY_STABLE_BLOCK_KEYS = new Set(["locked", "personaAnchor", "timeRule", "diaryRule", "commitmentRule"]);
 function buildBoundedMemoryContext(historyWindow) {
   const currentRecall = (typeof retrieveRoleplayEvicted === "function" && typeof isRoleplayConversation === "function" && isRoleplayConversation() && retrieveRoleplayEvicted(historyWindow)) || retrieveOmittedCurrentChat(historyWindow);
   const crossRecall = retrieveCrossChat();
@@ -15089,6 +15292,8 @@ function buildBoundedMemoryContext(historyWindow) {
     ? "【跨窗口人物速写·辅助整理层】\n" + settings.memSummary.trim()
       + "\n这是一份整理文本，不是用户逐句确认的原话；只用于辅助理解。身份、关系与事实以用户最新原话、锁定事实和已确认记忆为准。"
     : "";
+  // 1.0.72 时间判断规则：固定文字，跟锁定层一起留在稳定 system（剧场是戏内时间，不加）。
+  const timeRule = typeof TL_TIME_RULE !== "undefined" && !(typeof isRoleplayConversation === "function" && isRoleplayConversation()) ? TL_TIME_RULE : "";
   const lockedMemory = buildLockedMemoryForPrompt();
   const locked = lockedMemory?.trim()
     ? "【用户高权重锁定·每轮必须携带】\n" + lockedMemory.trim()
@@ -15121,6 +15326,7 @@ function buildBoundedMemoryContext(historyWindow) {
   const blocks = [
     { key: "locked", label: "🔒 高权重锁定", priority: 1, order: 5, cap: LOCKED_MEMORY_CHAR_BUDGET + 180, text: locked },
     { key: "personaAnchor", label: "稳定人格锚点", priority: 1, order: 6, cap: 460, text: personaAnchor },
+    { key: "timeRule", label: "时间判断规则", priority: 1, order: 7, cap: 320, text: timeRule },
     { key: "diaryRule", label: "私人日记写入规则", priority: 2, order: 40, cap: 260, text: diaryRule },
     { key: "commitmentRule", label: "约定账本写入规则", priority: 2, order: 41, cap: 520, text: commitmentRule },
     { key: "commitmentLedger", label: "惦记与约定账本", priority: 2, order: 75, cap: 1050, text: commitmentLedger },
@@ -17093,10 +17299,13 @@ function extractMemorySaves(text, sourceMessageId) {
   if (typeof text !== "string") return text;
   let saved = 0, last = "";
   const cleaned = text.replace(/[\[【]\s*(?:记忆|记住|存记忆|memory)\s*[:：]\s*([^\]】\n]+)[\]】]/gi, (m, c) => {
-    const t = (c || "").trim();
+    let t = (c || "").trim();
+    // 1.0.72：主聊天里「今天早上/昨晚」按现在改成绝对日期再存（剧场是戏内时间，不动）。
+    if (t && !isRoleplayConversation() && typeof tlAbsolutizeRelative === "function") t = tlAbsolutizeRelative(t, Date.now());
     const didSave = isRoleplayConversation()
       ? addRoleplayMemory(t, sourceMessageId)
-      : (t && addMemEntry(t, false, "event", { sourceConvId: currentId || "", sourceMessageId: sourceMessageId || "" }));
+      : (t && addMemEntry(t, false, "event", { sourceConvId: currentId || "", sourceMessageId: sourceMessageId || "",
+        happenedAt: Date.now(), happenedAtSource: "message" }));
     if (didSave) { saved++; last = t; }
     return "";
   }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -17495,7 +17704,7 @@ function buildPeopleProfileContext() {
     const memories = peopleRelatedMemories(person, 3);
     if (memories.length) {
       lines.push("相关长期记忆：");
-      memories.forEach(entry => lines.push("- " + String(entry.text).slice(0, 160)));
+      memories.forEach(entry => lines.push("- " + (typeof tlMemoryPromptTag === "function" ? tlMemoryPromptTag(entry) + " " : "") + String(entry.text).slice(0, 160)));
     }
     const kept = clipPeopleSection(lines, PEOPLE_PROFILE_CHAR_BUDGET);
     const body = kept.join("\n");
@@ -18845,6 +19054,10 @@ function addMemEntry(text, core, source, provenance) {
     scope: provenance?.scope || "backstage:" + (activeRole()?.id || settings.activeRoleId || "default"),
     tags: provenance?.tags,
     importance: Number.isFinite(provenance?.importance) ? provenance.importance : undefined,
+    // 1.0.72：提炼器给了日期就用它；否则按来源消息时间回填（normalize 里），都没有就是现在。
+    ...(Number.isFinite(provenance?.happenedAt) ? { happenedAt: provenance.happenedAt,
+      happenedAtSource: provenance.happenedAtSource || "extract",
+      ...(Number.isFinite(provenance?.happenedAtEnd) ? { happenedAtEnd: provenance.happenedAtEnd } : {}) } : {}),
   });
   memList().push(entry);
   saveSettings(); renderMemList();
@@ -19137,7 +19350,7 @@ function renderMemList() {
       <button class="mem-lock${e.locked && memoryEntryIsActive(e) ? " active" : ""}" title="${memoryEntryIsActive(e) ? (e.locked ? "解除高权重锁定" : "高权重锁定：每轮必带且不参与冷却") : "历史版本，不再注入"}" onclick="toggleMemLock('${e.id}')">${e.locked && memoryEntryIsActive(e) ? "🔒" : "🔓"}</button>
       <button class="mem-star" title="${memoryEntryIsActive(e) ? (e.core ? "核心记忆（每次都带）" : "设为核心（每次都带）") : "历史版本，不再注入"}" onclick="toggleMemCore('${e.id}')">${e.core && memoryEntryIsActive(e) ? "⭐" : "☆"}</button>
       <span class="mem-text" onclick="editMemEntry('${e.id}')">${escapeHtml(e.text)}</span>
-      <span class="mem-meta">${memoryKindLabel(e.kind)} · ${memoryAuthorityLabel(e.authority)}${Array.isArray(e.tags) && e.tags.length ? " · " + escapeHtml(e.tags.filter(tag => tag.axis !== "topic").slice(0, 3).map(tag => "#" + tag.value).join(" ")) : ""}</span>
+      <span class="mem-meta">${typeof tlMemoryDateText === "function" ? `<span class="mem-date">${escapeHtml(tlMemoryDateText(e))}</span> · ` : ""}${memoryKindLabel(e.kind)} · ${memoryAuthorityLabel(e.authority)}${Array.isArray(e.tags) && e.tags.length ? " · " + escapeHtml(e.tags.filter(tag => tag.axis !== "topic").slice(0, 3).map(tag => "#" + tag.value).join(" ")) : ""}</span>
       ${Array.isArray(e.history) && e.history.length ? `<button class="mem-hist" title="查看修改历史（共 ${e.history.length} 版）" onclick="toggleMemHistory('${e.id}')">📜${e.history.length}</button>` : ""}
       ${memoryEntryIsActive(e) ? "" : `<span class="mem-status">${e.status === "superseded" ? "旧版" : e.status === "archived" ? "已归档" : "已失效"}</span>`}
       ${memoryEntryIsActive(e) ? `<button class="mem-del" title="移出当前记忆（可恢复）" onclick="delMemEntry('${e.id}')">✕</button>`
@@ -19153,9 +19366,10 @@ async function organizeMemories(btn) {
   const old = btn?.textContent || "";
   if (btn) { btn.disabled = true; btn.textContent = "检查中…"; }
   try {
-    const payload = list.map(e => ({ id: e.id, text: e.text, core: !!e.core, locked: !!e.locked }));
+    const payload = list.map(e => ({ id: e.id, text: e.text, core: !!e.core, locked: !!e.locked,
+      ...(typeof tlMemoryDateText === "function" ? { date: tlMemoryDateText(e) } : {}) }));
     const sys = "你是长期记忆库的谨慎校对员。只处理两类问题：①内容实质相同的重复条目；②同一事实明确冲突时，保留更新、更具体的一条。"
-      + "不要因为你觉得不重要就删除，不要猜测。locked=true 的条目由用户保护，绝对不要删除或修改。输出严格 JSON，不加解释："
+      + "不要因为你觉得不重要就删除，不要猜测。date 是这条事发生的日期：不同日期的同类事（比如两天各闪了一次腰）不是重复；合并时文字里写绝对日期，不要写「今天/昨天」。locked=true 的条目由用户保护，绝对不要删除或修改。输出严格 JSON，不加解释："
       + '{"remove":["要删除的id"],"updates":[{"id":"要改的id","text":"合并后的准确文本"}]}。没有问题就输出 {"remove":[],"updates":[]}。';
     const out = await completeOnce(sys, JSON.stringify(payload), 900, true);
     const raw = (out || "").replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
@@ -19938,7 +20152,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.71";
+const APP_VERSION = "1.0.72";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -25484,20 +25698,26 @@ async function extractMainChatMemories(conv, options = {}) {
   const pending = allRows.slice(scanned, scanned + 100);
   const minPending = Math.max(2, Number(options.minPending) || 2);
   if (pending.length < minPending) return { added: 0, candidates: 0, total: activeMemoryEntries().length, pending: pending.length };
-  const transcript = pending.map(message => `${message.role === "user" ? (settings.userName || "她") : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");
+  // 1.0.72：每句前面标上绝对日期时间，提炼器才能把「早上/昨晚」写成「12月6日早上」。
+  const stampFor = message => typeof tlAbsDate === "function" && message.ts ? "[" + tlAbsDate(message.ts, { time: true }) + "] " : "";
+  const transcript = pending.map(message => `${stampFor(message)}${message.role === "user" ? (settings.userName || "她") : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");
+  const pendingTimes = pending.map(message => Number(message.ts) || 0).filter(Boolean);
+  const batchFirstTs = pendingTimes.length ? Math.min(...pendingTimes) : 0;
+  const batchLastTs = pendingTimes.length ? Math.max(...pendingTimes) : 0;
   const existing = activeMemoryEntries().slice(-12).map(e => "- " + e.text).join("\n") || "（暂无）";
   const knownPeople = mainChatKnownPeopleNames().slice(0, 40).join("、") || "（暂无）";
   mainChatMemoryRun = true;
   try {
     const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼值得长期记住的事实。",
-      "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
+      "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。每句对话前的 [日期 时间] 是这句话说出的时间：事情发生在哪天要按它换算，文字里一律写绝对日期（例：「12月6日早上闪到腰」），不要写「今天/昨天/今早/昨晚/刚才」这类相对说法；分不清是哪天就不写日期，别猜。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
       `另外，如果「${settings.userName || "她"}」本人在对话里点名提到了她生活中的某个人（朋友、家人、同事、同学等，不是「${settings.aiName || "他"}」，也不是「${settings.userName || "她"}」自己，不是剧情或小说里的角色），在 people 里写：name 用她原话里的名字（原样，不改字）；如果她这样叫的人就是「已有人物档案」里的某个人（外号、昵称、本名），name 写档案里的名字，aliases 写她这批原话里的叫法；新人物写 background（她说的这个人是谁、和她什么关系，一句话）；这批对话里关于这个人的新事写 event（一句话）。只记她说过的事实，最多 3 人，没有就空数组。`,
-      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\"}],\"people\":[{\"name\":\"名字\",\"aliases\":[],\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
+      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\",\"date\":\"YYYY-MM-DD（事情发生的那天，看不出就留空）\"}],\"people\":[{\"name\":\"名字\",\"aliases\":[],\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
     const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `已有人物档案（仅用于对上名字）：${knownPeople}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
-    let extracted = [], peopleProposals = [];
+    let extracted = [], peopleProposals = [], extractedDates = new Map();
     try {
       const out = await completeOnce(systemText, userText, 2600, true);
       extracted = parseRoleplayLongMemoryExtraction(out).map(item => item.text).filter(Boolean);
+      extractedDates = mainChatExtractedDates(out);
       peopleProposals = parseMainChatPeopleProposals(out);
     } catch (error) {
       if (maintenanceQuotaError(error) || maintenanceBalanceError(error)) {
@@ -25511,7 +25731,12 @@ async function extractMainChatMemories(conv, options = {}) {
     const sourceMessageIds = pending.map(m => m.id).filter(Boolean);
     let added = 0;
     for (const text of extracted) {
-      const ok = addMemEntry(text, false, "event", { authority: "model_derived", confidence: 0.72, sourceConvId: conv.id, sourceMessageIds, sourceType: "auto-main" });
+      // 1.0.72：提炼器给的日期在这批对话范围内就用；没给 → 按这批消息的时间范围（同一天就是那天，跨天记成「几日–几日间」）。
+      const givenTs = typeof tlParseExtractedDate === "function" ? tlParseExtractedDate(extractedDates.get(text), batchFirstTs, batchLastTs) : 0;
+      const dated = givenTs ? { happenedAt: givenTs, happenedAtSource: "extract" }
+        : batchFirstTs ? { happenedAt: batchFirstTs, happenedAtSource: "messages",
+          ...(typeof tlDayKey === "function" && tlDayKey(batchLastTs) !== tlDayKey(batchFirstTs) ? { happenedAtEnd: batchLastTs } : {}) } : {};
+      const ok = addMemEntry(text, false, "event", { authority: "model_derived", confidence: 0.72, sourceConvId: conv.id, sourceMessageIds, sourceType: "auto-main", ...dated });
       if (ok) added++;
     }
     const peopleSaved = applyMainChatPeopleProposals(peopleProposals, pending, conv);
@@ -25523,6 +25748,24 @@ async function extractMainChatMemories(conv, options = {}) {
   } finally {
     mainChatMemoryRun = false;
   }
+}
+// 1.0.72：提炼输出里每条记忆的 date（text → "YYYY-MM-DD"），和 parseRoleplayLongMemoryExtraction 用同样的 text 清洗。
+function mainChatExtractedDates(output) {
+  const map = new Map();
+  let text = (typeof visibleAssistantText === "function" ? visibleAssistantText(String(output || "")) : String(output || ""))
+    .trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  let parsed = null;
+  try { parsed = JSON.parse(text); } catch (_) {
+    const fragment = text.match(/\{[\s\S]*\}/)?.[0];
+    if (fragment) try { parsed = JSON.parse(fragment); } catch (_) {}
+  }
+  const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.memories) ? parsed.memories : [];
+  rows.forEach(item => {
+    const clean = String(typeof item === "string" ? item : item?.text || item?.content || "").trim().slice(0, 1600);
+    const date = String(item?.date || "").trim();
+    if (clean && date) map.set(clean, date);
+  });
+  return map;
 }
 // 1.0.69：提炼时顺带提议人物档案。只收她（用户）在这批原话里一字不差写过的名字，
 // 不收角色自己/她自己/当前角色库里的角色名；已有人物只追加事件（同样查重），新人物要有一句背景才建。
