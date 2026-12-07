@@ -3067,6 +3067,7 @@
 <link rel="stylesheet" href="./src/music.css" />
 <link rel="stylesheet" href="./src/game-room.css" />
 <link rel="stylesheet" href="./src/gifts.css" />
+<link rel="stylesheet" href="./src/watch-together.css" />
 <link rel="stylesheet" href="./src/liquid-glass.css" />
 <!-- RP styles must stay after every owner-theme stylesheet: the theater is a fully isolated surface. -->
 <link rel="stylesheet" href="./src/rp-theater.css" />
@@ -4609,6 +4610,7 @@
         <div class="plus-sheet-head"><b>更多</b><button data-act="close" type="button" aria-label="关闭">×</button></div>
         <button data-act="assist" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.35 4.15L17.5 8.5l-4.15 1.35L12 14l-1.35-4.15L6.5 8.5l4.15-1.35L12 3Z"/><path d="M18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/><path d="M5 14l.7 1.8 1.8.7-1.8.7L5 19l-.7-1.8-1.8-.7 1.8-.7L5 14Z"/></svg><span>AI 帮答</span></button>
         <button data-act="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>图片</button>
+        <button data-act="watch" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/><path d="M8 21h8"/></svg>一起看</button>
         <button data-act="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>文件</button>
         <button data-act="gift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 2.1-3.85L12 7Zm0 0h4.5a2.5 2.5 0 1 0-2.1-3.85L12 7Z"/></svg>礼物</button>
         <button data-act="nudge" id="bedside-nudge-btn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>戳一戳</button>
@@ -5415,6 +5417,9 @@ let pendingSearchContext = "";   // [搜索:…] results to inject into the next
 // 转 Gemini 的中转回 HTTP 400。请求历史里永远不带它。
 const inFlightReplyMessages = new WeakSet();
 let pendingReadingContext = "";  // ephemeral current-page context for the shared reading room
+// 1.0.73 一起看：pendingWatchTurn = 这一轮挂在请求末尾的视频/帧 + 说明（只在请求副本）；pendingWatchContext = 看完后那轮回复的本轮背景。
+let pendingWatchTurn = null;
+let pendingWatchContext = "";
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -8312,6 +8317,7 @@ function renderMessages() {
     });
     el.dataset.idx = i;
     if (m.id) el.dataset.mid = m.id;
+    if (m.watchTogether) el.classList.add(m.watchTogether.kind === "summary" ? "watch-together-summary" : "watch-together-record");   // 1.0.73 一起看
     if (rpLookSig) el.dataset.rpSig = roleplayRenderSignature(rpLookSig, m);
     if (m._summary && el.querySelector(".bubble")) {
       const bubble = el.querySelector(".bubble");
@@ -11567,8 +11573,10 @@ function toApiContent(content, isAnthropic, fileCharBudget = REFERENCE_FILE_PROM
     if (p.type === "image" && !p.dataUrl) return { type: "text", text: ARCHIVED_IMAGE_FALLBACK };
     if (isAnthropic) {
       const comma = p.dataUrl.indexOf(",");
+      // 1.0.73：远程图片链接不能当 base64 发；MIME 以 dataUrl 里真实的为准（存的 mediaType 可能是旧的/猜的）。
+      if (!/^data:/i.test(p.dataUrl) || comma < 0) return { type: "image", source: { type: "url", url: p.dataUrl } };
       return { type: "image", source: { type: "base64",
-        media_type: p.mediaType || "image/jpeg", data: p.dataUrl.slice(comma + 1) } };
+        media_type: imageWireMime(p), data: p.dataUrl.slice(comma + 1) } };
     }
     return { type: "image_url", image_url: { url: p.dataUrl } };
   });
@@ -12645,10 +12653,11 @@ function geminiPartsForContent(content, fileCharBudget = REFERENCE_FILE_PROMPT_C
     if (part.type === "image" && part.desc) return [{ text: `【图片内容】${part.desc}` }];
     if (part.type === "image" && part.dataUrl) {
       const comma = part.dataUrl.indexOf(",");
-      if (comma < 0) return [];
-      const detectedType = /^data:([^;,]+)/i.exec(part.dataUrl)?.[1];
+      // 1.0.73：画图结果等远程链接（不是 data:）Gemini inlineData 发不了（fileUri 只认它自己的文件），以前整张静默消失 → 至少留一行文字；
+      // MIME 以 dataUrl 里真实的为准（以前 part.mediaType 优先：画图存的是 image/png，真实是 jpeg/webp 时 Gemini 会报 400 或读不出）。
+      if (!/^data:/i.test(part.dataUrl) || comma < 0) return [{ text: ARCHIVED_IMAGE_FALLBACK }];
       return [{ inlineData: {
-        mimeType: part.mediaType || detectedType || "image/jpeg",
+        mimeType: imageWireMime(part),
         data: part.dataUrl.slice(comma + 1),
       } }];
     }
@@ -12818,6 +12827,11 @@ async function describeImage(dataUrl) {
     : useOwn
     ? (/anthropic/i.test(base) || /(^|\/)claude/i.test(model))
     : (settings.provider === "anthropic");
+  // 1.0.73 读图格式修正：Gemini 官方渠道（选了 Gemini 渠道 / 手动填 Google 地址 / 跟随的主渠道是 Gemini）以前也发 /chat/completions + Bearer，
+  // Google 原生地址上必然失败 → 改走原生 generateContent + x-goog-api-key + inlineData；Anthropic 的 media_type 不再写死 jpeg。
+  const isGeminiVision = !isAnthropic && (endpoint.profile ? endpoint.format === "gemini"
+    : useOwn ? /generativelanguage\.googleapis\.com/i.test(base) : settings.provider === "gemini");
+  const imageMime = imageWireMime({ dataUrl });
   const prompt = "请客观、详细地描述这张图片的内容（文字、人物、物体、场景、表情、动作、颜色等关键信息），让看不到图的人也能明白。150 字以内，直接给出描述本身。";
   let url, headers, body;
   if (isAnthropic) {
@@ -12826,7 +12840,13 @@ async function describeImage(dataUrl) {
     const comma = dataUrl.indexOf(",");
     body = { model, max_tokens: 500, messages: [{ role: "user", content: [
       { type: "text", text: prompt },
-      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: dataUrl.slice(comma + 1) } }] }] };
+      { type: "image", source: { type: "base64", media_type: imageMime, data: dataUrl.slice(comma + 1) } }] }] };
+  } else if (isGeminiVision) {
+    url = base + "/models/" + encodeURIComponent(geminiModelId(model)) + ":generateContent";
+    headers = { "content-type": "application/json", "x-goog-api-key": key };
+    const comma = dataUrl.indexOf(",");
+    body = { contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: imageMime, data: dataUrl.slice(comma + 1) } }] }],
+      generationConfig: { maxOutputTokens: 800 } };
   } else {
     url = base + "/chat/completions";
     headers = { "content-type": "application/json", "authorization": "Bearer " + key };
@@ -12844,6 +12864,7 @@ async function describeImage(dataUrl) {
     if (!resp.ok) throw new Error("vision HTTP " + resp.status);
     data = await resp.json();
   } finally { clearTimeout(visionTimer); }
+  if (isGeminiVision) return (data?.candidates?.[0]?.content?.parts || []).filter(part => !part.thought).map(part => part.text || "").join("").trim();
   return isAnthropic ? (data.content || []).map(c => c.text || "").join("").trim()
     : (data.choices?.[0]?.message?.content || "").trim();
 }
@@ -12918,7 +12939,7 @@ async function drawImage() {
   renderMessages(); touchConversation(); scrollToBottom(); markSeen();
   try {
     const dataUrl = await generateImage(prompt);
-    am.content = [{ type: "image", dataUrl, mediaType: "image/png" }];
+    am.content = [{ type: "image", dataUrl, mediaType: imageWireMime({ dataUrl, mediaType: "image/png" }) }];
   } catch (e) {
     am.content = "🎨 画图失败：" + (e.message || String(e)).slice(0, 100);
   }
@@ -13647,6 +13668,256 @@ function renderPromptCacheUsage() {
   const el = typeof document !== "undefined" ? document.getElementById("prompt-cache-usage") : null;
   if (el) el.textContent = formatPromptCacheUsage(readPromptCacheUsageRecord());
 }
+/* watch-together:start */
+// 1.0.73 一起看：她选一段本地视频（录屏/下载的漫剧一集），他按人设边看边说。纯函数段（回归只 eval 这一段）。
+// 两条路：(a) 原生视频（Gemini 原生 inlineData video/*；OpenAI 兼容中转用 image_url(data:video) / video_url / file 内容块）；
+// (b) 兜底：canvas 每 N 秒抽一帧缩到约 512px JPEG，按时间点当多张图发。视频本身只在请求副本里，不进存储。
+var WATCH_NATIVE_MAX_BYTES = 14 * 1024 * 1024;   // Gemini 内联请求总上限约 20MB，base64 会胀 1/3 → 原文件 ≤14MB
+var WATCH_WARN_BYTES = 20 * 1024 * 1024;
+var WATCH_MAX_FRAMES = 60;
+var WATCH_FRAME_EDGE = 512;
+var WATCH_OPENAI_VIDEO_STYLES = ["image_url", "video_url", "file"];
+function watchFmtTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}
+function watchParseTime(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : NaN;
+  const text = String(value == null ? "" : value).trim();
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(text);
+  if (m) return (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
+  const n = parseFloat(text.replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) ? n : NaN;
+}
+/** 视频的 MIME：iPhone 的 .mov 是 QuickTime，Gemini 认 video/mov。 */
+function watchVideoMime(name, type) {
+  const t = String(type || "").toLowerCase();
+  const n = String(name || "").toLowerCase();
+  if (t === "video/quicktime" || /\.mov$/.test(n)) return "video/mov";
+  if (t && /^video\//.test(t)) return t;
+  if (/\.webm$/.test(n)) return "video/webm";
+  if (/\.(3gp|3gpp)$/.test(n)) return "video/3gpp";
+  return "video/mp4";
+}
+/** 渠道格式：gemini（Google 原生）/ anthropic / openai（含各家中转）。 */
+function watchFormatFor(provider) {
+  return provider === "gemini" ? "gemini" : provider === "anthropic" ? "anthropic" : "openai";
+}
+/**
+ * 选路：pref = auto | video | frames。Anthropic 不收视频 → 抽帧；文件超过内联上限 → 抽帧（并说明）；
+ * 这个渠道之前证明不收视频（caps[key] === "no"）→ 抽帧。openai 兼容渠道记住哪种视频块成功过。
+ */
+function watchPlanMedia(opts) {
+  const o = opts || {};
+  const format = watchFormatFor(o.provider);
+  const size = Number(o.sizeBytes) || 0;
+  const pref = o.pref === "frames" || o.pref === "video" ? o.pref : "auto";
+  const cap = o.cap || "";
+  const frames = (reason) => ({ mode: "frames", format, reason, styles: [] });
+  if (pref === "frames") return frames("你选了只抽帧");
+  if (format === "anthropic") return frames("Claude 渠道不收视频，改用抽帧");
+  if (size > WATCH_NATIVE_MAX_BYTES) return frames("视频 " + (size / 1048576).toFixed(1) + "MB，超过渠道一次能收的大小（约 14MB 原文件 / 20MB 请求），只走抽帧");
+  if (cap === "no" && pref === "auto") return frames("这个渠道上次不收视频，直接抽帧");
+  if (format === "gemini") return { mode: "video", format, reason: "", styles: ["gemini"] };
+  const remembered = WATCH_OPENAI_VIDEO_STYLES.includes(cap) ? cap : "";
+  const styles = remembered ? [remembered] : WATCH_OPENAI_VIDEO_STYLES.slice(0, 2);
+  return { mode: "video", format, reason: "", styles };
+}
+/** 抽帧时间点：每 interval 秒一帧（第一帧在 0.5s），最多 WATCH_MAX_FRAMES 帧，超了自动拉大间隔。 */
+function watchFrameTimes(duration, interval, maxFrames) {
+  const d = Number(duration) || 0;
+  const cap = Math.max(1, Number(maxFrames) || WATCH_MAX_FRAMES);
+  let step = Math.min(30, Math.max(1, Number(interval) || 4));
+  if (!(d > 0)) return [];
+  if (Math.ceil(d / step) > cap) step = d / cap;
+  const out = [];
+  for (let t = Math.min(0.5, d / 2); t < d && out.length < cap; t += step) out.push(Math.round(t * 10) / 10);
+  const last = Math.max(0, d - 0.3);
+  if (out.length < cap && out.length && last - out[out.length - 1] > step * 0.6) out.push(Math.round(last * 10) / 10);
+  return out;
+}
+/** 粗估 token：Gemini 视频约 300/秒（画面 1fps 258 + 音频 32）；一张约 512px 的帧约 260。 */
+function watchTokenEstimate(o) {
+  const opts = o || {};
+  const text = 1500;
+  if (opts.mode === "video") return Math.round((Number(opts.duration) || 0) * 300) + text;
+  return Math.round((Number(opts.frames) || 0) * 260) + text;
+}
+function watchReactionCountHint(duration) {
+  const minutes = Math.max(0.25, (Number(duration) || 0) / 60);
+  const lo = Math.max(2, Math.round(minutes * 3));
+  const hi = Math.max(lo + 1, Math.round(minutes * 6));
+  return { lo, hi };
+}
+/** 生成陪看反应的说明（只在请求副本里，挂在这一轮的用户消息上）。 */
+function watchReactionPrompt(o) {
+  const opts = o || {};
+  const ai = String(opts.aiName || "你").trim() || "你";
+  const user = String(opts.userName || "她").trim() || "她";
+  const title = String(opts.title || "这一集").slice(0, 80);
+  const d = Number(opts.duration) || 0;
+  const { lo, hi } = watchReactionCountHint(d);
+  const how = opts.mode === "video"
+    ? "下面附的是完整视频（含声音）。"
+    : "下面附的是按时间顺序抽出的画面（每张前面标了时间点，没有声音；中间没抽到的部分不要编具体情节，可以按前后画面合理接话）。";
+  return [
+    "【一起看（系统提供，非她原话）】",
+    `${user}拉着你一起看《${title}》（时长 ${watchFmtTime(d)}）。${how}`,
+    `你就是「${ai}」本人，坐在她旁边一起看：延续主聊天里的人设、关系、口吻和你记得的事，像真人陪看一样吐槽、接话、猜剧情、逗她、偶尔分心看她。不是影评任务，不要写摘要腔，不要复述画面。`,
+    `只输出一个 JSON 对象，不要任何别的文字、代码块或标记：{"reactions":[{"t":秒数,"text":"他这一刻说的话"}],"summary":"看完后他对她说的一两句感想"}`,
+    `reactions 约 ${lo}–${hi} 条（每分钟 3–6 条），t 是视频里的秒数（0 到 ${Math.floor(d)} 之间，可带一位小数，对准让你有反应的那一刻），按时间排序；每条 4–30 个字，口语，像弹幕又像在她耳边说。`,
+    opts.extra ? String(opts.extra).slice(0, 400) : "",
+  ].filter(Boolean).join("\n");
+}
+/** 暂停聊「这一段」的说明：带上附近已出的反应和刚才的对话。 */
+function watchChatPrompt(o) {
+  const opts = o || {};
+  const t = Number(opts.t) || 0;
+  const near = (opts.reactions || []).filter(r => Math.abs(r.t - t) <= 25).slice(-6)
+    .map(r => `${watchFmtTime(r.t)} 你说：${r.text}`).join("\n");
+  const said = (opts.reactions || []).filter(r => r.t <= t + 1).slice(-3).map(r => `${watchFmtTime(r.t)} ${r.text}`).join("；");
+  const talk = (opts.exchanges || []).slice(-4).map(x => `她（${watchFmtTime(x.t)}）：${x.user}\n你：${x.reply}`).join("\n");
+  return [
+    "【一起看·停在这一段（系统提供）】",
+    `你们正在一起看《${String(opts.title || "这一集").slice(0, 80)}》，${opts.paused ? "她按了暂停，" : ""}现在播到 ${watchFmtTime(t)}（共 ${watchFmtTime(opts.duration)}）。${opts.frames ? "下面附了这一刻附近的几张画面（标了时间点）。" : ""}`,
+    near ? "你在这段附近说过：\n" + near : (said ? "你前面说过：" + said : ""),
+    talk ? "刚才看的时候你们聊过：\n" + talk : "",
+    "用你自己的口吻自然地回她这句话，像坐在旁边接话，1–4 句，不要输出 JSON，不要复述画面清单。",
+  ].filter(Boolean).join("\n");
+}
+function watchDataUrlParts(dataUrl) {
+  const s = String(dataUrl || "");
+  const comma = s.indexOf(",");
+  if (!/^data:/i.test(s) || comma < 0) return null;
+  return { mimeType: /^data:([^;,]+)/i.exec(s)?.[1] || "application/octet-stream", data: s.slice(comma + 1) };
+}
+/** 这一轮挂在请求最后的用户消息：说明文字 + 视频或按时间点的帧。format = gemini | anthropic | openai。 */
+function watchWireMessage(format, turn) {
+  const t = turn || {};
+  const text = String(t.text || "");
+  const frames = Array.isArray(t.frames) ? t.frames.filter(f => watchDataUrlParts(f && f.dataUrl)) : [];
+  const video = t.video && t.video.data ? t.video : null;
+  if (format === "gemini") {
+    const parts = [{ text }];
+    if (video) parts.push({ inlineData: { mimeType: video.mimeType || "video/mp4", data: video.data } });
+    for (const f of frames) {
+      const p = watchDataUrlParts(f.dataUrl);
+      parts.push({ text: `[${watchFmtTime(f.t)}]` }, { inlineData: { mimeType: p.mimeType, data: p.data } });
+    }
+    return { role: "user", parts };
+  }
+  const content = [{ type: "text", text }];
+  if (video && format !== "anthropic") {
+    const url = "data:" + (video.mimeType || "video/mp4") + ";base64," + video.data;
+    const style = t.style || "image_url";
+    if (style === "video_url") content.push({ type: "video_url", video_url: { url } });
+    else if (style === "file") content.push({ type: "file", file: { filename: String(t.fileName || "video.mp4"), file_data: url } });
+    else content.push({ type: "image_url", image_url: { url } });
+  }
+  for (const f of frames) {
+    const p = watchDataUrlParts(f.dataUrl);
+    content.push({ type: "text", text: `[${watchFmtTime(f.t)}]` });
+    content.push(format === "anthropic"
+      ? { type: "image", source: { type: "base64", media_type: p.mimeType, data: p.data } }
+      : { type: "image_url", image_url: { url: f.dataUrl } });
+  }
+  return { role: "user", content };
+}
+/** 挂到请求末尾：最后一条已经是用户消息就并进去（user/model 交替不被破坏），否则新起一条。 */
+function watchAppendToWire(history, message, format) {
+  if (!Array.isArray(history) || !message) return false;
+  const last = history[history.length - 1];
+  if (last && last.role === "user") {
+    const merged = { ...last };
+    if (format === "gemini") merged.parts = [...(Array.isArray(last.parts) ? last.parts : []), ...(message.parts || [])];
+    else {
+      const prev = typeof last.content === "string" ? (last.content.trim() ? [{ type: "text", text: last.content }] : [])
+        : Array.isArray(last.content) ? last.content : [];
+      merged.content = [...prev, ...(message.content || [])];
+    }
+    history[history.length - 1] = merged;
+  } else history.push(message);
+  return true;
+}
+/** 读模型回的 JSON：容忍 <think>、代码块、前后多余文字、[记忆:] 标记、"01:05" 形式的时间。 */
+function watchParseReactions(raw, duration) {
+  let text = String(raw || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/```(?:json)?/gi, "").trim();
+  text = text.replace(/\[(?:记忆|人物|贴纸|提醒|搜索|联网|存档)[:：][^\]]*\]/g, "");
+  const d = Number(duration) || 0;
+  let data = null;
+  const tryParse = (s) => { try { return JSON.parse(s); } catch (_) { return null; } };
+  const objStart = text.indexOf("{"), arrStart = text.indexOf("[");
+  if (objStart >= 0 && (arrStart < 0 || objStart < arrStart)) data = tryParse(text.slice(objStart, text.lastIndexOf("}") + 1));
+  if (!data && arrStart >= 0) data = tryParse(text.slice(arrStart, text.lastIndexOf("]") + 1));
+  if (!data) {
+    // 宽松兜底：逐条找 {"t":..,"text":".."}
+    const list = [];
+    const re = /\{\s*"t"\s*:\s*"?([\d.:]+)"?\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}/g;
+    let m;
+    while ((m = re.exec(text))) list.push({ t: m[1], text: tryParse('"' + m[2] + '"') || m[2] });
+    if (list.length) data = { reactions: list };
+  }
+  const arr = Array.isArray(data) ? data : Array.isArray(data?.reactions) ? data.reactions : [];
+  const seen = new Set();
+  const reactions = arr.map(item => {
+    const t = watchParseTime(item?.t ?? item?.time ?? item?.ts);
+    const say = String(item?.text ?? item?.say ?? item?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    return { t: d > 0 ? Math.min(Math.max(0, t), d) : Math.max(0, t), text: say };
+  }).filter(r => Number.isFinite(r.t) && r.text && !seen.has(r.t + "|" + r.text) && seen.add(r.t + "|" + r.text))
+    .sort((a, b) => a.t - b.t)
+    .map(r => ({ t: Math.round(r.t * 10) / 10, text: r.text }));
+  const summary = typeof data?.summary === "string" ? data.summary.trim().slice(0, 400) : "";
+  return { ok: reactions.length > 0, reactions, summary };
+}
+/** 停下来聊天时，取离当前时间最近的几帧（按时间排序）。 */
+function watchNearbyFrames(frames, t, maxCount, windowSec) {
+  const n = Math.max(1, Number(maxCount) || 3);
+  const w = Number(windowSec) || 8;
+  return (frames || []).filter(f => f && Math.abs(f.t - t) <= w)
+    .sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t)).slice(0, n)
+    .sort((a, b) => a.t - b.t);
+}
+/** 这一刻该冒出来的反应：上一次播放位置 → 现在之间（跳着拖进度时不补发一大堆）。 */
+function watchDueReactions(reactions, fromT, toT) {
+  if (!(toT >= fromT) || toT - fromT > 1.6) return [];
+  return (reactions || []).filter(r => r.t > fromT && r.t <= toT);
+}
+/** 一起看错误后要不要改走抽帧：手动停止 / Key 不对 不改；其余（400/413/415/422/中转报错/没读出 JSON）都改。 */
+function watchShouldFallback(error) {
+  if (!error) return true;
+  if (error.name === "AbortError") return false;
+  const msg = String(error.message || error);
+  if (/HTTP\s*(401|403)\b|\b(401|403)\b.*(key|Key|密钥|鉴权|unauthor)/i.test(msg)) return false;
+  return true;
+}
+/** 存进聊天的那条记录（她这边）：绝对日期 + 片名 + 他边看边说 + 暂停时聊的。 */
+function watchRecordText(o) {
+  const opts = o || {};
+  const when = typeof tlAbsDate === "function" ? tlAbsDate(opts.startedAt || Date.now(), { time: true, now: opts.now }) : "";
+  const head = `🎬 一起看了《${String(opts.title || "一段视频").slice(0, 80)}》${when ? "（" + when + "，" : "（"}时长 ${watchFmtTime(opts.duration)}${opts.watchedTo != null && opts.watchedTo < (opts.duration || 0) - 3 ? "，看到 " + watchFmtTime(opts.watchedTo) : ""}）`;
+  const lines = [head];
+  const rs = (opts.reactions || []).filter(r => opts.watchedTo == null || r.t <= opts.watchedTo + 1);
+  if (rs.length) {
+    let budget = 700;
+    const picked = [];
+    for (const r of rs) { const line = `${watchFmtTime(r.t)} ${r.text}`; if (budget - line.length < 0) break; budget -= line.length; picked.push(line); }
+    lines.push("你边看边说：" + picked.join("｜") + (picked.length < rs.length ? "…" : ""));
+  }
+  const ex = (opts.exchanges || []).slice(0, 6);
+  if (ex.length) lines.push("看的时候聊的：" + ex.map(x => `（${watchFmtTime(x.t)}）我：${String(x.user).slice(0, 80)} 你：${String(x.reply).slice(0, 120)}`).join("｜"));
+  return lines.join("\n").slice(0, 1800);
+}
+/** 看完后的感想请求（纯文字，不再发视频）。 */
+function watchSummaryPrompt(o) {
+  const opts = o || {};
+  return [
+    "【一起看·看完了（系统提供）】",
+    `你们刚一起看完《${String(opts.title || "这一集").slice(0, 80)}》${opts.watchedTo != null && opts.watchedTo < (opts.duration || 0) - 3 ? "（看到 " + watchFmtTime(opts.watchedTo) + " 停下了）" : ""}。`,
+    opts.record ? "这次的记录：\n" + String(opts.record).slice(0, 1800) : "",
+    "用你自己的口吻跟她说说看完的感想，可以接着刚才聊的、调侃她的反应、或者问她下一集要不要接着看。2–4 句，正常聊天回复，不要 JSON。",
+  ].filter(Boolean).join("\n");
+}
+/* watch-together:end */
 async function streamChatOnce(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null, layoutOverride = "") {
   try { window.__jycMark?.("等待/接收回复"); } catch (_) {}
   const settings = requestSettings || chatRuntimeSettings();
@@ -13860,6 +14131,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   if (window.__jycSensorPrompt && !rpProject && !currentConv()?.phone) { addTurnContext(window.__jycSensorPrompt); window.__jycSensorPrompt = ""; }
   if (pendingSearchContext) addTurnContext(pendingSearchContext);
   if (pendingReadingContext) addTurnContext(pendingReadingContext);
+  if (typeof pendingWatchContext !== "undefined" && pendingWatchContext) addTurnContext(pendingWatchContext);   // 1.0.73 一起看：看完后那轮
   if (settings.notionEnabled && settings.notionToken && settings.notionPageId) {
     const pages = (settings.notionPages || []).map(p => p.title).filter(Boolean);
     const pagesLine = pages.length
@@ -14091,6 +14363,8 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     if (lastRole === "assistant") history.push({ role: "user", content: dispatch });
     else if (lastRole === "model") history.push({ role: "user", parts: [{ text: dispatch }] });
   }
+  // 1.0.73 一起看：视频 / 按时间点的帧 + 说明挂在请求最后的用户消息上（只在请求副本，存储不变），本轮背景接在它后面。
+  if (typeof pendingWatchTurn !== "undefined" && pendingWatchTurn) { try { watchAppendToWire(isGemini ? body.contents : body.messages, watchWireMessage(isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai", pendingWatchTurn), isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (error) { console.warn("[watch] wire skipped", error); } }
   // 1.0.66 本轮背景：接在最新一条用户消息末尾（在客人/相册尾巴、共演调度之后，配图之前）。只改请求副本。
   addTurnContext(temporaryPlotTurnText);
   const turnContextText = joinTurnContext(turnContextParts);
@@ -14134,7 +14408,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // role-tools uses a request-only non-streaming branch for OpenAI-compatible
   // channels. If discovery/capability/call fails, return null and keep the normal
   // streaming path below so ordinary chat is never blocked.
-  if (!isAnthropic && !isGemini && settings.toolsKey && settings.toolsUrl) {
+  if (!isAnthropic && !isGemini && settings.toolsKey && settings.toolsUrl && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)) {
     const toolResult = await runRoleTools(body, url, headers, (active) => { if (active) showToast("正在查资料…", 2200); });
     if (toolResult && toolResult.text) {
       onDelta(toolResult.text);
@@ -14147,7 +14421,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // role-relay is deliberately limited to the ordinary main-chat request.
   // Roleplay/theatre, guest turns and group dispatches must remain direct and
   // isolated. A rejected relay start returns null and uses the existing path.
-  if (!rpProject && !guestTurn && !speaker && !isGemini) {
+  if (!rpProject && !guestTurn && !speaker && !isGemini && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)) {   // 1.0.73：一起看（视频/帧很大）直连，不走中继
     // 1.0.15：中继边跑边把字传回来，这里直接一段段显示；锁屏断开回来后再用 /result 补齐剩下的。
     let shown = "", relayFirstAt = 0;
     const relayed = await relayCall(url, headers, body, "主聊天", (piece) => { if (!relayFirstAt) { relayFirstAt = performance.now(); markToken(piece); } shown += piece; onDelta(piece); });
@@ -14395,7 +14669,8 @@ async function streamChat(onDelta, onReasoning, requestSettings = null, speaker 
   } catch (error) { failure = error; }
   const outcome = lastStreamOutcome;
   const aborted = (failure && failure.name === "AbortError") || !!(abortController && abortController.signal && abortController.signal.aborted);
-  const reason = aborted || !outcome ? "" : promptLayoutFallbackReason(outcome, !!failure, visible);
+  // 1.0.73：一起看的原生视频被拒时不换排布重传一遍大视频，交给一起看自己降级到抽帧。
+  const reason = aborted || !outcome || (typeof pendingWatchTurn !== "undefined" && pendingWatchTurn && pendingWatchTurn.video) ? "" : promptLayoutFallbackReason(outcome, !!failure, visible);
   if (!reason) { if (failure) throw failure; return result; }
   markPromptLayoutLegacy(outcome.base, outcome.model);
   try { console.warn("[prompt-layout] 省钱排布失败（" + reason + "），改用稳妥排布重试一次", failure ? String(failure.message || failure) : ""); } catch (_) {}
@@ -15764,6 +16039,16 @@ function imageMemoTailMessage(list) {
   if (!imageMemoTarget(list)) return null;
   const turn = currentImageTurn(list);
   return turn[turn.length - 1] || null;
+}
+// 1.0.73 读图格式：真实 MIME 以 dataUrl 头为准，其次存的 mediaType，最后 jpeg；只收 image/*（防止把 text/plain 之类当图片 MIME 发出去）。
+function imageWireMime(part) {
+  const detected = /^data:([^;,]+)/i.exec(String(part?.dataUrl || ""))?.[1] || "";
+  const stored = String(part?.mediaType || "");
+  if (/^image\//i.test(detected)) return detected.toLowerCase();
+  if (/^image\//i.test(stored)) return stored.toLowerCase();
+  if (/\.png(\?|$)/i.test(String(part?.dataUrl || ""))) return "image/png";
+  if (/\.webp(\?|$)/i.test(String(part?.dataUrl || ""))) return "image/webp";
+  return "image/jpeg";
 }
 /* image-memo:end */
 /* song-pick:start — v359 他自己点歌：[点歌:歌名]（也认【】［］和全角冒号），只给应用看 */
@@ -20152,7 +20437,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.72";
+const APP_VERSION = "1.0.73";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -24693,6 +24978,7 @@ async function init() {
       else if (act === "location") shareLocation();
       else if (act === "gift") window.dispatchEvent(new CustomEvent("jyc:gifts-open"));
       else if (act === "nudge") triggerBedsideNudge();
+      else if (act === "watch") window.dispatchEvent(new CustomEvent("jyc:watch-open"));   // 1.0.73 一起看
       if (act !== "image" && act !== "file") $("plus-menu").classList.remove("show");
     };
   });
@@ -25077,6 +25363,65 @@ function resolveReadingChat(ref) {
   };
 }
 
+// 1.0.73 一起看：src/watch-together.js 的界面通过这座桥调模型和写聊天。请求走完整的 streamChat（角色卡、记忆召回、缓存排布、
+// Gemini 稳妥模式、时间标记都照常），视频/帧只挂在请求副本最后一条用户消息上，存储里永远没有视频。
+const WATCH_CAPS_KEY = "jyc_watch_video_caps";
+window.JYCWatchBridge = {
+  toast: showToast,
+  names() { return { ai: String(settings.aiName || "他").trim() || "他", user: String(settings.userName || "我").trim() || "我" }; },
+  channel() {
+    const profile = conversationProvider();
+    const provider = String(settings.provider || profile?.provider || "openai");
+    const base = String(settings.baseUrl || DEFAULTS[provider]?.baseUrl || "").replace(/\/+$/, "");
+    const model = conversationModel();
+    return { provider, base, model, name: profile?.name || "当前接口", key: base + "|" + model };
+  },
+  cap(key) { try { return (JSON.parse(localStorage.getItem(WATCH_CAPS_KEY) || "{}") || {})[key] || ""; } catch (_) { return ""; } },
+  setCap(key, value) {
+    try {
+      const all = JSON.parse(localStorage.getItem(WATCH_CAPS_KEY) || "{}") || {};
+      if (value) all[key] = value; else delete all[key];
+      localStorage.setItem(WATCH_CAPS_KEY, JSON.stringify(all));
+    } catch (_) {}
+  },
+  busy() { return !!(abortController || replyBooting); },
+  ready() {
+    if (!settings.apiKey) { openSettings(true); throw new Error("先在设置里填好 API Key"); }
+    if (!currentConv()) throw new Error("先打开一个聊天窗口");
+  },
+  /** turn = { text, video?:{mimeType,data}, frames?:[{t,dataUrl}], style?, fileName? } → 他回的可见文字 */
+  async ask(turn) {
+    if (abortController || replyBooting) throw new Error("他还在回复上一条消息，等他说完再一起看");
+    this.ready();
+    pendingWatchTurn = turn;
+    let text = "";
+    try {
+      await streamChat((delta) => { if (delta) text += delta; }, () => {}, null, null, null, null);
+      return { text: visibleAssistantText(text) || String(text || "").trim(), usage: lastCallUsage || null };
+    } finally {
+      pendingWatchTurn = null;
+      abortController = null;
+    }
+  },
+  stop() { try { abortController?.abort(); } catch (_) {} },
+  /** 看完：在当前窗口存一条「一起看了《…》」记录（她这边），再让他说感想（有现成的就直接用）。 */
+  async finish({ record, summary, summaryPrompt, meta }) {
+    const conv = currentConv();
+    if (!conv) return;
+    const now = Date.now();
+    const userMsg = { id: uid(), role: "user", content: String(record || ""), ts: now, watchTogether: { ...(meta || {}), kind: "record" } };
+    messages.push(userMsg);
+    if (summary) {
+      messages.push({ id: uid(), role: "assistant", content: String(summary), ts: now + 1, watchTogether: { kind: "summary" } });
+      saveConversations(); renderMessages(); touchConversation(); jumpToBottom(); markSeen();
+      return;
+    }
+    saveConversations(); renderMessages(); touchConversation(); jumpToBottom(); markSeen();
+    if (abortController || replyBooting) return;
+    pendingWatchContext = String(summaryPrompt || "");
+    try { await generateReply(); } finally { pendingWatchContext = ""; }
+  },
+};
 window.JYCReadingBridge = {
   dbGet,
   dbPut,
@@ -26458,6 +26803,7 @@ if ("serviceWorker" in navigator) {
 <script type="module" src="./src/rp-evicted-recall.js"></script>
 <script type="module" src="./src/rp-group.js"></script>
 <script type="module" src="./src/gifts.js"></script>
+<script type="module" src="./src/watch-together.js"></script>
 <script type="module" src="./src/dashboard.js"></script>
 <script type="module" src="./src/liquid-glass.js"></script>
 <script>

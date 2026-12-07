@@ -7,8 +7,8 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 const grey = readFileSync(new URL('../src/theme-greynote.css', import.meta.url), 'utf8')
 const frost = readFileSync(new URL('../src/theme-frostnote.css', import.meta.url), 'utf8')
 
-assert.ok(html.includes('const APP_VERSION = "1.0.72"'), 'app version bumped')
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v473";'), 'service worker bumped')
+assert.ok(html.includes('const APP_VERSION = "1.0.73"'), 'app version bumped')
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v474";'), 'service worker bumped')
 
 // ---- 浅灰信笺不变 ----
 const greyHash = createHash('sha256').update(grey).digest('hex')

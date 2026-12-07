@@ -19,7 +19,8 @@ assert.match(html, /base:\s*modelUrl/);
 assert.match(html, /key:\s*headers\.authorization/);
 assert.match(html, /relayCall\(url, headers, requestBody, \"工具回合\"\)/);
 assert.match(html, /relayCall\(url, headers, body, "主聊天", /);
-assert.match(html, /if \(!rpProject && !guestTurn && !speaker && !isGemini\)/);
+// 1.0.73：一起看（视频/帧）的那一轮直连，不走中继。
+assert.match(html, /if \(!rpProject && !guestTurn && !speaker && !isGemini && !\(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn\)\)/);
 assert.match(html, /relayRecoverPending\(\)/);
 assert.match(html, /extractMemorySaves\(msg\.content, sourceId\)/);
 assert.match(html, /stripGateTags\(msg\.content\)/);
