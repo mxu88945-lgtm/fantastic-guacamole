@@ -12067,7 +12067,11 @@ function tlDayMarker(ts, now) {
   const abs = tlAbsDate(ts, { time: true, now });
   return abs ? "〔" + abs + "〕" : "";
 }
-const TL_DAY_MARKER_RE = /^\s*〔(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: 周[日一二三四五六])?(?: \d{1,2}:\d{2})?〕[ \t]*\n?/;
+const TL_DAY_MARKER_RE = /^\s*〔(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: 周[日一二三四五六])?(?: \d{1,2}:\d{2})?(?:·你主动发的)?〕[ \t]*\n?/;
+function tlProactiveMarker(ts, now) {
+  const abs = tlAbsDate(ts, { time: true, now });
+  return abs ? "〔" + abs + "·你主动发的〕" : "";
+}
 function tlStripDayMarker(value) {
   return typeof value === "string" ? value.replace(TL_DAY_MARKER_RE, "") : value;
 }
@@ -12602,8 +12606,11 @@ function hasReferenceAttachment(message) {
 function historyDayMarkersFor(source) {
   if (typeof tlHistoryDayMarkers !== "function") return new Map();
   if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) return new Map();
-  return tlHistoryDayMarkers(source, m => m.role === "reminder" || m._compactedBy || m._summary || m._event || m._rpMemoryInjection
+  const markers = tlHistoryDayMarkers(source, m => m.role === "reminder" || m._compactedBy || m._summary || m._event || m._rpMemoryInjection
     || (typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m)));
+  // 2026-12-08：他主动发的消息（定时唤醒/推送）开头加〔12月8日 周二 15:02·你主动发的〕，他知道那句是哪天几点自己找她的、她隔了多久才回。只用绝对时间，不破坏缓存。
+  if (typeof tlProactiveMarker === "function") for (const m of source || []) if (m && m.role === "assistant" && m.proactive && !m._compactedBy && !markers.has(m)) { const mk = tlProactiveMarker(m.ts); if (mk) markers.set(m, mk); }
+  return markers;
 }
 function apiMessagesFor(isAnthropic, sourceMessages) {
   const out = [];
@@ -14211,10 +14218,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // system 逐字节稳定。顺序保持原来在 system 里的先后；临时剧情仍放最后。
   const turnContextParts = [];
   // 1.0.67 稳妥排布：不收尾巴，原地接进 system（就是 1.0.65 那一行的位置和写法）。
+  const legacyTurnParts = [];   // 2026-12-08 唤醒快照：稳妥排布里接进 system 的每轮内容，快照时剥掉
   const addTurnContext = (text) => {
     text = String(text || "").trim();
     if (!text) return;
-    if (legacyLayout) systemText = systemText ? systemText + "\n\n" + text : text;
+    if (legacyLayout) { systemText = systemText ? systemText + "\n\n" + text : text; legacyTurnParts.push(text); }
     else turnContextParts.push(text);
   };
   const globalPresetText = buildGlobalPromptPresetText();
@@ -14485,6 +14493,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     let filmNote = "";
     try { filmNote = globalThis.JYCFilm.instruction(activeSpeaker?.name || "他", settings.userName || "她"); } catch (_) { filmNote = ""; }
     if (filmNote) systemText = `${systemText}\n\n${filmNote}\n\n${globalThis.JYCFilm.REMINDER.replace("【剧场美化卡】", "【剧场美化卡｜" + String(activeSpeaker?.name || "你") + "这一条也要写】")}`;
+  }
+  // 2026-12-08 定时唤醒：记下这一轮主聊天的稳定 system（和正常聊天逐字同一份）+ 按话题召回的记忆，
+  // 聊完同步给 role-wake，他「醒来」时用同一个人设和记忆，而不是一份 6000 字的摘要。只在主聊天本人这一轮。
+  if (!rpProject && !guestTurn && !speaker && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn) && typeof wakeCaptureSnapshot === "function") {
+    try { wakeCaptureSnapshot({ conv: currentConv(), systemText, legacyTurnParts, legacyLayout, memoryTurnText: legacyLayout ? "" : (boundedMemory?.turnText ?? boundedMemory?.text ?? "") }); } catch (_) {}
   }
   let url, headers, body;
   if (isAnthropic) {
@@ -19390,6 +19403,68 @@ async function scheduleWakeCalls(wakes) {
   }
 }
 function barkStopRinging() { if (barkReady()) barkPost("/bark/cancel", { onlyFired: true }).catch(() => {}); }
+/* wake-package:start */
+// 2026-12-08 定时唤醒像真的醒来：以前 role-wake 只收到「人设前 6000 字 + 最近 8 句无时间的摘要」，
+// 服务器用一条 user 指令「请判断现在是否真的想主动找用户。想发就只写一两句」去问另一个模型 → 客服腔。
+// 现在聊完同步 wake 包：和正常聊天逐字同一份的稳定 system、带时间戳的近期原文（标出哪些是他主动发的）、
+// 这一轮按话题召回的记忆；醒来时服务器在最后一条用户位接上「此刻几点 / 她上一条多久前说了什么 / 上次主动找她回没回」，他自己决定说什么或 [不发]。
+var WAKE_HISTORY_LIMIT = 40, WAKE_HISTORY_CHARS = 24000, WAKE_TEXT_CHARS = 1200, WAKE_SYSTEM_CHARS = 80000, WAKE_MEMORY_CHARS = 8000;
+var wakeSnapshot = null;
+function wakeStripLegacyParts(systemText, parts) {
+  let out = String(systemText || "");
+  for (const part of (parts || []).slice().reverse()) {
+    const needle = "\n\n" + part;
+    const i = out.lastIndexOf(needle);
+    if (i >= 0) out = out.slice(0, i) + out.slice(i + needle.length);
+    else if (out.startsWith(part)) out = out.slice(part.length).replace(/^\n\n/, "");
+  }
+  return out;
+}
+function wakeCaptureSnapshot({ conv, systemText, legacyTurnParts, legacyLayout, memoryTurnText }) {
+  if (!conv || !systemText) return null;
+  const system = legacyLayout ? wakeStripLegacyParts(systemText, legacyTurnParts) : String(systemText);
+  wakeSnapshot = { convId: conv.id, roleId: String(conv.roleId || ""), at: Date.now(), system: system.slice(0, WAKE_SYSTEM_CHARS), memory: String(memoryTurnText || "").trim().slice(0, WAKE_MEMORY_CHARS) };
+  return wakeSnapshot;
+}
+function wakeHistoryRows(conv) {
+  const list = (conv?.messages || []).filter(m => isChatContentMessage(m) && !m._compactedBy && !(typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m)));
+  const rows = []; let used = 0;
+  for (let i = list.length - 1; i >= 0 && rows.length < WAKE_HISTORY_LIMIT; i--) {
+    const m = list[i];
+    let text = String(stripTurnContext(messageText(m)) || "").trim();
+    if (!text && messageImages(m).length) text = "（发了一张图片）";
+    if (!text) continue;
+    text = text.slice(0, WAKE_TEXT_CHARS);
+    if (used + text.length > WAKE_HISTORY_CHARS && rows.length) break;
+    used += text.length;
+    rows.unshift({ role: m.role, text, ts: Number(m.ts) || 0, ...(m.role === "assistant" && m.proactive ? { proactive: true } : {}) });
+  }
+  return rows;
+}
+/** → { pkg, lastUserAt }；没有快照（这次会话还没在主聊天回过）就用角色卡本身当 system。 */
+function wakeBuildPackage(conv) {
+  if (!conv) return null;
+  const snap = wakeSnapshot && (wakeSnapshot.convId === conv.id || (wakeSnapshot.roleId && wakeSnapshot.roleId === String(conv.roleId || ""))) ? wakeSnapshot : null;
+  const role = (settings.roles || []).find(r => r.id === conv.roleId) || activeRole();
+  const system = snap ? snap.system : [settings.systemPrompt || role?.systemPrompt || "", typeof TL_TIME_RULE === "string" ? TL_TIME_RULE : ""].filter(Boolean).join("\n\n").slice(0, WAKE_SYSTEM_CHARS);
+  const history = wakeHistoryRows(conv);
+  const lastUser = history.slice().reverse().find(r => r.role === "user");
+  return { pkg: { v: 2, system, history, memory: snap ? snap.memory : "", facts: { userName: settings.userName && settings.userName !== "你" ? settings.userName : "" }, syncedAt: Date.now() }, lastUserAt: lastUser?.ts || 0 };
+}
+function wakeIsSkipText(text) {
+  const s = String(text || "").trim();
+  return !s || /^[\[【〔(（]?\s*(?:不发|NO_SEND|SKIP)\s*[\]】〕)）]?\s*[。.!！]?$/i.test(s);
+}
+var WAKE_PUSH_RULE = "【你自己想找她的时候】有时是你自己空下来想起她、主动给她发消息，不是在回复她。先看最近聊天每句前的时间和现在的时间：她上一条是多久前、说要去做什么（睡觉、上班、吃饭、洗澡），这时候她大概在干嘛。像平时随手发消息一样说：一句碎碎念、你自己在干嘛、接着之前没聊完的、饭点或深夜提一句都行，多数时候一两句。绝对不要客服腔：不说「有什么可以帮你」「需要我做什么」「有需要随时找我」「我一直都在」；不复述、不总结之前聊过的；她没回你上一条主动消息就别连着追问。";
+function wakeTimedRecent(conv) {
+  const rows = wakeHistoryRows(conv).slice(-12);
+  if (!rows.length) return "（此前没有可用对话片段）";
+  return rows.map(r => {
+    const when = typeof tlAbsDate === "function" && r.ts ? "〔" + tlAbsDate(r.ts, { time: true }) + (r.proactive ? "·你主动发的" : "") + "〕" : "";
+    return when + (r.role === "user" ? userRef() : (settings.aiName || "TA")) + "：" + r.text.slice(0, 400);
+  }).join("\n");
+}
+/* wake-package:end */
 function roleWakeReady() { const cfg = roleWakeConfig(); return cfg.enabled && /^https:\/\//i.test(cfg.url) && !!cfg.key; }
 function roleWakeHeaders(cfg) { return { Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" }; }
 function roleWakeRoleId(conv) { return String(conv?.roleId || settings.activeRoleId || activeRole()?.id || "main"); }
@@ -19405,8 +19480,11 @@ async function roleWakeSyncAfterChat() {
   if (!conv) return;
   const summary = roleWakeSummary(conv);
   const push = pushReady() ? { pushDevice: pushDevice(), pushUrl: location.href.split("#")[0] } : {};
+  // 2026-12-08：多带 wake 包（稳定 system + 带时间的近期原文 + 召回记忆），旧字段照旧（旧版服务器只认摘要）。
+  let wake = null; try { wake = typeof wakeBuildPackage === "function" ? wakeBuildPackage(conv) : null; } catch (_) { wake = null; }
+  const lastUserAt = wake?.lastUserAt || 0;
   try {
-    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push }) });
+    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}) }) });
   } catch (_) {}
 }
 async function roleWakePullInbox() {
@@ -19421,7 +19499,10 @@ async function roleWakePullInbox() {
     if (!Array.isArray(body.messages)) return;
     let added = 0;
     for (const item of body.messages) {
-      if (appendProactiveMessage(conv, stripGateTags(String(item.text || "")), { wakeId: item.id || "", proactiveSource: "role-wake" })) added++;
+      const text = stripGateTags(String(item.text || ""));
+      if (typeof wakeIsSkipText === "function" && wakeIsSkipText(text)) continue;   // 2026-12-08：他决定这次不发
+      const msg = appendProactiveMessage(conv, text, { wakeId: item.id || "", proactiveSource: "role-wake" });
+      if (msg) { if (Number(item.ts) > 0 && Number(item.ts) <= Date.now() + 60000) msg.ts = Number(item.ts); added++; }   // 用他真正发的时间（以前是拉取时刻）
     }
     if (added) { saveConversations(); if (currentId === conv.id) { messages = conv.messages; renderMessages(); jumpToBottom(); } }
   } catch (_) {}
@@ -19448,7 +19529,10 @@ function pushSyncContext() {
     const continuity = rollingSummaryPrompt(conv.messages); if (continuity) sys += "\n\n" + continuity;
     const cyc = cycleSystemNote(); if (cyc) sys += "\n\n" + cyc;
     const diary = privateDiaryPrompt(role, false, ""); if (diary) sys += "\n\n" + diary;
-    pushPost("/context", { perDay, system: sys.slice(-16000), recent: recentConversationForMailbox(conv).slice(-5000),
+    // 2026-12-08：推送服务（push.zhouweiweihome.top，代码不在仓库）自己拼主动消息的提示词，改不到；
+    // 这里至少把近况改成带绝对时间的原文、system 末尾加「自己醒着时怎么说话」的规则（不给 [不发]，那边可能原样推出去）。
+    sys += "\n\n" + WAKE_PUSH_RULE;
+    pushPost("/context", { perDay, system: sys.slice(-16000), recent: (typeof wakeTimedRecent === "function" ? wakeTimedRecent(conv) : recentConversationForMailbox(conv)).slice(-5000),
       name: settings.aiName || "顾祁砚", conv: conv.id, url: location.href.split("#")[0] }).catch(() => {});
   } catch (e) { console.warn("push context failed", e); }
 }
@@ -19463,7 +19547,9 @@ async function pushPullInbox() {
     for (const m of list) {
       const conv = conversations.find(c => c.id === m.conv) || latestRoleConversation();
       if (!conv) break;
-      const msg = appendProactiveMessage(conv, typeof stripGateTags === "function" ? stripGateTags(String(m.text || "")) : m.text, { wakeId: m.id || "", proactiveSource: "role-wake" });
+      const pushText = typeof stripGateTags === "function" ? stripGateTags(String(m.text || "")) : m.text;
+      if (typeof wakeIsSkipText === "function" && wakeIsSkipText(pushText)) { done.push(m.id); continue; }
+      const msg = appendProactiveMessage(conv, pushText, { wakeId: m.id || "", proactiveSource: "role-wake" });
       if (msg) { msg.ts = m.ts || msg.ts; done.push(m.id); }
     }
     if (done.length) { saveConversations(); await pushPost("/ack", { ids: done }); }
@@ -20665,7 +20751,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.74";
+const APP_VERSION = "1.0.75";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

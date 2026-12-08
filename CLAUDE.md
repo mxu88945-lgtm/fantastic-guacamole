@@ -1,5 +1,18 @@
 # CLAUDE.md
 
+## 2026-12-08｜定时唤醒像真的醒来（1.0.75，sw v476）
+- 她反馈：定时唤醒发的消息只会看上下文回一条像客服的话，不像真的醒来、看了时间再决定说什么。
+- 根因（代码层面）：主动消息有两条来源，都在服务器端拼提示词。① role-wake（仓库 mxu88945-lgtm/role-wake，wake.zhouweiweihome.top，「他自己的小心思」）：`askModel` 只发**一条 user 消息**「这是后台唤醒判断…请判断现在是否真的想主动找用户。想发就只写一两句角色口吻的消息」——任务指令放在用户位、没有 system；人设是 App `roleWakeSummary` 拼的「角色卡+记忆」**前 6000 字**摘要；近况是最近 8 句、每句 220 字、**没有任何时间**；不知道她上一条是多久前、上次主动发的是什么、她回没回；max_tokens 180、10 秒超时。模型自然把它当成一道题去「回应指令」→ 总结式客服问候。② 推送服务 push.zhouweiweihome.top 的「💌 他会主动来找你」（每天 N 条）：提示词在那台 worker 里，**代码不在任何仓库**，改不到；App 只给它 `system`（`settings.systemPrompt`+核心记忆+连续性…，`slice(-16000)` 取的是尾巴）和无时间的最近 8 句。③ 另外 role-wake 收件箱插入的消息 ts 用的是**拉取时刻**而不是他发的时刻（推送收件箱是对的）。
+- 修（App 侧，段 `/* wake-package:start */…/* wake-package:end */`，在 roleWakeReady 前）：
+  - `streamChatOnce` 在 system 定稿后、组 body 前调 `wakeCaptureSnapshot`（只在主聊天本人这一轮：非剧场/客人/共演/一起看）：省钱排布 = 请求里逐字同一份 systemText；稳妥排布 = systemText 剥掉这一轮 addTurnContext 接进去的每轮内容（`legacyTurnParts`，当前时间等，免得醒来时带着过期时间）；另存本轮按话题召回的记忆（`boundedMemory.turnText`，稳妥排布时记忆已在 system 里）。
+  - `wakeBuildPackage(conv)`：`{ v:2, system, history:[{role,text,ts,proactive?}] ≤40 句/≤24000 字（图片写占位、剥本轮背景）, memory ≤8000, facts.userName }`；这次会话还没在主聊天回过（没快照）→ 角色卡 + TL_TIME_RULE。`roleWakeSyncAfterChat` 多带 `wake` 和 `lastUserAt`，旧字段 personaSummary/recentSummary 照旧（旧服务器只认它们）。**隐私变化**：以前只同步摘要，现在会把最近 ≤40 句原文 + 完整稳定 system 发到她自己的 role-wake worker（KV 里存一份）。
+  - 收件箱：`wakeIsSkipText`（[不发]/NO_SEND 等）直接丢；role-wake 消息 `msg.ts = item.ts`（他真正发的时间）。推送收件箱也丢 skip 文本。
+  - 正常聊天历史：`historyDayMarkersFor` 给他主动发的消息加 `〔12月8日 周二 09:30·你主动发的〕`（`tlProactiveMarker`，绝对时间 → 每轮一样不破坏缓存；`TL_DAY_MARKER_RE` 认这个后缀，照抄会被剥掉）。她回主动消息时他知道那句是几点自己发的、她隔了多久才回。主动消息本来就在主聊天里，照常进提炼/记忆。
+  - 推送服务（改不到它的提示词）：`pushSyncContext` 的 system 末尾加 `WAKE_PUSH_RULE`（看时间判断、一两句、禁客服腔、不复述；**不给 [不发]**，那边可能原样推出去），recent 换成 `wakeTimedRecent`（每句带〔绝对时间〕、标出主动发的）。
+- 修（worker 侧，role-wake 仓库 `src/wake-prompt.mjs`）：system = App 同步来的稳定 system 原样 + 固定 `WAKE_RULE`（每次唤醒逐字相同）；历史 = 原文（她每天第一条〔日期〕、他主动发的〔日期·你主动发的〕，同 1.0.72 写法）；最后一条用户位只放本轮背景（最后是她的话就接在后面，否则新起一条），他自己的视角：「你这会儿没在和惟惟聊天，是你自己空下来想起她…现在是 12月8日 周二 13:02（下午）。她最后一条是 10:05（3 小时前），说「我去睡个午觉」…你上一次主动找她是…她还没回 / 今天你还没主动找过她…心里最冒头的是想念…想说就直接写，不合适就只写 [不发]」+ 召回记忆。`parseWakeOutput`：剥 think/〔日期〕/方括号标记，[不发] 不发，命中客服腔（有什么可以帮你/需要我做什么/随时找我/我一直在…）也当不发。max_tokens 1200、超时 30 秒、temperature 0.9；记 `lastSentText`、`lastDecisionReason`（/state 可看 wakePackage 大小和上次决定原因）。旧 App 只有摘要也走新排布。
+- **worker 要她自己部署**：role-wake 没有 CI，`cd role-wake && npx wrangler deploy`（需 Cloudflare 登录；KV/路由/LLM 配置都在 wrangler.toml 和 secret 里，不用改）。没部署前：App 新字段被旧 worker 忽略，行为和以前一样（只是 ts 修正、历史标记、推送 rule 已生效）。
+- 回归：新增 `scripts/wake-package-regression.mjs`（40 项：快照逐字/稳妥剥每轮内容、包内容与上限、[不发]、主动标记稳定可剥、推送近况带时间、接线静态检查、同工作区有 role-wake 时和 worker 的 buildWakeMessages 对上）。role-wake 仓库 `test/wake-prompt.test.mjs`。提交前已 `--strip`，不提交 dist/。**未真机验证；worker 未部署；passion gpt-6.2-sol 对新提示词的实际输出没测过。**
+
 ## 2026-12-07｜一起看修四处 + 和主聊天互通（1.0.74，sw v475）
 - 真机（passion「哈基米ep按量」/ enp/gemini-4-carbon）反馈：① HTTP 400 too_many_images；② 他只看帧听不到对白；③ 弹幕从左边切掉、单行省略；④ 暂停后点输入框弹层错位、输入框被键盘挡。另：用户要求陪看和主聊天互通。
 - ① 图片上限：纯函数 `watchTooManyImages` / `watchImageLimitFromError` / `watchNextImageCap`（报错给了上限就用，否则减半）/ `watchFramesPerRequest`（记住的上限 − 历史里已有的图；不知道上限先发 16 张）/ `watchCountWireImages`（streamChatOnce 挂一起看之前数请求里历史已有几张图 → `lastWatchWireInfo.historyImages`，桥的 ask 返回/挂在 error 上）/ `watchBatchFrames` / `watchMergeReactions` / `watchMergeNotes`。抽帧按批发，每批说明带「第 i/n 段 mm:ss–mm:ss」+ 前面已说过的反应（连贯、不重复），summary 只在最后一段；看完一段就先上弹幕。被拒就减半重试、上限按 `baseUrl|model` 记在 `localStorage.jyc_watch_image_caps`。暂停聊带的帧（≤3）也按这个上限，被拒再减。streamChatOnce：一起看那轮 400 且是 too_many_images / 带了音轨 → 不做「最简格式重试」；streamChat：同样不换排布重传（交回一起看自己减图/去音轨）。
