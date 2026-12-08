@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 2026-12-08｜首页不显示精力/困意状态条（1.0.76，sw v477）
+- 她截图：#agency-status-bar 在 header 里，首页 dashboard 打开时也浮在顶部。修：`src/dashboard.css` 加 `body.dashboard-open #agency-status-bar { display:none !important; }`，聊天页照旧。
+
 ## 2026-12-08｜定时唤醒像真的醒来（1.0.75，sw v476）
 - 她反馈：定时唤醒发的消息只会看上下文回一条像客服的话，不像真的醒来、看了时间再决定说什么。
 - 根因（代码层面）：主动消息有两条来源，都在服务器端拼提示词。① role-wake（仓库 mxu88945-lgtm/role-wake，wake.zhouweiweihome.top，「他自己的小心思」）：`askModel` 只发**一条 user 消息**「这是后台唤醒判断…请判断现在是否真的想主动找用户。想发就只写一两句角色口吻的消息」——任务指令放在用户位、没有 system；人设是 App `roleWakeSummary` 拼的「角色卡+记忆」**前 6000 字**摘要；近况是最近 8 句、每句 220 字、**没有任何时间**；不知道她上一条是多久前、上次主动发的是什么、她回没回；max_tokens 180、10 秒超时。模型自然把它当成一道题去「回应指令」→ 总结式客服问候。② 推送服务 push.zhouweiweihome.top 的「💌 他会主动来找你」（每天 N 条）：提示词在那台 worker 里，**代码不在任何仓库**，改不到；App 只给它 `system`（`settings.systemPrompt`+核心记忆+连续性…，`slice(-16000)` 取的是尾巴）和无时间的最近 8 句。③ 另外 role-wake 收件箱插入的消息 ts 用的是**拉取时刻**而不是他发的时刻（推送收件箱是对的）。

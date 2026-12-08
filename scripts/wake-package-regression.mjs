@@ -100,7 +100,7 @@ const pushPull = fnSrc('pushPullInbox')
 ok(pushPull.includes('wakeIsSkipText(pushText)'), 'push inbox also drops skip marker')
 const pushCtx = fnSrc('pushSyncContext')
 ok(pushCtx.includes('WAKE_PUSH_RULE') && pushCtx.includes('wakeTimedRecent(conv)'), 'push context gets rule + timed recent')
-ok(html.includes('const APP_VERSION = "1.0.75"') && sw.includes('const CACHE = "role-chat-cache-v476"'), 'version bumped')
+ok(html.includes('const APP_VERSION = "1.0.76"') && sw.includes('const CACHE = "role-chat-cache-v477"'), 'version bumped')
 
 // ⑦ 和 role-wake worker 对上（同一工作区里有 worker 仓库时才跑）
 const workerPath = new URL('../../role-wake/src/wake-prompt.mjs', import.meta.url)

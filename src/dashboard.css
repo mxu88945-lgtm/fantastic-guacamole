@@ -12,6 +12,8 @@
 }
 
 .home-dashboard[hidden] { display: none; }
+/* 1.0.76：他的精力/困意状态条只属于聊天页，首页不显示 */
+body.dashboard-open #agency-status-bar { display: none !important; }
 .dashboard-scroll {
   height: 100%;
   overflow-y: auto;
