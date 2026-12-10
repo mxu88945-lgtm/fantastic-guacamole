@@ -1,5 +1,13 @@
 # CLAUDE.md
 
+## 2026-12-10｜一起看：拆音轨，iPhone 上他能听到声音（1.0.77，sw v478）
+- 她反馈：iPhone PWA 选本地视频（相机录的/存下来的 .mov/.mp4），他只看帧没声音。原因（**推断，未真机确认**）：1.0.74 抽帧路是把整个视频文件丢给 `decodeAudioData`，iOS Safari 的 decodeAudioData 只收纯音频（m4a/aac/mp3/wav），对 mov/mp4 视频容器多半直接拒 → 一路降级成读字幕。
+- 修：纯函数（index.html 一起看段末尾）`watchMp4BoxHeader`（含 64 位/到结尾）/ `watchMp4Children` / `watchMp4Find` / `watchParseEsds` / `watchParseSoundEntry`（stsd 声音条目 v0/v1/v2，QuickTime 的 esds 在 wave 里也找得到）/ `watchMp4AudioTrack(moov)`（hdlr soun → mdhd timescale + mp4a/esds 的 AudioSpecificConfig + stsz/stsc/stco/co64 → 每个样本 offset/size 和每个 chunk 区间；PCM 老格式样本数 >20 万只记 chunk；fMP4/没音轨/空轨给原因）/ `watchAscInfo`（HE-AAC 取核心 LC）/ `watchAdtsHeader` / `watchAdtsProblem` / `watchAdtsBytes` / `watchMp4ReadRanges`（间隔 <256KB 合并读取）/ `watchMp4SliceSamples` / `watchLpcmFormat`（sowt/twos/raw/in24/in32/fl32/fl64/lpcm）/ `watchLpcmToFloat` / `watchSoundLine`。
+- `src/watch-together.js` `decodeAudioTrack`：mp4/mov/m4v（看扩展名或 MIME）先 `demuxAudio`：顶层 box 逐个读头只把 moov 读进来（≤64MB）→ 找音轨 → PCM 直接转；AAC 只读音频所在字节区间 → 包 ADTS → `decodeAudioData`（路径 demux-adts）→ 不行试 WebCodecs `AudioDecoder`（mp4a.40.x + ASC description，demux-webcodecs）→ 非 AAC（Opus/AC-3/ALAC…）报「音轨编码是 xx，不是 AAC」。拆不了再回到原来的整文件 `decodeAudioData`（direct，桌面浏览器能解）。160MB 上限照旧。返回 `{samples, rate, path}`。
+- 界面：状态下面新加一行 `data-w="sound"`（`.watch-sound`，键盘弹起时收起）：「声音：已听到（直接解码 / 拆音轨 / 拆音轨·WebCodecs / 拆音轨·PCM / 整段视频自带）」或「声音：没听到 — 原因…，改读字幕」/ 转写。解码完先显示「拿到音轨了（…），正在给他…」。🎬 汇总卡最后一行写同一句（`watchRecordText` 新参数 `sound`），`watchTogether` meta 多 `sound`、`audioPath`。渠道之前记了不收音轨 / Claude 渠道也会写原因（以前这种情况原因是空的）。
+- 回归 `watch-together-regression.mjs` 206 → 250：测试里手搓 MP4 和 QuickTime MOV（v1 声音条目 + wave + co64，音频包和视频数据交错）验 soun 轨、ASC、样本偏移、区间合并切片、ADTS 头逐位、HE-AAC、64 位 box、没音轨/fMP4 原因、sowt PCM、状态行、记录行、UI 接线。另在沙盒用 ffmpeg 生成真 mov/mp4（AAC 48k 双声道 / 44.1k 单声道、pcm_s16le）跑解析，包出的 ADTS 用 ffmpeg 完整解码无错、时长对。
+- **未真机验证**：iOS Safari 的 decodeAudioData 是否收 ADTS（预期收；不收会试 WebCodecs，再不行状态行会写原因）；iPhone 杜比视界/HEVC 视频的音轨一般是 AAC，应可拆；passion 中转是否收 `input_audio`（不收会记 no 并在状态行写「渠道不收音轨」）。
+
 ## 2026-12-08｜首页不显示精力/困意状态条（1.0.76，sw v477）
 - 她截图：#agency-status-bar 在 header 里，首页 dashboard 打开时也浮在顶部。修：`src/dashboard.css` 加 `body.dashboard-open #agency-status-bar { display:none !important; }`，聊天页照旧。
 

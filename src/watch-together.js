@@ -77,6 +77,7 @@ function buildOverlay() {
         <button type="button" class="watch-start" data-w="start">开始一起看</button>
       </div>
       <div class="watch-status" data-w="status">正在读取视频…</div>
+      <div class="watch-sound" data-w="sound" hidden></div>
       <div class="watch-progress" data-w="progressWrap" hidden><i data-w="progress"></i></div>
       <details class="watch-said" data-w="said" hidden>
         <summary>他说过的（<b data-w="saidCount">0</b>）</summary>
@@ -101,6 +102,19 @@ function setStatus(text, progress) {
   else { wrap.hidden = false; state.ui.q("progress").style.width = Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%"; }
 }
 
+/** 1.0.77：单独一行写这次声音走的哪条路（她一眼能看出他到底听没听到）。 */
+function setSound(text) {
+  if (!state) return;
+  state.soundLine = text || "";
+  const el = state.ui.q("sound");
+  el.textContent = state.soundLine;
+  el.hidden = !state.soundLine;
+}
+function soundLineNow() {
+  if (!state) return "";
+  const h = state.hearing;
+  return g.watchSoundLine({ heard: h === "audio" || h === "video", path: h === "video" ? "video" : (state.audio && state.audio.path) || "", transcript: h === "transcript", why: state.audioWhy || state.audioDecodeWhy || "" });
+}
 function planFor(prefs) {
   const bridge = g.JYCWatchBridge;
   const ch = bridge.channel();
@@ -379,25 +393,131 @@ function readBase64(file) {
   });
 }
 
-// ---------- 声音：Web Audio 解码视频里的音轨 → 16kHz 单声道 ----------
+// ---------- 声音：解出视频里的音轨 → 16kHz 单声道 ----------
+// 1.0.77：iOS Safari 的 decodeAudioData 不收 .mov/.mp4 视频容器（只收 m4a/mp3/wav 这类纯音频），1.0.74 一直在这里失败。
+// mp4/mov 先自己拆音轨：只读 moov 和音频所在的字节区间 → AAC 包 ADTS 再 decodeAudioData（不行试 WebCodecs AudioDecoder）/
+// PCM 直接转；都不行才回到「整个文件 decodeAudioData」（桌面浏览器能直接解）。
+function decodeBuffer(ctx, buf) {
+  return new Promise((resolve, reject) => {
+    try { const p = ctx.decodeAudioData(buf, resolve, reject); if (p && p.then) p.then(resolve, reject); } catch (e) { reject(e); }
+  });
+}
+async function readBytes(file, start, end) { return new Uint8Array(await file.slice(start, end).arrayBuffer()); }
+/** 顶层 box 一个个读头，找到 moov 就只把它读进来。 */
+async function readMoov(file) {
+  let off = 0;
+  for (let n = 0; n < 400 && off + 8 <= file.size; n++) {
+    const head = await readBytes(file, off, Math.min(file.size, off + 16));
+    const h = g.watchMp4BoxHeader(head, 0, file.size - off);
+    if (!h || h.size <= 0) break;
+    if (h.type === "moov") {
+      if (h.size > 64 * 1048576) throw new Error("moov 太大");
+      return readBytes(file, off, off + h.size);
+    }
+    if (n === 0 && !/^(ftyp|wide|mdat|free|skip|moov|pnot|uuid)$/.test(h.type)) break;
+    off += h.size;
+  }
+  return null;
+}
+async function readItems(file, items) {
+  const ranges = g.watchMp4ReadRanges(items, 262144);
+  const got = [];
+  for (let i = 0; i < ranges.length; i++) {
+    if (!state) throw new Error("停下了");
+    if (ranges.length > 8 && i % 8 === 0) setStatus("拆音轨…", i / ranges.length);
+    got.push({ start: ranges[i].start, bytes: await readBytes(file, ranges[i].start, ranges[i].end) });
+  }
+  return g.watchMp4SliceSamples(items, got);
+}
+async function webCodecsDecode(track, info, packets) {
+  if (typeof AudioDecoder === "undefined") throw new Error("没有 WebCodecs");
+  const config = { codec: "mp4a.40." + (info.sbr ? 5 : info.objectType), sampleRate: track.sampleRate || info.sampleRate, numberOfChannels: info.channels || track.channels || 2, description: track.asc };
+  const sup = await AudioDecoder.isConfigSupported(config).catch(() => null);
+  if (!sup || !sup.supported) throw new Error("WebCodecs 不支持 " + config.codec);
+  const planes = []; let rate = 0, err = null;
+  const dec = new AudioDecoder({
+    output: (d) => {
+      try {
+        rate = d.sampleRate;
+        const ch = Math.min(2, d.numberOfChannels);
+        for (let c = 0; c < ch; c++) { const a = new Float32Array(d.numberOfFrames); d.copyTo(a, { planeIndex: c, format: "f32-planar" }); (planes[c] = planes[c] || []).push(a); }
+      } catch (e) { err = e; } finally { d.close(); }
+    },
+    error: (e) => { err = e; },
+  });
+  dec.configure(config);
+  const step = 1024 / (info.sampleRate || 44100) * 1e6;
+  packets.forEach((p, i) => { if (p.length) dec.decode(new EncodedAudioChunk({ type: "key", timestamp: Math.round(i * step), data: p })); });
+  await dec.flush();
+  try { dec.close(); } catch (_) {}
+  if (err) throw err;
+  if (!planes.length) throw new Error("WebCodecs 没解出声音");
+  const chans = planes.map(list => { const n = list.reduce((s, a) => s + a.length, 0); const out = new Float32Array(n); let o = 0; for (const a of list) { out.set(a, o); o += a.length; } return out; });
+  return { chans, rate };
+}
+/** mp4/mov 拆音轨 → { chans, rate, path }，失败抛出带原因的错误。 */
+async function demuxAudio(file, ctx) {
+  const moov = await readMoov(file);
+  if (!moov) throw new Error("没找到 moov（文件可能不完整）");
+  const track = g.watchMp4AudioTrack(moov);
+  if (track.error) throw new Error(track.error);
+  const pcm = g.watchLpcmFormat(track);
+  if (pcm) {
+    const bytesList = await readItems(file, track.chunks);
+    const parts = bytesList.map(b => g.watchLpcmToFloat(b, pcm));
+    const chans = [];
+    for (let c = 0; c < Math.min(2, pcm.channels); c++) { const n = parts.reduce((s, p) => s + p[c].length, 0); const out = new Float32Array(n); let o = 0; for (const p of parts) { out.set(p[c], o); o += p[c].length; } chans.push(out); }
+    return { chans, rate: track.sampleRate || 48000, path: "demux-pcm" };
+  }
+  if (track.codec !== "mp4a" || (track.oti && track.oti !== 0x40 && track.oti !== 0x66 && track.oti !== 0x67)) {
+    throw new Error(`音轨编码是 ${track.codec.trim()}${track.oti ? "/0x" + track.oti.toString(16) : ""}，不是 AAC，这里解不了`);
+  }
+  const info = g.watchAscInfo(track.asc);
+  const packets = await readItems(file, track.samples);
+  const reasons = [];
+  const bad = g.watchAdtsProblem(info);
+  if (!bad) {
+    try {
+      const adts = g.watchAdtsBytes(info, packets);
+      const decoded = await decodeBuffer(ctx, adts.buffer);
+      if (decoded && decoded.length) {
+        const chans = []; for (let c = 0; c < Math.min(2, decoded.numberOfChannels); c++) chans.push(decoded.getChannelData(c));
+        return { chans, rate: decoded.sampleRate, path: "demux-adts" };
+      }
+      reasons.push("ADTS 解出来是空的");
+    } catch (e) { reasons.push("ADTS 解码失败：" + errText(e).slice(0, 60)); }
+  } else reasons.push(bad);
+  if (info && track.asc) {
+    try { const r = await webCodecsDecode(track, info, packets); return { ...r, path: "demux-webcodecs" }; }
+    catch (e) { reasons.push(errText(e).slice(0, 60)); }
+  }
+  throw new Error("拆出了 AAC 音轨但解不开（" + reasons.join("；") + "）");
+}
 async function decodeAudioTrack(file) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) throw new Error("这个浏览器不能解码音频");
-  if (file.size > 160 * 1048576) throw new Error("视频太大，不解码音轨");
-  const buf = await file.arrayBuffer();
+  if (file.size > 160 * 1048576) throw new Error("视频太大（>160MB），不解码音轨");
+  const isMp4 = /\.(mov|mp4|m4v|qt)$/i.test(file.name || "") || /^video\/(quicktime|mp4|x-m4v)$/i.test(file.type || "");
   const ctx = new AC();
-  let decoded;
+  let got = null, demuxWhy = "", directWhy = "";
   try {
-    decoded = await new Promise((resolve, reject) => {
-      try { const p = ctx.decodeAudioData(buf, resolve, reject); if (p && p.then) p.then(resolve, reject); } catch (e) { reject(e); }
-    });
+    if (isMp4) {
+      try { got = await demuxAudio(file, ctx); }
+      catch (e) { demuxWhy = errText(e); console.warn("[watch] demux audio", e); if (/没有音轨|声音轨是空的/.test(demuxWhy)) throw new Error("视频里没有音轨"); }
+    }
+    if (!got) {
+      try {
+        const decoded = await decodeBuffer(ctx, await file.arrayBuffer());
+        if (!decoded || !decoded.length) throw new Error("解出来是空的");
+        const chans = []; for (let c = 0; c < Math.min(2, decoded.numberOfChannels); c++) chans.push(decoded.getChannelData(c));
+        got = { chans, rate: decoded.sampleRate, path: "direct" };
+      } catch (e) { directWhy = errText(e).slice(0, 80) || "浏览器不收这个格式"; }
+    }
   } finally { try { ctx.close(); } catch (_) {} }
-  if (!decoded || !decoded.length) throw new Error("视频里没有音轨");
-  const chans = [];
-  for (let c = 0; c < Math.min(2, decoded.numberOfChannels); c++) chans.push(decoded.getChannelData(c));
-  const samples = g.watchResampleMono(chans, decoded.sampleRate, g.WATCH_AUDIO_RATE);
+  if (!got) throw new Error(demuxWhy ? `拆音轨失败：${demuxWhy.slice(0, 120)}；直接解码也不行（${directWhy}）` : `直接解码失败（${directWhy}）`);
+  const samples = g.watchResampleMono(got.chans, got.rate, g.WATCH_AUDIO_RATE);
   if (g.watchAudioSilent(samples)) throw new Error("音轨是静音的");
-  return { samples, rate: g.WATCH_AUDIO_RATE };
+  return { samples, rate: g.WATCH_AUDIO_RATE, path: got.path };
 }
 function audioPayload(from, to) {
   if (!state || !state.audio) return null;
@@ -467,6 +587,7 @@ async function start() {
     }
     if (!state) return;
     const t = state.ui.q("video").currentTime;
+    setSound(soundLineNow());
     const hearingText = { video: "整段视频，听到了声音", audio: "抽帧 + 原声音轨，听到了声音", transcript: "抽帧 + 对白转写，没直接听到声音", none: "抽帧，没听到声音，靠字幕看台词" }[state.hearing] || "";
     setStatus(`${state.fellBack ? "（整段视频没发成：" + state.fellBack + "，改成了抽帧）" : ""}${state.audioWhy ? "（声音没给上：" + state.audioWhy + "）" : ""}${state.partial ? "（" + state.partial + "）" : ""}${names.ai}看好了：${state.reactions.length} 句（${hearingText}）。${t > 3 ? "拖回前面也能看到他的弹幕。" : "点播放，和他一起看。"}暂停时可以直接跟他聊这一段。`);
   } catch (e) {
@@ -492,12 +613,14 @@ async function watchByFrames(bridge, ch, plan, times, names) {
   // 声音：先解码音轨（解不出就说明），决定这次他是听原声 / 看转写 / 只读字幕
   let audioWhy = "";
   try { setStatus("读取音轨…", null); state.audio = await decodeAudioTrack(state.file); }
-  catch (e) { state.audio = null; audioWhy = errText(e); console.warn("[watch] audio decode", e); }
+  catch (e) { state.audio = null; audioWhy = errText(e); state.audioDecodeWhy = audioWhy; console.warn("[watch] audio decode", e); }
+  if (state) setSound(state.audio ? `声音：拿到音轨了（${state.audio.path === "direct" ? "直接解码" : "拆音轨"}），正在给他…` : g.watchSoundLine({ why: audioWhy }));
   if (!state) return;
   let hearing = "none", transcript = [];
   const canAudio = state.audio && plan.format !== "anthropic" && bridge.audioCap(ch.key) !== "no";
   if (canAudio) hearing = "audio";
-  else if (state.audio && bridge.sttReady()) {
+  else if (state.audio) audioWhy = plan.format === "anthropic" ? "Claude 渠道不收音轨" : "这个渠道之前不收音轨";
+  if (!canAudio && state.audio && bridge.sttReady()) {
     try { transcript = await transcribeAudio(bridge); hearing = transcript.length ? "transcript" : "none"; }
     catch (e) { audioWhy = "转写失败：" + errText(e).slice(0, 80); }
   }
@@ -651,9 +774,9 @@ async function finish() {
   const video = state.ui.q("video");
   const watchedTo = Math.max(state.maxT, video.currentTime || 0);
   const s = state;
-  const record = g.watchRecordText({ title: s.title, duration: s.duration, startedAt: s.startedAt, watchedTo, reactions: s.reactions, exchanges: s.exchanges, notes: s.notes });
+  const record = g.watchRecordText({ title: s.title, duration: s.duration, startedAt: s.startedAt, watchedTo, reactions: s.reactions, exchanges: s.exchanges, notes: s.notes, sound: s.soundLine });
   const nearEnd = watchedTo >= s.duration - 3;
-  const meta = { title: s.title, duration: Math.round(s.duration), mode: s.mode || "frames", hearing: s.hearing, reactions: s.reactions.length, watchedTo: Math.round(watchedTo), sessionId: s.sessionId };
+  const meta = { title: s.title, duration: Math.round(s.duration), mode: s.mode || "frames", hearing: s.hearing, sound: s.soundLine || "", audioPath: (s.audio && s.audio.path) || "", reactions: s.reactions.length, watchedTo: Math.round(watchedTo), sessionId: s.sessionId };
   const seen = s.reactions.filter(r => r.t <= watchedTo + 1);
   const memory = {
     sessionId: s.sessionId, happenedAt: s.startedAt,

@@ -19,8 +19,8 @@ const between = (start, end) => {
   return html.slice(a, b);
 };
 
-ok(sw.includes('const CACHE = "role-chat-cache-v477";'), "service worker cache bumped");
-ok(html.includes('const APP_VERSION = "1.0.76"'), "app version bumped");
+ok(sw.includes('const CACHE = "role-chat-cache-v478";'), "service worker cache bumped");
+ok(html.includes('const APP_VERSION = "1.0.77"'), "app version bumped");
 ok(/<button data-act="watch"[^>]*>[\s\S]*?一起看<\/button>/.test(html), "+ 菜单里有「一起看」");
 ok(html.includes('else if (act === "watch") window.dispatchEvent(new CustomEvent("jyc:watch-open"))'), "一起看按钮打开选择器");
 ok(html.includes('<script type="module" src="./src/watch-together.js"></script>') && html.includes('<link rel="stylesheet" href="./src/watch-together.css" />'), "module + css loaded");
@@ -425,4 +425,117 @@ ok(/state\.generated \|\| state\.exchanges\.length\)\) finish\(\)/.test(ui), "�
 ok(/watchTooManyImages\(e\)/.test(ui) && /setImageCap/.test(ui) && /watchFramesPerRequest/.test(ui), "UI：图片上限 → 减半分批并记住");
 ok(/decodeAudioData/.test(ui) && /watchWavBytes/.test(ui) && /setAudioCap\(ch\.key, "no"\)/.test(ui), "UI：解码音轨发 WAV，不收就降级");
 ok(html.includes("if (typeof pendingWatchTurn !== \"undefined\" && pendingWatchTurn) lastWatchReplyError = e;"), "generateReply 记下一起看那轮的错误");
+// ---------- 1.0.77 拆音轨：iOS decodeAudioData 不收 mov/mp4 → 自己读 moov、取 AAC 样本、包 ADTS ----------
+{
+  const u32 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const u16 = (n) => [(n >>> 8) & 255, n & 255];
+  const cc = (s) => [...s].map(c => c.charCodeAt(0));
+  const box = (type, ...parts) => { const body = parts.flat(); return [...u32(body.length + 8), ...cc(type), ...body]; };
+  const full = (type, vf, ...parts) => box(type, ...u32(vf), ...parts);
+  const desc = (tag, body) => [tag, 0x80, 0x80, 0x80, body.length, ...body];   // 4 字节变长长度（iPhone 就这么写）
+  const asc = [0x12, 0x10];   // AAC-LC, 44100 (idx 4), 2 声道
+  const esds = full("esds", 0, desc(0x03, [0, 1, 0, ...desc(0x04, [0x40, 0x15, 0, 0, 0, ...u32(128000), ...u32(128000), ...desc(0x05, asc)]), ...desc(0x06, [2])]));
+  const soundEntry = (type, version, extra, children) => box(type, 0, 0, 0, 0, 0, 0, ...u16(1), ...u16(version), ...u16(0), 0, 0, 0, 0, ...u16(2), ...u16(16), ...u16(version === 1 ? 0xfffe : 0), ...u16(0), ...u32(44100 * 65536), ...extra, ...children);
+  const trak = (handler, entry, sampleSizes, stscRuns, chunkOffsets, useCo64) => box("trak",
+    box("mdia",
+      full("mdhd", 0, u32(0), u32(0), u32(44100), u32(0), 0, 0, 0, 0),
+      full("hdlr", 0, u32(0), cc(handler), u32(0), u32(0), u32(0), 0),
+      box("minf", box("stbl",
+        full("stsd", 0, u32(1), entry),
+        full("stsz", 0, u32(0), u32(sampleSizes.length), ...sampleSizes.map(u32)),
+        full("stsc", 0, u32(stscRuns.length), ...stscRuns.map(r => [...u32(r[0]), ...u32(r[1]), ...u32(1)])),
+        useCo64 ? full("co64", 0, u32(chunkOffsets.length), ...chunkOffsets.map(o => [...u32(0), ...u32(o)])) : full("stco", 0, u32(chunkOffsets.length), ...chunkOffsets.map(u32)),
+      ))));
+  // 5 个 AAC 包，交错在视频数据里：chunk1 = 包0,1；chunk2 = 包2,3；chunk3 = 包4
+  const pk = [[1, 2, 3], [4, 5, 6, 7], [8, 9], [10, 11, 12, 13, 14], [15]];
+  const build = (qt) => {
+    const ftyp = box("ftyp", cc(qt ? "qt  " : "isom"), u32(0), cc(qt ? "qt  " : "isom"));
+    const videoJunk = Array(50).fill(0xee);
+    const mdatBody = [...videoJunk, ...pk[0], ...pk[1], ...videoJunk, ...pk[2], ...pk[3], ...videoJunk, ...pk[4]];
+    const mdatStart = ftyp.length, base = mdatStart + 8;
+    const offs = [base + 50, base + 50 + 7 + 50, base + 50 + 7 + 50 + 7 + 50];
+    const entry = qt
+      ? soundEntry("mp4a", 1, [...u32(1024), ...u32(1536), ...u32(4), ...u32(2)], box("wave", box("frma", cc("mp4a")), box("mp4a", u32(0)), esds, u32(8), u32(0)))
+      : soundEntry("mp4a", 0, [], esds);
+    const vtrak = trak("vide", box("avc1", Array(78).fill(0)), [100], [[1, 1]], [base]);
+    const atrak = trak("soun", entry, pk.map(p => p.length), [[1, 2], [3, 1]], offs, qt);
+    const moov = box("moov", full("mvhd", 0, Array(96).fill(0)), vtrak, atrak);
+    return { bytes: new Uint8Array([...ftyp, ...box("mdat", mdatBody), ...moov]), moov: new Uint8Array(moov), mdatStart };
+  };
+  for (const qt of [false, true]) {
+    const label = qt ? "MOV(QuickTime v1 + wave + co64)" : "MP4";
+    const f = build(qt);
+    // 顶层 box 扫描能走到 moov
+    let off = 0, types = [];
+    while (off < f.bytes.length) { const h = P.watchMp4BoxHeader(f.bytes, off); types.push(h.type); off += h.size; }
+    eq(types, ["ftyp", "mdat", "moov"], label + "：顶层 box 扫描");
+    const tr = P.watchMp4AudioTrack(f.moov);
+    ok(!tr.error && tr.codec === "mp4a" && tr.oti === 0x40 && tr.timescale === 44100 && tr.channels === 2, label + "：找到 soun 轨（跳过 vide），mp4a/esds");
+    eq(Array.from(tr.asc), asc, label + "：AudioSpecificConfig");
+    eq(tr.samples.map(s => s.size), pk.map(p => p.length), label + "：stsz 样本大小");
+    const got = tr.samples.map(s => Array.from(f.bytes.subarray(s.offset, s.offset + s.size)));
+    eq(got, pk, label + "：stsc+stco 算出的偏移正好取到 5 个 AAC 包");
+    // 只读需要的区间（间隔 < gap 合并）
+    const ranges = P.watchMp4ReadRanges(tr.samples, 10);
+    eq(ranges.length, 3, label + "：3 个 chunk 之间隔着视频数据 → 3 段读取");
+    eq(P.watchMp4ReadRanges(tr.samples, 1000).length, 1, label + "：间隔小就合成一段");
+    const slices = P.watchMp4SliceSamples(tr.samples, ranges.map(r => ({ start: r.start, bytes: f.bytes.slice(r.start, r.end) })));
+    eq(slices.map(x => Array.from(x)), pk, label + "：按区间切回每个样本");
+    const info = P.watchAscInfo(tr.asc);
+    eq({ objectType: info.objectType, freqIndex: info.freqIndex, sampleRate: info.sampleRate, channels: info.channels }, { objectType: 2, freqIndex: 4, sampleRate: 44100, channels: 2 }, label + "：ASC 解析");
+    eq(P.watchAdtsProblem(info), "", label + "：AAC-LC 能包 ADTS");
+    const adts = P.watchAdtsBytes(info, slices);
+    // 逐帧验 ADTS 头
+    let o = 0, frames = 0, okHdr = true;
+    while (o < adts.length) {
+      const h = adts.subarray(o, o + 7);
+      const sync = (h[0] << 4) | (h[1] >> 4), layer = (h[1] >> 1) & 3, noCrc = h[1] & 1;
+      const profile = h[2] >> 6, fi = (h[2] >> 2) & 15, ch = ((h[2] & 1) << 2) | (h[3] >> 6);
+      const len = ((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5);
+      const fullness = ((h[5] & 31) << 6) | (h[6] >> 2), nraw = h[6] & 3;
+      if (!(sync === 0xfff && layer === 0 && noCrc === 1 && profile === 1 && fi === 4 && ch === 2 && len === pk[frames].length + 7 && fullness === 0x7ff && nraw === 0)) okHdr = false;
+      if (Array.from(adts.subarray(o + 7, o + len)).join() !== pk[frames].join()) okHdr = false;
+      o += len; frames++;
+    }
+    ok(okHdr && frames === 5 && o === adts.length, label + "：ADTS 头（同步字/LC/44.1k/双声道/帧长）+ 数据正确");
+  }
+  // HE-AAC：ASC 取核心层；48k 单声道
+  const he = P.watchAscInfo(new Uint8Array([0x2b, 0x8a, 0x08, 0x00]));   // objType 5, idx 7(22050) ch 1, ext idx 3(48000)? → core objType 2
+  ok(he.sbr && he.objectType === 2 && P.watchAdtsProblem(he) === "", "HE-AAC：按核心 AAC-LC 包 ADTS");
+  ok(/不是 LC/.test(P.watchAdtsProblem({ objectType: 42, freqIndex: 4, channels: 2 })) && /PCE/.test(P.watchAdtsProblem({ objectType: 2, freqIndex: 4, channels: 0 })), "包不了 ADTS 时给原因");
+  const hdr48 = P.watchAdtsHeader({ objectType: 2, freqIndex: 3, channels: 1 }, 100);
+  eq(Array.from(hdr48), [0xff, 0xf1, 0x4c, 0x40, 0x0d, 0x7f, 0xfc], "ADTS 头字节（48k 单声道 107 字节）");
+  // 没有音轨 / fMP4
+  const noAudio = box("moov", full("mvhd", 0, Array(96).fill(0)), trak("vide", box("avc1", Array(78).fill(0)), [100], [[1, 1]], [0]));
+  ok(/没有音轨/.test(P.watchMp4AudioTrack(new Uint8Array(noAudio)).error), "没有声音轨 → 明确原因");
+  const frag = box("moov", box("mvex", full("trex", 0, Array(20).fill(0))), box("trak", box("mdia",
+    full("hdlr", 0, u32(0), cc("soun"), u32(0), u32(0), u32(0), 0),
+    box("minf", box("stbl", full("stsd", 0, u32(1), soundEntry("mp4a", 0, [], esds)), full("stsz", 0, u32(0), u32(0)), full("stsc", 0, u32(0)), full("stco", 0, u32(0)))))));
+  ok(/fMP4/.test(P.watchMp4AudioTrack(new Uint8Array(frag)).error), "分段 MP4 → 说明没拆");
+  ok(/moov/.test(P.watchMp4AudioTrack(new Uint8Array(box("free", [1, 2]))).error), "不是 moov → 原因");
+  // 64 位 box 头
+  const big = new Uint8Array([0, 0, 0, 1, ...cc("mdat"), 0, 0, 0, 0, 0, 0, 0, 24, 1, 2, 3, 4, 5, 6, 7, 8]);
+  eq(JSON.parse(JSON.stringify(P.watchMp4BoxHeader(big, 0))), { type: "mdat", size: 24, hdr: 16 }, "size=1 读 64 位长度");
+  // PCM（sowt 16-bit 小端，QuickTime 老录屏）
+  const sowtTrack = P.watchMp4AudioTrack(new Uint8Array(box("moov", trak("soun", soundEntry("sowt", 0, [], []), [4, 4, 4], [[1, 3]], [100]))));
+  const fmt = P.watchLpcmFormat(sowtTrack);
+  ok(fmt && fmt.bits === 16 && fmt.le && fmt.channels === 2 && sowtTrack.chunks.length === 1 && sowtTrack.chunks[0].size === 12, "sowt → PCM 格式 + 整块区间");
+  const pcm = P.watchLpcmToFloat(new Uint8Array([0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f, 0x00, 0x80]), fmt);
+  ok(pcm.length === 2 && pcm[0][0] === 0.5 && pcm[1][0] === -0.5 && pcm[1][1] === -1 && Math.abs(pcm[0][1] - 1) < 0.001, "PCM → 浮点（左右声道分开）");
+  ok(P.watchLpcmFormat({ codec: "mp4a" }) === null && P.watchLpcmFormat({ codec: "twos", channels: 1, bits: 16 }).le === false, "AAC 不当 PCM，twos 大端");
+  // 声音状态行
+  eq(P.watchSoundLine({ heard: true, path: "direct" }), "声音：已听到（直接解码）", "状态行：直接解码");
+  eq(P.watchSoundLine({ heard: true, path: "demux-adts" }), "声音：已听到（拆音轨）", "状态行：拆音轨");
+  ok(/^声音：没听到 — 渠道不收音轨.*，改读字幕$/.test(P.watchSoundLine({ why: "渠道不收音轨（400）" })), "状态行：没听到 + 原因 + 改读字幕");
+  ok(/对白转写/.test(P.watchSoundLine({ transcript: true, why: "渠道不收音轨" })), "状态行：转写");
+  ok(P.watchRecordText({ title: "第1集", duration: 60, startedAt: Date.UTC(2026, 11, 10, 12), sound: "声音：已听到（拆音轨）" }).endsWith("\n声音：已听到（拆音轨）"), "🎬 记录里写声音走的哪条路");
+  // UI 接线
+  ok(/async function demuxAudio/.test(ui) && /watchMp4AudioTrack\(moov\)/.test(ui) && /watchAdtsBytes\(info, packets\)/.test(ui), "UI：mp4/mov 先拆音轨包 ADTS 再解码");
+  ok(/AudioDecoder\.isConfigSupported/.test(ui) && /EncodedAudioChunk/.test(ui), "UI：ADTS 解不了试 WebCodecs");
+  ok(/watchLpcmFormat\(track\)/.test(ui) && /path: "demux-pcm"/.test(ui), "UI：PCM 直接转");
+  ok(/file\.size > 160 \* 1048576/.test(ui) && /watchMp4ReadRanges\(items/.test(ui) && /file\.slice\(start, end\)/.test(ui), "UI：160MB 上限照旧，只读 moov + 音频区间");
+  ok(/path: "direct"/.test(ui) && /拆音轨失败/.test(ui), "UI：拆不了再整文件 decodeAudioData，并写清原因");
+  ok(/data-w="sound"/.test(ui) && /setSound\(soundLineNow\(\)\)/.test(ui) && /sound: s\.soundLine/.test(ui) && /audioPath:/.test(ui), "UI：声音状态行 + 存进 🎬 记录 meta");
+  ok(/\.watch-sound/.test(css), "声音状态行样式");
+}
 console.log(`watch-together regression passed (${checks} checks)`);
