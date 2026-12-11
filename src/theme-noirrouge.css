@@ -42,7 +42,13 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .
   color: #e4ece7;
   line-height: 1.8;
 }
-html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { width: 100%; padding: 15px 18px; }
+/* 1.0.81：她要大气泡更贴屏幕、字铺满一点——气泡两边各往外伸 8px，内边距收到左 13 右 12。 */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble {
+  width: calc(100% + 16px); max-width: none;
+  margin-left: -8px;
+  padding: 14px 12px 14px 13px;
+}
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--nr-dim); }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4, strong) { font-family: var(--nr-serif); color: #f4eee8; }
