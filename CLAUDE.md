@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 2026-12-11｜墨绿夜红磨砂真正生效（1.0.83，sw v484）
+- 1.0.82 的 bubble backdrop-filter 被 index.html 约 2692 行 data-chat-bg 的 none !important 压掉（防 iOS 字边发虚）。改为模糊放在 .bubble::before（absolute inset0, z-index -1, 父 isolation:isolate），blur(18px)；字不进模糊层。未真机验证。
+
 ## 2026-12-11｜墨绿夜红壁纸磨砂（1.0.82，sw v483）
 - 有聊天壁纸（html[data-chat-bg="1"]）时两种气泡改半透明 + blur(14px)，@supports 外退回 .9 不透明；名字/时间在壁纸上加阴影。无壁纸仍实心。
 
