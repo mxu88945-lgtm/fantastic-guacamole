@@ -1,7 +1,7 @@
 /* 1.0.78 墨绿夜红（noirrouge）：她发来的「高级感网页配色」——#06110C 墨绿 + #171717 近黑两色大面积打底，
    #A31C1B 暗红只做点睛（发送键、他的头像环、双引号对白、名字前的小红线）。
-   字体：拉丁字母 Didot / Bodoni 72（iOS 自带的高反差衬线，杂志感），中文汇文明朝（已在 theme-archives.css 顶部按字切片加载），
-   都没有时退回宋体/衬线。时间、tokens 等小字保持无衬线，免得糊。
+   字体：拉丁字母 Didot / Bodoni 72（iOS 自带的高反差衬线，杂志感），中文宋体。
+   1.0.79：她说汇文明朝看得眼睛疼（繁体字形、笔画粗），正文和名字的中文改回宋体。时间、tokens 等小字保持无衬线，免得糊。
    只作用于主聊天（剧场 .rp-chat-active 各自有主题）。消息上不用 backdrop-filter（iPhone 每条一层模糊会卡）。 */
 html[data-theme-key="noirrouge"] {
   --wall-top: #06110c;
@@ -10,8 +10,8 @@ html[data-theme-key="noirrouge"] {
   --nr-mint: #8fbfa8;
   --nr-ink: #ece6df;
   --nr-dim: #93a39a;
-  --nr-serif: "Didot", "Bodoni 72", "Bodoni MT", "Huiwen-mincho", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
-  --nr-body: "Huiwen-mincho", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --nr-serif: "Didot", "Bodoni 72", "Bodoni MT", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --nr-body: "Songti SC", "STSong", "Noto Serif SC", SimSun, Georgia, serif;
 }
 
 /* ---------- 消息气泡 ---------- */
