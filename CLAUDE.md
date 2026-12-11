@@ -1,5 +1,11 @@
 # CLAUDE.md
 
+## 2026-12-11｜墨绿夜红修冲突（1.0.84，sw v485）
+- 消息菜单 .msg-pill 写死浅底（index.html ~1933）+ var(--text) 浅字 → 深色主题白底白字；noirrouge 改深底浅字。打字小圆点提亮。
+- 她报「上次异常退出」，窗口 846 条：怀疑每条一层 backdrop-filter 吃爆显存，磨砂只给 nth-last-child(-n+16)，其余 .9 实心。
+- 模型配置弹窗 .model-config-sheet 改更透 + blur(28px)。
+- 未处理：首页相册卡箭头压字（可能是旧样式），待她指认「冲突」具体位置。
+
 ## 2026-12-11｜墨绿夜红磨砂真正生效（1.0.83，sw v484）
 - 1.0.82 的 bubble backdrop-filter 被 index.html 约 2692 行 data-chat-bg 的 none !important 压掉（防 iOS 字边发虚）。改为模糊放在 .bubble::before（absolute inset0, z-index -1, 父 isolation:isolate），blur(18px)；字不进模糊层。未真机验证。
 
