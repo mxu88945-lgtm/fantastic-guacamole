@@ -19,8 +19,8 @@ const between = (start, end) => {
   return html.slice(a, b);
 };
 
-ok(sw.includes('const CACHE = "role-chat-cache-v482";'), "service worker cache bumped");
-ok(html.includes('const APP_VERSION = "1.0.81"'), "app version bumped");
+ok(sw.includes('const CACHE = "role-chat-cache-v483";'), "service worker cache bumped");
+ok(html.includes('const APP_VERSION = "1.0.82"'), "app version bumped");
 ok(/<button data-act="watch"[^>]*>[\s\S]*?一起看<\/button>/.test(html), "+ 菜单里有「一起看」");
 ok(html.includes('else if (act === "watch") window.dispatchEvent(new CustomEvent("jyc:watch-open"))'), "一起看按钮打开选择器");
 ok(html.includes('<script type="module" src="./src/watch-together.js"></script>') && html.includes('<link rel="stylesheet" href="./src/watch-together.css" />'), "module + css loaded");

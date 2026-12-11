@@ -171,3 +171,30 @@ html[data-theme-key="noirrouge"] :is(.remind-card, .pin-card) {
   content: "Aa"; position: absolute; left: 9px; top: 9px;
   font: 18px/1 "Didot", "Bodoni 72", Georgia, serif; color: #ece6df; letter-spacing: .04em;
 }
+
+/* ---------- 1.0.82 有壁纸时：气泡带一点磨砂（半透 + 轻模糊），能隐约透出壁纸；没壁纸时保持实心 ----------
+   用 @supports 包住：不支持模糊的机器退回更不透明的底色，字不会糊在图上。 */
+html[data-chat-bg="1"][data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  background: linear-gradient(160deg, rgba(46,49,51,.90) 0%, rgba(38,41,43,.88) 100%);
+}
+html[data-chat-bg="1"][data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+  background: linear-gradient(150deg, rgba(36,71,58,.90) 0%, rgba(28,58,46,.88) 100%);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-chat-bg="1"][data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+    background: linear-gradient(160deg, rgba(46,49,51,.72) 0%, rgba(36,39,41,.68) 100%);
+    border-color: rgba(255,255,255,.10);
+    border-left-color: var(--nr-red-hi);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+  }
+  html[data-chat-bg="1"][data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+    background: linear-gradient(150deg, rgba(36,71,58,.74) 0%, rgba(28,58,46,.70) 100%);
+    -webkit-backdrop-filter: blur(14px) saturate(1.15);
+    backdrop-filter: blur(14px) saturate(1.15);
+  }
+}
+/* 壁纸上名字和时间加一层淡阴影，压在亮图上也看得清 */
+html[data-chat-bg="1"][data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg :is(.name, .msg-time) {
+  text-shadow: 0 1px 3px rgba(0,0,0,.75), 0 0 8px rgba(0,0,0,.45);
+}
