@@ -2,9 +2,10 @@
    #A31C1B 暗红只做点睛（发送键、他的头像环、双引号对白、名字前的小红线）。
    字体：拉丁字母 Didot / Bodoni 72（iOS 自带的高反差衬线，杂志感），中文宋体。
    1.0.79：她说汇文明朝看得眼睛疼（繁体字形、笔画粗），正文和名字的中文改回宋体。时间、tokens 等小字保持无衬线，免得糊。
+   1.0.80：她说太乌漆墨黑，整体提亮一档——底改灰墨绿 #1A2A23，他的气泡改炭灰 #2E3133，她的气泡改松绿 #1F3E32，仍是两深一红。
    只作用于主聊天（剧场 .rp-chat-active 各自有主题）。消息上不用 backdrop-filter（iPhone 每条一层模糊会卡）。 */
 html[data-theme-key="noirrouge"] {
-  --wall-top: #06110c;
+  --wall-top: #1a2a23;
   --nr-red: #a31c1b;
   --nr-red-hi: #d9403d;
   --nr-mint: #8fbfa8;
@@ -24,9 +25,9 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubbl
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
   width: fit-content; max-width: 100%;
   padding: 13px 17px;
-  background: linear-gradient(160deg, rgba(28,28,28,.96) 0%, rgba(20,20,20,.94) 100%);
-  border: 1px solid rgba(255,255,255,.06);
-  border-left: 2px solid var(--nr-red);
+  background: linear-gradient(160deg, #34373a 0%, #2b2e30 100%);
+  border: 1px solid rgba(255,255,255,.08);
+  border-left: 2px solid var(--nr-red-hi);
   border-radius: 4px 18px 18px 18px;
   box-shadow: 0 10px 28px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.04);
   color: var(--nr-ink);
@@ -34,7 +35,7 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assist
 }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .bubble {
   padding: 12px 16px;
-  background: linear-gradient(150deg, #11281d 0%, #0b1c14 100%);
+  background: linear-gradient(150deg, #24473a 0%, #1c3a2e 100%);
   border: 1px solid rgba(143,191,168,.22);
   border-radius: 18px 4px 18px 18px;
   box-shadow: 0 10px 26px rgba(0,0,0,.34), inset 0 1px 0 rgba(180,230,205,.06);
@@ -45,7 +46,7 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.a
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--nr-dim); }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4, strong) { font-family: var(--nr-serif); color: #f4eee8; }
-html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { background: #0a0a0a; color: #e9c9c6; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { background: #222426; color: #e9c9c6; }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--nr-mint); }
 
 /* ---------- “双引号”对白：暗红小胶囊（细红边 + 半透明酒红底 + 象牙白字）---------- */
@@ -117,19 +118,19 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .avata
   border: 0;
   font-family: var(--nr-serif);
   font-size: 17px;
-  box-shadow: 0 0 0 2px #06110c, 0 0 0 3.5px var(--nr-red-hi), 0 6px 16px rgba(163,28,27,.30);
+  box-shadow: 0 0 0 2px #1a2a23, 0 0 0 3.5px var(--nr-red-hi), 0 6px 16px rgba(163,28,27,.30);
 }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: #1a0d0d; color: #f0d6d3; }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .avatar {
   background: #0f2219; color: #cfe6da;
-  box-shadow: 0 0 0 2px #06110c, 0 0 0 3.5px rgba(143,191,168,.75), 0 6px 16px rgba(0,0,0,.35);
+  box-shadow: 0 0 0 2px #1a2a23, 0 0 0 3.5px rgba(143,191,168,.75), 0 6px 16px rgba(0,0,0,.35);
 }
 
 /* ---------- 输入框 / 顶栏 / 侧栏 ---------- */
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer,
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer:focus-within {
-  background: rgba(17,17,17,.88) !important;
+  background: rgba(46,49,51,.92) !important;
   border: 1px solid rgba(255,255,255,.08) !important;
   box-shadow: 0 12px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05) !important;
 }
@@ -137,28 +138,28 @@ html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer:focus-withi
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer textarea { color: var(--nr-ink); font-family: var(--nr-body); }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer textarea::placeholder { color: #5f6c65; }
 html[data-theme-key="noirrouge"] body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: #a7b4ad; }
-html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .model-quick { background: #0f1c16; border-color: rgba(143,191,168,.2); color: #b9cbc1; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .model-quick { background: #263a31; border-color: rgba(143,191,168,.2); color: #b9cbc1; }
 html[data-theme-key="noirrouge"] .send-btn:not(.stop) { background: var(--nr-red); color: #fff3f1; box-shadow: 0 6px 16px rgba(163,28,27,.45); }
 html[data-theme-key="noirrouge"] .send-btn.stop { background: #5a0f0f; color: #fff3f1; }
 html[data-theme-key="noirrouge"] :is(header > #toggle-sidebar, .header-actions, .header-menu, #plus-menu, #msg-menu) {
-  background: rgba(17,17,17,.86);
+  background: rgba(46,49,51,.9);
   border-color: rgba(255,255,255,.08);
   color: var(--nr-ink);
 }
 html[data-theme-key="noirrouge"] .sidebar {
-  background: linear-gradient(180deg, #0a1710 0%, #06110c 70%, #050c09 100%);
+  background: linear-gradient(180deg, #22332b 0%, #1a2a23 70%, #16241e 100%);
   border-right-color: rgba(163,28,27,.25);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 html[data-theme-key="noirrouge"] :is(.remind-card, .pin-card) {
-  background: linear-gradient(145deg, #1c1c1c, #121212);
+  background: linear-gradient(145deg, #34373a, #2b2e30);
   border-color: rgba(163,28,27,.35);
   color: var(--nr-ink);
 }
 
 /* ---------- 主题卡片预览：墨绿底 + 一道斜红光 ---------- */
 .theme-card[data-theme-key="noirrouge"] .preview {
-  background: linear-gradient(115deg, transparent 52%, rgba(163,28,27,.95) 53% 60%, transparent 61%), linear-gradient(145deg, #171717 0%, #06110c 100%) !important;
+  background: linear-gradient(115deg, transparent 52%, rgba(163,28,27,.95) 53% 60%, transparent 61%), linear-gradient(145deg, #34373a 0%, #1f3329 100%) !important;
 }
 .theme-card[data-theme-key="noirrouge"] .preview::after {
   content: "Aa"; position: absolute; left: 9px; top: 9px;
