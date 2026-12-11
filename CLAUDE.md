@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-11｜新主题「墨绿夜红」（1.0.78，sw v479）
+- 她发来小红书「高级感网页配色」：两色大面积打底 + 一个点睛色。做成主聊天主题 `noirrouge`（THEMES 里 pudding 前，dark:true）：墨绿 #06110C + 近黑 #171717 打底，暗红 #A31C1B 只用在发送键、他的气泡左边线、他的头像环、名字前小红线、双引号对白；背景右上一团淡红光。
+- 样式全在 `src/theme-noirrouge.css`（index.html 里 frostnote 后面 link）：他的气泡近黑+左红线、她的气泡深墨绿+薄荷细边；“双引号”对白 = 暗红小胶囊（她气泡里换薄荷绿）、「直角引号」左红线；名字 Didot/Bodoni 72 大写字距（中文汇文明朝），时间等小字仍无衬线；正文汇文明朝；头像圆形墨绿空隙+外环（他红、她薄荷）；输入框/侧栏/提醒卡深色；主题卡预览一道斜红光 + Didot「Aa」。只作用于主聊天（body:not(.rp-chat-active)），消息不用 backdrop-filter。
+- 字体全是 iOS 自带（Didot、Bodoni 72）+ 已加载的汇文明朝，不新增网络字体。沙盒没浏览器，**未截图/真机验证**。
+
 ## 2026-12-10｜一起看：拆音轨，iPhone 上他能听到声音（1.0.77，sw v478）
 - 她反馈：iPhone PWA 选本地视频（相机录的/存下来的 .mov/.mp4），他只看帧没声音。原因（**推断，未真机确认**）：1.0.74 抽帧路是把整个视频文件丢给 `decodeAudioData`，iOS Safari 的 decodeAudioData 只收纯音频（m4a/aac/mp3/wav），对 mov/mp4 视频容器多半直接拒 → 一路降级成读字幕。
 - 修：纯函数（index.html 一起看段末尾）`watchMp4BoxHeader`（含 64 位/到结尾）/ `watchMp4Children` / `watchMp4Find` / `watchParseEsds` / `watchParseSoundEntry`（stsd 声音条目 v0/v1/v2，QuickTime 的 esds 在 wave 里也找得到）/ `watchMp4AudioTrack(moov)`（hdlr soun → mdhd timescale + mp4a/esds 的 AudioSpecificConfig + stsz/stsc/stco/co64 → 每个样本 offset/size 和每个 chunk 区间；PCM 老格式样本数 >20 万只记 chunk；fMP4/没音轨/空轨给原因）/ `watchAscInfo`（HE-AAC 取核心 LC）/ `watchAdtsHeader` / `watchAdtsProblem` / `watchAdtsBytes` / `watchMp4ReadRanges`（间隔 <256KB 合并读取）/ `watchMp4SliceSamples` / `watchLpcmFormat`（sowt/twos/raw/in24/in32/fl32/fl64/lpcm）/ `watchLpcmToFloat` / `watchSoundLine`。

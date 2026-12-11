@@ -3077,6 +3077,7 @@
 <link rel="stylesheet" href="./src/theme-archives.css" />
 <link rel="stylesheet" href="./src/theme-greynote.css" />
 <link rel="stylesheet" href="./src/theme-frostnote.css" />
+<link rel="stylesheet" href="./src/theme-noirrouge.css" />
 <link rel="stylesheet" href="./src/rp-manuscript-themes.css" />
 <link rel="stylesheet" href="./src/plus-standalone.css" />
 <link rel="stylesheet" href="./src/wallpaper-readability.css" />
@@ -21002,7 +21003,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.77";
+const APP_VERSION = "1.0.78";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23288,6 +23289,11 @@ THEMES.push(
     gradient: "linear-gradient(180deg,#fbf4ea 0%,#f5e8d6 100%)",
     vars: {
     bg:"#fbf4ea", "bg-soft":"#fffaf3", "bg-panel":"#fffbf5", border:"#e8d5bf", text:"#4a3426", "text-dim":"#8c6f5a", accent:"#c27a45", "accent-soft":"#f6e2cc", "assistant-bubble":"#fffbf5", "user-bubble":"#f6e2cc", "code-bg":"#f3e6d6", "err-bg":"#fbe6df", "err-text":"#b5573b", "item-active":"#f1e2cf" } },
+  // 1.0.78 墨绿夜红 — 墨绿 #06110C + 近黑 #171717 两色打底，暗红 #A31C1B 点睛；Didot/汇文明朝衬线。样式在 src/theme-noirrouge.css。
+  { key: "noirrouge", name: "墨绿夜红", dark: true, textColor: "#ece6df", textDim: "#93a39a",
+    gradient: "radial-gradient(120% 60% at 100% 0%,rgba(163,28,27,.22) 0%,rgba(163,28,27,0) 46%),radial-gradient(90% 50% at 0% 100%,rgba(23,23,23,.9) 0%,rgba(23,23,23,0) 60%),linear-gradient(165deg,#0b1a13 0%,#07130d 55%,#06110c 100%)",
+    vars: {
+    bg:"#06110c", "bg-soft":"#0b1712", "bg-panel":"#171717", border:"#26302b", text:"#ece6df", "text-dim":"#93a39a", accent:"#a31c1b", "accent-soft":"#2a1414", "assistant-bubble":"#171717", "user-bubble":"#11281d", "code-bg":"#0a0a0a", "err-bg":"#3a1416", "err-text":"#ffb4ae", "item-active":"#13231b" } },
   { key: "pudding", name: "布丁来信", dark: false, textColor: "#5b4330", textDim: "#9d8165", vars: {
     bg:"#fefcf3", "bg-soft":"#fefdf7", "bg-panel":"#fdf9ea", border:"#efead7", text:"#5b4330", "text-dim":"#9d8165", accent:"#ad8048", "accent-soft":"#f7f2dc", "assistant-bubble":"#fffefb", "user-bubble":"#f5efdf", "code-bg":"#f7f4e9", "err-bg":"#fbe8e6", "err-text":"#a34850", "item-active":"#f6f2e2" } },
 );

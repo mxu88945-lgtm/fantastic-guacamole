@@ -1,0 +1,166 @@
+/* 1.0.78 墨绿夜红（noirrouge）：她发来的「高级感网页配色」——#06110C 墨绿 + #171717 近黑两色大面积打底，
+   #A31C1B 暗红只做点睛（发送键、他的头像环、双引号对白、名字前的小红线）。
+   字体：拉丁字母 Didot / Bodoni 72（iOS 自带的高反差衬线，杂志感），中文汇文明朝（已在 theme-archives.css 顶部按字切片加载），
+   都没有时退回宋体/衬线。时间、tokens 等小字保持无衬线，免得糊。
+   只作用于主聊天（剧场 .rp-chat-active 各自有主题）。消息上不用 backdrop-filter（iPhone 每条一层模糊会卡）。 */
+html[data-theme-key="noirrouge"] {
+  --wall-top: #06110c;
+  --nr-red: #a31c1b;
+  --nr-red-hi: #d9403d;
+  --nr-mint: #8fbfa8;
+  --nr-ink: #ece6df;
+  --nr-dim: #93a39a;
+  --nr-serif: "Didot", "Bodoni 72", "Bodoni MT", "Huiwen-mincho", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --nr-body: "Huiwen-mincho", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+}
+
+/* ---------- 消息气泡 ---------- */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble {
+  font-family: var(--nr-body);
+  letter-spacing: .01em;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: none;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  width: fit-content; max-width: 100%;
+  padding: 13px 17px;
+  background: linear-gradient(160deg, rgba(28,28,28,.96) 0%, rgba(20,20,20,.94) 100%);
+  border: 1px solid rgba(255,255,255,.06);
+  border-left: 2px solid var(--nr-red);
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: 0 10px 28px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.04);
+  color: var(--nr-ink);
+  line-height: 1.85;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+  padding: 12px 16px;
+  background: linear-gradient(150deg, #11281d 0%, #0b1c14 100%);
+  border: 1px solid rgba(143,191,168,.22);
+  border-radius: 18px 4px 18px 18px;
+  box-shadow: 0 10px 26px rgba(0,0,0,.34), inset 0 1px 0 rgba(180,230,205,.06);
+  color: #e4ece7;
+  line-height: 1.8;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { width: 100%; padding: 15px 18px; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--nr-dim); }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4, strong) { font-family: var(--nr-serif); color: #f4eee8; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { background: #0a0a0a; color: #e9c9c6; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--nr-mint); }
+
+/* ---------- “双引号”对白：暗红小胶囊（细红边 + 半透明酒红底 + 象牙白字）---------- */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
+  display: inline;
+  padding: .02em .5em;
+  border: 1px solid rgba(217,64,61,.55);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(163,28,27,.30), rgba(120,18,18,.26));
+  box-shadow: inset 0 1px 0 rgba(255,190,185,.10);
+  color: #f6dedb;
+  -webkit-text-fill-color: #f6dedb;
+  font-weight: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* 她的气泡里的对白：换成薄荷绿细边，跟墨绿底呼应 */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote {
+  border-color: rgba(143,191,168,.45);
+  background: rgba(143,191,168,.12);
+  color: #e4f1ea;
+  -webkit-text-fill-color: #e4f1ea;
+}
+/* 「直角引号」：左侧红细线，不做胶囊 */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
+  padding: 0 3px 0 7px;
+  border: 0;
+  border-left: 2px solid var(--nr-red-hi);
+  border-radius: 0 4px 4px 0;
+  background: rgba(163,28,27,.10);
+  color: #e8d8d4;
+  -webkit-text-fill-color: #e8d8d4;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble blockquote.chat-quote,
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .bubble blockquote { border-left-color: var(--nr-red); color: #d8cfc8; }
+
+/* ---------- 名字：Didot 大写字距，前面一道小红线；时间保持无衬线 ---------- */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .name {
+  font-family: var(--nr-serif);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #d9d2ca;
+  text-shadow: none;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .name::before {
+  content: "";
+  display: inline-block;
+  width: 14px; height: 1px;
+  margin: 0 7px 0 0;
+  vertical-align: middle;
+  background: var(--nr-red-hi);
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .name { color: var(--nr-mint); }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages :is(.msg-time, .msg-tokens, .msg-latency) {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  letter-spacing: .04em;
+  text-transform: none;
+  color: #6f7d75;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages :is(.msg-actions, .think > summary, .trace-step-title, .trace-step-detail) { color: #7f8c85; }
+
+/* ---------- 头像：圆形，墨绿空隙 + 外细环（他暗红、她薄荷），像唱片标签 ---------- */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .avatar {
+  border-radius: 50%;
+  border: 0;
+  font-family: var(--nr-serif);
+  font-size: 17px;
+  box-shadow: 0 0 0 2px #06110c, 0 0 0 3.5px var(--nr-red-hi), 0 6px 16px rgba(163,28,27,.30);
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: #1a0d0d; color: #f0d6d3; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) #messages .msg.user .avatar {
+  background: #0f2219; color: #cfe6da;
+  box-shadow: 0 0 0 2px #06110c, 0 0 0 3.5px rgba(143,191,168,.75), 0 6px 16px rgba(0,0,0,.35);
+}
+
+/* ---------- 输入框 / 顶栏 / 侧栏 ---------- */
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer,
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer:focus-within {
+  background: rgba(17,17,17,.88) !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+  box-shadow: 0 12px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer:focus-within { border-color: rgba(217,64,61,.45) !important; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer textarea { color: var(--nr-ink); font-family: var(--nr-body); }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .composer textarea::placeholder { color: #5f6c65; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: #a7b4ad; }
+html[data-theme-key="noirrouge"] body:not(.rp-chat-active) .model-quick { background: #0f1c16; border-color: rgba(143,191,168,.2); color: #b9cbc1; }
+html[data-theme-key="noirrouge"] .send-btn:not(.stop) { background: var(--nr-red); color: #fff3f1; box-shadow: 0 6px 16px rgba(163,28,27,.45); }
+html[data-theme-key="noirrouge"] .send-btn.stop { background: #5a0f0f; color: #fff3f1; }
+html[data-theme-key="noirrouge"] :is(header > #toggle-sidebar, .header-actions, .header-menu, #plus-menu, #msg-menu) {
+  background: rgba(17,17,17,.86);
+  border-color: rgba(255,255,255,.08);
+  color: var(--nr-ink);
+}
+html[data-theme-key="noirrouge"] .sidebar {
+  background: linear-gradient(180deg, #0a1710 0%, #06110c 70%, #050c09 100%);
+  border-right-color: rgba(163,28,27,.25);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme-key="noirrouge"] :is(.remind-card, .pin-card) {
+  background: linear-gradient(145deg, #1c1c1c, #121212);
+  border-color: rgba(163,28,27,.35);
+  color: var(--nr-ink);
+}
+
+/* ---------- 主题卡片预览：墨绿底 + 一道斜红光 ---------- */
+.theme-card[data-theme-key="noirrouge"] .preview {
+  background: linear-gradient(115deg, transparent 52%, rgba(163,28,27,.95) 53% 60%, transparent 61%), linear-gradient(145deg, #171717 0%, #06110c 100%) !important;
+}
+.theme-card[data-theme-key="noirrouge"] .preview::after {
+  content: "Aa"; position: absolute; left: 9px; top: 9px;
+  font: 18px/1 "Didot", "Bodoni 72", Georgia, serif; color: #ece6df; letter-spacing: .04em;
+}
