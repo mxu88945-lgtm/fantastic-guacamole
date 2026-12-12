@@ -19,8 +19,8 @@ const between = (start, end) => {
   return html.slice(a, b);
 };
 
-ok(sw.includes('const CACHE = "role-chat-cache-v486";'), "service worker cache bumped");
-ok(html.includes('const APP_VERSION = "1.0.85"'), "app version bumped");
+ok(sw.includes('const CACHE = "role-chat-cache-v487";'), "service worker cache bumped");
+ok(html.includes('const APP_VERSION = "1.0.86"'), "app version bumped");
 ok(/<button data-act="watch"[^>]*>[\s\S]*?一起看<\/button>/.test(html), "+ 菜单里有「一起看」");
 ok(html.includes('else if (act === "watch") window.dispatchEvent(new CustomEvent("jyc:watch-open"))'), "一起看按钮打开选择器");
 ok(html.includes('<script type="module" src="./src/watch-together.js"></script>') && html.includes('<link rel="stylesheet" href="./src/watch-together.css" />'), "module + css loaded");
@@ -538,4 +538,34 @@ ok(html.includes("if (typeof pendingWatchTurn !== \"undefined\" && pendingWatchT
   ok(/data-w="sound"/.test(ui) && /setSound\(soundLineNow\(\)\)/.test(ui) && /sound: s\.soundLine/.test(ui) && /audioPath:/.test(ui), "UI：声音状态行 + 存进 🎬 记录 meta");
   ok(/\.watch-sound/.test(css), "声音状态行样式");
 }
+// ---------- 1.0.86 GPT-6.3 Astra · video_read ----------
+ok(P.watchSupportsVideoRead("gpt-6.3-astra") && P.watchSupportsVideoRead("openai/gpt-6.4-astra") && P.watchSupportsVideoRead("gpt-7-astra"), "6.3+ Astra supports video_read");
+ok(!P.watchSupportsVideoRead("gpt-6.2-astra") && !P.watchSupportsVideoRead("gpt-5.1") && !P.watchSupportsVideoRead(""), "older / other models do not");
+eq(P.watchPlanMedia({ provider: "openai", model: "gpt-6.3-astra", sizeBytes: 80 * 1048576, pref: "auto", cap: "no" }).mode, "videoread", "astra → videoread even for big files and an old chat/completions 'no'");
+eq(P.watchPlanMedia({ provider: "openai", model: "gpt-6.3-astra", sizeBytes: 1, pref: "auto", cap: "vr-no" }).mode, "video", "relay refused video_read → old path");
+eq(P.watchPlanMedia({ provider: "openai", model: "gpt-6.3-astra", sizeBytes: 1, pref: "frames" }).mode, "frames", "user chose frames");
+eq(P.watchResponsesUrl("https://api.x.com/v1/chat/completions"), "https://api.x.com/v1/responses", "responses url");
+{
+  const rb = P.watchResponsesBody({ model: "gpt-6.3-astra", reasoning_effort: "high", max_tokens: 1200, temperature: 0.8, stream: true, messages: [
+    { role: "system", content: "人设" },
+    { role: "user", content: "在吗" },
+    { role: "assistant", content: "在" },
+    { role: "user", content: [{ type: "text", text: "一起看" }, { type: "image_url", image_url: { url: "data:image/jpeg;base64,AA" } }] },
+  ] }, "clip");
+  eq(rb.instructions, "人设", "system → instructions");
+  eq(rb.tools, [{ type: "video_read", execution: "client" }], "client video_read tool");
+  eq(rb.input[1], { role: "assistant", content: [{ type: "output_text", text: "在" }] }, "assistant → output_text");
+  eq(rb.input[2].content[0], { type: "input_video_reference", execution: "client", video_id: "clip" }, "video reference on her last message");
+  eq(rb.input[2].content.slice(1), [{ type: "input_text", text: "一起看" }, { type: "input_image", image_url: "data:image/jpeg;base64,AA" }], "text/image parts converted");
+  ok(rb.store === false && rb.include[0] === "reasoning.encrypted_content" && rb.reasoning.effort === "high" && rb.max_output_tokens === 4000 && rb.temperature == null && rb.stream == null, "stateless, effort kept, no stream/temperature");
+}
+eq(P.watchVideoReadCalls([{ type: "reasoning" }, { type: "video_read_call", execution: "client", call_id: "c1" }, { type: "video_metadata_call", execution: "client", call_id: "c0" }, { type: "video_read_call", execution: "server", call_id: "s" }]).map(c => c.call_id), ["c1", "c0"], "only client calls");
+eq(P.watchVideoReadTimes({ start_seconds: 1, end_seconds: 3, frames: { fps: 2 } }, 12), [1, 1.5, 2, 2.5], "end exclusive at fps");
+eq(P.watchVideoReadTimes({ start_seconds: 10, end_seconds: 20, frames: { fps: 1 } }, 11.5), [10, 11], "clipped to duration");
+eq(P.watchVideoReadTimes({ start_seconds: 0, end_seconds: 100, frames: { fps: 4 } }, 200), null, "too many frames → null");
+eq(P.watchResponsesText({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "{\"reactions\":[]}" }] }] }), "{\"reactions\":[]}", "reply text from message items");
+ok(html.includes("pendingWatchTurn.videoRead") && html.includes("await watchVideoReadCall(url, headers, body"), "streamChat routes video_read turns to /responses");
+ok(/pendingWatchTurn\.video \|\| pendingWatchTurn\.videoRead/.test(html), "no layout retry for video_read failures");
+ok(ui.includes("async function watchByVideoRead(") && ui.includes('bridge.setCap(ch.key, "vr-no")') && ui.includes("model: ch.model"), "UI uses video_read and falls back to frames");
+
 console.log(`watch-together regression passed (${checks} checks)`);

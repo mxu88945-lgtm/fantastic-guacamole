@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-12｜一起看接 GPT-6.3 Astra 原生看视频（1.0.86，sw v487）
+
+gpt-6.3-astra 的 /v1/chat/completions 只收文字和图片，之前把视频塞 image_url/video_url 会被中转回 502。现在模型名是 6.3+ Astra 时，一起看走 `/v1/responses` + `video_read` 工具（execution: client）：streamChat 组好的请求原样转成 Responses（system→instructions，最后一条她的消息挂 `input_video_reference`），他发 metadata / read 调用，watch-together.js 现抽那几秒的帧（按他要的 fps、尺寸、裁切）和 wav 原声回给他，store:false 无状态续轮，最多 12 轮。失败记 `vr-no`，自动退回旧的抽帧。纯函数在 watch-together 段（watchSupportsVideoRead / watchResponsesBody / watchVideoReadTimes 等），回归在 watch-together-regression.mjs。暂停聊这一段仍走 chat/completions + 图片。
+
 ## 2026-12-11｜墨绿夜红对白换浅豆沙粉（1.0.85，sw v486）
 - 他气泡里的双引号小胶囊从暗红改浅粉（她给的选项：焦橙/浅蓝/浅粉）；她的气泡仍薄荷绿；直角引号仍红线。
 

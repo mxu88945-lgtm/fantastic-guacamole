@@ -118,7 +118,7 @@ function soundLineNow() {
 function planFor(prefs) {
   const bridge = g.JYCWatchBridge;
   const ch = bridge.channel();
-  const plan = g.watchPlanMedia({ provider: ch.provider, sizeBytes: state.file.size, pref: prefs.mode, cap: bridge.cap(ch.key) });
+  const plan = g.watchPlanMedia({ provider: ch.provider, model: ch.model, sizeBytes: state.file.size, pref: prefs.mode, cap: bridge.cap(ch.key) });
   const times = g.watchFrameTimes(state.duration, prefs.interval);
   const est = g.watchTokenEstimate({ mode: plan.mode, duration: state.duration, frames: times.length });
   return { ch, plan, times, est };
@@ -130,7 +130,8 @@ function describePlan() {
   const bridge = g.JYCWatchBridge;
   const { ch, plan, times, est } = planFor(prefs);
   const parts = [`《${esc(state.title)}》${g.watchFmtTime(state.duration)} · ${fmtSize(state.file.size)}`];
-  if (plan.mode === "video") parts.push(`把整段视频交给 ${esc(ch.name)} / ${esc(ch.model)}（不收就自动改抽帧）`);
+  if (plan.mode === "videoread") parts.push(`${esc(ch.model)} 原生看视频：他自己挑要看哪几秒，手机现抽那段的画面和原声递给他，视频不上传（中转不认就自动改抽帧）`);
+  else if (plan.mode === "video") parts.push(`把整段视频交给 ${esc(ch.name)} / ${esc(ch.model)}（不收就自动改抽帧）`);
   else {
     const per = g.watchFramesPerRequest(bridge.imageCap(ch.key), bridge.historyImages());
     const batches = Math.max(1, Math.ceil(times.length / Math.max(1, per)));
@@ -555,6 +556,13 @@ async function start() {
   extractorVideo();   // 赶在这次点按里先 play 一下（iOS），之后降级抽帧也能解码
   let done = false;
   try {
+    if (plan.mode === "videoread") {
+      done = await watchByVideoRead(bridge, ch, names);
+      if (!done && state) {
+        // 没接住：这条渠道记成不收 video_read，下面按普通抽帧走（抽帧的选路去掉 videoread）
+        plan.mode = "frames";
+      }
+    }
     if (plan.mode === "video") {
       const data = await readBase64(state.file);
       if (!state) return;
@@ -596,6 +604,101 @@ async function start() {
     setStatus((e && e.name === "AbortError") ? "停下了" : "没看成：" + String(e?.message || e).slice(0, 300));
   } finally {
     if (state) state.working = false;
+  }
+}
+
+// ---------- 1.0.86：GPT-6.3 Astra 原生看视频（video_read，client 模式） ----------
+/** 按他要的尺寸/裁切抽一帧（裁切是原视频像素，左上角起）。 */
+async function grabFrameSized(v, t, size, crop) {
+  if (v.readyState < 1) await waitEvent(v, "loadedmetadata", 8000);
+  if (Math.abs(v.currentTime - t) > 0.04) {
+    const seeked = waitEvent(v, "seeked", 6000);
+    v.currentTime = t;
+    await seeked;
+  }
+  await new Promise((resolve) => {
+    let done = false;
+    const fin = () => { if (!done) { done = true; resolve(); } };
+    try { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(fin); } catch (_) {}
+    setTimeout(fin, 200);
+  });
+  const w = v.videoWidth, h = v.videoHeight;
+  if (!w || !h) throw new Error("没有画面");
+  const cx = Math.max(0, Math.min(w - 1, Number(crop && crop.x) || 0)), cy = Math.max(0, Math.min(h - 1, Number(crop && crop.y) || 0));
+  const cw = Math.max(1, Math.min(w - cx, Number(crop && crop.width) || w - cx)), chh = Math.max(1, Math.min(h - cy, Number(crop && crop.height) || h - cy));
+  let ow = Number(size && size.width) || 0, oh = Number(size && size.height) || 0;
+  if (!ow || !oh) { const sc = Math.min(1, 768 / Math.max(cw, chh)); ow = Math.round(cw * sc); oh = Math.round(chh * sc); }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(ow)); canvas.height = Math.max(1, Math.round(oh));
+  canvas.getContext("2d").drawImage(v, cx, cy, cw, chh, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+async function watchByVideoRead(bridge, ch, names) {
+  // 先解音轨（他要听的时候现切），解不出就告诉他这段没声音
+  try { setStatus("读取音轨…", null); state.audio = await decodeAudioTrack(state.file); }
+  catch (e) { state.audio = null; state.audioDecodeWhy = errText(e); console.warn("[watch] audio decode", e); }
+  if (!state) return false;
+  const v = extractorVideo();
+  try { if (v.readyState < 1) await waitEvent(v, "loadedmetadata", 8000); } catch (_) {}
+  const reader = {
+    id: "clip",
+    meta: () => ({
+      duration_seconds: Math.round(state.duration * 1000) / 1000,
+      width: v.videoWidth || 0, height: v.videoHeight || 0,
+      source_fps: 30,
+      has_audio: !!state.audio,
+    }),
+    async read(call) {
+      const mods = Array.isArray(call.modalities) ? call.modalities : ["frames"];
+      const out = {};
+      if (mods.includes("frames")) {
+        const times = g.watchVideoReadTimes(call, state.duration);
+        if (times === null) return `一次要的画面太多（超过 ${g.WATCH_VR_MAX_FRAMES} 帧），请缩短区间或降低 fps 再读。`;
+        const frames = [];
+        for (const t of times) {
+          if (!state) throw new DOMException("closed", "AbortError");
+          try { frames.push({ timestamp_seconds: t, image_url: await grabFrameSized(v, t, call.frames && call.frames.size, call.frames && call.frames.crop) }); }
+          catch (_) { /* 个别帧解不出就跳过 */ }
+        }
+        if (!frames.length && times.length) return "这段画面解不出来，换一段试试。";
+        out.frames = frames;
+      }
+      if (mods.includes("audio") && state.audio) {
+        const from = Math.max(0, Number(call.start_seconds) || 0);
+        const to = Math.min(state.duration, Number(call.end_seconds) || state.duration, from + g.WATCH_VR_MAX_AUDIO_SEC);
+        if (to - from >= 0.02) {
+          const slice = g.watchAudioSlice(state.audio.samples, state.audio.rate, from, to);
+          if (slice.samples.length) out.audio = { start_seconds: from, audio_url: "data:audio/wav;base64," + g.watchBytesToBase64(g.watchWavBytes(slice.samples, slice.rate)) };
+        }
+      }
+      return out;
+    },
+    onStatus(call, n) {
+      if (!state) return;
+      const mods = Array.isArray(call.modalities) ? call.modalities : [];
+      setStatus(`${names.ai}在看 ${g.watchFmtTime(call.start_seconds)}–${g.watchFmtTime(call.end_seconds)}${mods.includes("audio") ? "（带声音）" : ""}…第 ${n} 段`, null);
+    },
+  };
+  setStatus(`${names.ai}在看（${ch.model} 原生看视频，他自己挑片段）…`, null);
+  try {
+    const reply = await bridge.ask({
+      text: g.watchReactionPrompt({ title: state.title, duration: state.duration, mode: "video", hearing: state.audio ? "video" : "none", aiName: names.ai, userName: names.user,
+        extra: "视频在附件里，用 video_read 工具自己看：先整体扫一遍（低 fps），有意思的地方再放大看、听声音。看完再输出 JSON。" }),
+      videoRead: reader,
+    });
+    const parsed = g.watchParseReactions(reply.text, state.duration);
+    if (!parsed.ok) throw new Error("没读出他的反应（看了但没按格式回）");
+    publish(parsed.reactions, parsed.notes, parsed.summary);
+    state.mode = "video"; state.hearing = state.audio ? "video" : "none";
+    bridge.setCap(ch.key, "video_read");
+    return true;
+  } catch (e) {
+    if (!g.watchShouldFallback(e)) throw e;
+    console.warn("[watch] video_read failed", e);
+    bridge.setCap(ch.key, "vr-no");
+    state.fellBack = errText(e).slice(0, 120);
+    bridge.toast("原生看视频没接住，改成抽帧给他看", 3200);
+    return false;
   }
 }
 
