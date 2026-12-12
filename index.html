@@ -1935,6 +1935,8 @@
   .msg-actions .msg-pill-btn { border: 0; padding: 6px 10px; border-radius: 10px; background: transparent; color: var(--text, #333); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
   .msg-actions .msg-pill-btn.danger { color: #a4545e; }
   .msg-actions.pill-open { opacity: 1 !important; }
+  /* 1.0.90：菜单打开时给最后一条留出往上滚的余地，免得被输入框压住 */
+  .msg:last-child .msg-actions.pill-open { margin-bottom: 64px; }
   .msg-actions.pill-open .msg-local-time { display: none; }
   .msg-actions .msg-local-time { margin-left: 6px; }
   @media (hover: hover) {
@@ -9851,9 +9853,21 @@ function collapseMsgActionBar(bar, messageIndex) {
     const opening = pill.hidden;
     document.querySelectorAll(".msg-actions.pill-open").forEach(other => { if (other !== bar) { other.classList.remove("pill-open"); const op = other.querySelector(".msg-pill"); if (op) op.hidden = true; } });
     pill.hidden = !opening; bar.classList.toggle("pill-open", opening);
+    // 1.0.90：最后一条消息的菜单折成两行时被输入框压住（第二行「删除」看不见）。打开后量一下，压着就把聊天往上滚到露出来。
+    if (opening) revealMsgPill(pill);
   };
   bar.prepend(pill);
   bar.prepend(dots);
+}
+function revealMsgPill(pill) {
+  const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f) => setTimeout(f, 0);
+  raf(() => {
+    const chat = pill.closest(".chat");
+    const composer = document.querySelector(".main > .composer-wrap .composer") || document.querySelector(".main > .composer-wrap");
+    if (!chat || !composer || !pill.getBoundingClientRect) return;
+    const over = pill.getBoundingClientRect().bottom - composer.getBoundingClientRect().top + 12;
+    if (over > 0) chat.scrollTo({ top: chat.scrollTop + over, behavior: "smooth" });
+  });
 }
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") document.addEventListener("click", (e) => {
   if (e.target.closest && e.target.closest(".msg-actions")) return;
@@ -21097,7 +21111,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.89";
+const APP_VERSION = "1.0.90";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
