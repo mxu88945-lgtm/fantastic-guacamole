@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 2026-12-12｜墨绿夜红：他的气泡改浅灰磨砂（1.0.87，sw v488）
+- 她说他那块黑色改成浅浅的灰。只改 src/theme-noirrouge.css 末尾：他的气泡浅灰底/磨砂 + 深墨字，旁白、对白胶囊（豆沙粉底深玫瑰字）、直角引号、代码、链接跟着换深色；她的松绿气泡和其它深色部件不动。未真机测。
+
 ## 2026-12-12｜一起看接 GPT-6.3 Astra 原生看视频（1.0.86，sw v487）
 
 gpt-6.3-astra 的 /v1/chat/completions 只收文字和图片，之前把视频塞 image_url/video_url 会被中转回 502。现在模型名是 6.3+ Astra 时，一起看走 `/v1/responses` + `video_read` 工具（execution: client）：streamChat 组好的请求原样转成 Responses（system→instructions，最后一条她的消息挂 `input_video_reference`），他发 metadata / read 调用，watch-together.js 现抽那几秒的帧（按他要的 fps、尺寸、裁切）和 wav 原声回给他，store:false 无状态续轮，最多 12 轮。失败记 `vr-no`，自动退回旧的抽帧。纯函数在 watch-together 段（watchSupportsVideoRead / watchResponsesBody / watchVideoReadTimes 等），回归在 watch-together-regression.mjs。暂停聊这一段仍走 chat/completions + 图片。
