@@ -261,3 +261,9 @@ html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assis
   -webkit-text-fill-color: #9479bd;
   background: linear-gradient(transparent 64%, rgba(190,170,225,.30) 64%);
 }
+/* 1.0.98 她说好看、想再淡一点：#9479bd → 淡淡的紫 #ab96d0，荧光笔也再淡一档 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .bubble span.chat-quote:not([data-q="corner"]) {
+  color: #ab96d0;
+  -webkit-text-fill-color: #ab96d0;
+  background: linear-gradient(transparent 66%, rgba(205,190,232,.24) 66%);
+}
