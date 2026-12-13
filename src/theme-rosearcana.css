@@ -252,3 +252,5 @@ html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #m
     background: linear-gradient(150deg, rgba(244,238,250,.80) 0%, rgba(233,222,244,.76) 100%);
   }
 }
+/* 1.0.96 她的名字也跟气泡换淡紫 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .name { color: #a585c2; }
