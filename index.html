@@ -601,7 +601,11 @@
   .memory-inspection-lane.included .memory-inspection-dot { background:#56c596; opacity:1; }
   .memory-inspection-preview { margin:0; padding:0 10px 10px 25px; color:var(--text-dim); font-size:10px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
   .mem-meta { padding:2px 5px; border-radius:999px; background:var(--bg-soft); color:var(--text-dim); font-size:8.5px; white-space:nowrap; }
-  @media (max-width: 560px) { .memory-api-grid { grid-template-columns:1fr; } }
+  @media (max-width: 560px) { .memory-api-grid { grid-template-columns:minmax(0,1fr); } }
+  /* 1.0.92：渠道里有很长的模型名时，下拉框按最长选项撑宽，整页横着溢出。锁死宽度，长名字在框里截断。 */
+  .memory-api-grid .field { min-width:0; }
+  .memory-api-grid select { width:100%; max-width:100%; min-width:0; text-overflow:ellipsis; }
+  .memory-model-row { min-width:0; }
   .card-fold { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:14px; padding:2px 6px; flex-shrink:0; line-height:1; }
   .card-fold:hover { color:var(--text); }
 
@@ -21136,7 +21140,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.91";
+const APP_VERSION = "1.0.92";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
