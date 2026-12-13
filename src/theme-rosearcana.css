@@ -230,3 +230,25 @@ html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assis
   font-weight: 500;
   background: linear-gradient(transparent 64%, rgba(238,155,171,.26) 64%);
 }
+
+/* 1.0.95 她要自己的气泡淡一点或浅紫：玫瑰粉 → 浅薰衣草紫，字换深梅紫 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+  background: linear-gradient(150deg, #f4eefa 0%, #e9def4 100%);
+  border-color: rgba(150,118,184,.22);
+  box-shadow: 0 8px 20px rgba(130,100,170,.12);
+  color: #4e3d5c;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble :is(em, .chat-narration) { color: #8a77a0; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
+  background: linear-gradient(transparent 64%, rgba(196,170,226,.40) 64%);
+  color: #8a5fa8;
+  -webkit-text-fill-color: #8a5fa8;
+}
+html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble::before {
+  background: linear-gradient(150deg, rgba(244,238,250,.92) 0%, rgba(233,222,244,.90) 100%);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user:nth-last-child(-n+16) .bubble::before {
+    background: linear-gradient(150deg, rgba(244,238,250,.80) 0%, rgba(233,222,244,.76) 100%);
+  }
+}
