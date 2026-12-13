@@ -997,6 +997,8 @@
   .aux-model-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
   .aux-model-row input { flex: 1; min-width: 0; }
   .aux-model-fetch { white-space: nowrap; }
+  .memory-model-row { margin-top: 0; }
+  .memory-model-row select { flex: 1; min-width: 0; }
   .aux-model-picker { margin-top: 8px; width: 100%; max-width: 100%; font-size: 16px; }
   .settings-shell {
     flex: 1; min-height: 0; width: min(760px, 100%); margin: 0 auto; overflow: hidden;
@@ -4388,14 +4390,14 @@
           </label>
           <div class="memory-api-grid">
             <div class="field"><label>全局记忆接口</label><select id="memory-provider"></select></div>
-            <div class="field"><label>全局记忆模型</label><select id="memory-model"></select></div>
+            <div class="field"><label>全局记忆模型</label><div class="aux-model-row memory-model-row"><select id="memory-model"></select><button type="button" class="model-fetch-btn aux-model-fetch" id="memory-model-fetch" onclick="fetchMemoryModels('global')" title="用上面选的接口拉取模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg><span>获取模型</span></button></div></div>
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:12px;cursor:pointer;">
             <input type="checkbox" id="memory-role-override" style="width:auto;" /> 当前角色单独指定记忆模型
           </label>
           <div class="memory-api-grid" id="memory-role-api" style="display:none;">
             <div class="field"><label>当前角色接口</label><select id="memory-role-provider"></select></div>
-            <div class="field"><label>当前角色模型</label><select id="memory-role-model"></select></div>
+            <div class="field"><label>当前角色模型</label><div class="aux-model-row memory-model-row"><select id="memory-role-model"></select><button type="button" class="model-fetch-btn aux-model-fetch" id="memory-role-model-fetch" onclick="fetchMemoryModels('role-')" title="用上面选的接口拉取模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v6h-6"/></svg><span>获取模型</span></button></div></div>
           </div>
           <span class="hint" style="display:block;margin-top:8px;">人物速写与连续性档案走这里；留空时跟随当前聊天模型。其他角色默认复用全局设置，也可单独覆盖。</span>
         </div>
@@ -6048,6 +6050,29 @@ function renderMemoryApiControls() {
   const status = $("memory-api-status");
   if (status) status.textContent = (cfg.source === "role" ? "当前角色 · " : cfg.source === "global" ? "全局 · " : "跟随聊天 · ")
     + ((cfg.profile && cfg.profile.name) || "当前接口") + " / " + (cfg.model || "未选模型");
+}
+// 1.0.91：记忆模型旁直接「获取模型」——用这一栏选的接口（没选就顺着全局/当前聊天接口）拉列表，
+// 拉完更新该渠道的模型缓存并重画下拉，不切换主聊天的渠道和模型。
+async function fetchMemoryModels(scope) {
+  const role = scope === "role";
+  const pid = role ? ($("memory-role-provider")?.value || settings.memoryProviderId) : $("memory-provider")?.value;
+  const profile = providerById(pid) || activeProvider();
+  if (!profile) { showToast("先选一个接口"); return; }
+  if (!profile.apiKey) { showToast("这个接口还没填 API Key"); return; }
+  const btn = $(role ? "memory-role-model-fetch" : "memory-model-fetch"), label = btn?.querySelector("span");
+  if (btn) btn.disabled = true;
+  if (label) label.textContent = "获取中…";
+  try {
+    saveMemoryApiControls();
+    const list = await pullProviderModels(profile);
+    renderMemoryApiControls();
+    showToast("✅ 拉到 " + list.length + " 个模型，在下拉里选");
+  } catch (e) {
+    showToast("获取失败：" + (e.message || e));
+  } finally {
+    if (btn) btn.disabled = false;
+    if (label) label.textContent = "获取模型";
+  }
 }
 function saveMemoryApiControls() {
   settings.memoryProviderId = $("memory-provider").value;
@@ -21111,7 +21136,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.90";
+const APP_VERSION = "1.0.91";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
