@@ -1,0 +1,224 @@
+/* 1.0.93 玫瑰塔罗（rosearcana）：她在小红书看到的角色卡状态栏美化——奶白卡片、玫瑰粉描边、
+   顶上一道粉→金的细彩条、浅粉「心声」框、酒红小标签、金色小号衬线英文（I · THE MAGICIAN / ARCANA NARRATIVE）。
+   头像：深可可圆底 + 白缝 + 玫瑰粉环 + 外圈细金环，像塔罗牌背的徽记。
+   浅色主题；只作用于主聊天（剧场 .rp-chat-active 各自有主题）。消息上不用 backdrop-filter，壁纸下只给最后 16 条磨砂。 */
+html[data-theme-key="rosearcana"] {
+  --wall-top: #f7eef0;
+  --ra-rose: #e58ea0;
+  --ra-rose-deep: #c8435c;
+  --ra-blush: #fbe6eb;
+  --ra-gold: #c39a63;
+  --ra-ivory: #fffdfb;
+  --ra-ink: #4a3a3f;
+  --ra-dim: #9a7f87;
+  --ra-cocoa: #2e2024;
+  --ra-serif: "Didot", "Bodoni 72", "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+  --ra-body: "Songti SC", "STSong", "Noto Serif SC", SimSun, Georgia, serif;
+}
+
+/* ---------- 他的消息：奶白卡片 + 玫瑰粉描边 + 顶部粉金彩条 ---------- */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble {
+  font-family: var(--ra-body);
+  letter-spacing: .01em;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: none;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  position: relative;
+  width: fit-content; max-width: 100%;
+  padding: 16px 16px 14px;
+  background: var(--ra-ivory);
+  border: 1px solid #f1c3cd;
+  border-radius: 6px 16px 16px 16px;
+  box-shadow: 0 10px 26px rgba(200,67,92,.10), 0 0 0 3px rgba(251,230,235,.65);
+  color: var(--ra-ink);
+  line-height: 1.85;
+  overflow: hidden;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .bubble::after {
+  content: "";
+  position: absolute; left: 0; right: 0; top: 0; height: 3px;
+  background: linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%);
+  pointer-events: none;
+}
+/* 她的消息：玫瑰粉渐变 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+  padding: 12px 16px;
+  background: linear-gradient(150deg, #f8d3db 0%, #f1b9c6 100%);
+  border: 1px solid rgba(200,67,92,.18);
+  border-radius: 16px 6px 16px 16px;
+  box-shadow: 0 8px 20px rgba(200,67,92,.14);
+  color: #5a2a36;
+  line-height: 1.8;
+}
+/* 平铺：大卡片贴屏 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble {
+  width: calc(100% + 16px); max-width: none;
+  margin-left: -8px;
+  padding: 16px 13px 14px;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
+
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .bubble :is(em, .chat-narration) { color: #8c6f78; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble :is(em, .chat-narration) { color: #8a4a5a; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4, strong) { font-family: var(--ra-serif); color: #3a2a2f; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { background: #fbeef1; color: #8a2f43; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--ra-rose-deep); }
+
+/* “双引号”对白：酒红字 + 底部一抹粉色荧光笔 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
+  display: inline;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(transparent 62%, rgba(238,155,171,.38) 62%);
+  box-shadow: none;
+  color: #b8344e;
+  -webkit-text-fill-color: #b8344e;
+  font-weight: 600;
+  line-height: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote {
+  background: linear-gradient(transparent 62%, rgba(255,255,255,.55) 62%);
+  color: #8e2239;
+  -webkit-text-fill-color: #8e2239;
+}
+/* 「直角引号」＝心声：浅粉小框、斜体 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
+  padding: .05em .45em;
+  border: 1px solid #ecb2be;
+  border-radius: 6px;
+  background: var(--ra-blush);
+  color: #8a4456;
+  -webkit-text-fill-color: #8a4456;
+  font-style: italic;
+  font-weight: inherit;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .bubble blockquote {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #ecb2be;
+  border-left: 1px solid #ecb2be;
+  border-radius: 8px;
+  background: var(--ra-blush);
+  color: #7d4552;
+  font-style: italic;
+}
+
+/* ---------- 名字：金色小号衬线、大写字距，前面一颗 ✦；时间无衬线 ---------- */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .name {
+  font-family: var(--ra-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #3a2a2f;
+  text-shadow: none;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .name::before {
+  content: "✦";
+  margin-right: 6px;
+  font-size: 10px;
+  color: var(--ra-gold);
+  vertical-align: 1px;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .name { color: var(--ra-rose-deep); }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages :is(.msg-time, .msg-tokens, .msg-latency) {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  letter-spacing: .04em;
+  text-transform: none;
+  color: #b49aa2;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages :is(.msg-actions, .think > summary, .trace-step-title, .trace-step-detail) { color: #a8909a; }
+
+/* ---------- 头像：深可可圆底 + 白缝 + 玫瑰粉环 + 外圈细金环 ---------- */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .avatar {
+  border-radius: 50%;
+  border: 0;
+  font-family: var(--ra-serif);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px #fffdfb, 0 0 0 3.5px #e58ea0, 0 0 0 4.5px #fffdfb, 0 0 0 5.5px rgba(195,154,99,.85), 0 6px 14px rgba(200,67,92,.22);
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: radial-gradient(circle at 35% 30%, #4a3338 0%, var(--ra-cocoa) 70%); color: #fbe6eb; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .avatar {
+  background: radial-gradient(circle at 35% 30%, #f6c6d0 0%, #e58ea0 80%); color: #fffdfb;
+  box-shadow: 0 0 0 2px #fffdfb, 0 0 0 3.5px rgba(195,154,99,.85), 0 6px 14px rgba(200,67,92,.18);
+}
+
+/* ---------- 输入框 / 顶栏 / 侧栏 ---------- */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .composer,
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .composer:focus-within {
+  background: rgba(255,253,251,.94) !important;
+  border: 1px solid #f1c3cd !important;
+  box-shadow: 0 10px 26px rgba(200,67,92,.12), inset 0 1px 0 #fff !important;
+}
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .composer:focus-within { border-color: #e58ea0 !important; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .composer textarea { color: var(--ra-ink); font-family: var(--ra-body); }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .composer textarea::placeholder { color: #c4abb2; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: #c0798a; }
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) .model-quick { background: #fbe6eb; border-color: #f1c3cd; color: #a4485d; }
+html[data-theme-key="rosearcana"] .send-btn:not(.stop) { background: linear-gradient(150deg, #d9546d, #c13b55); color: #fff; box-shadow: 0 6px 16px rgba(200,67,92,.35); }
+html[data-theme-key="rosearcana"] .send-btn.stop { background: #8e2239; color: #fff; }
+html[data-theme-key="rosearcana"] :is(header > #toggle-sidebar, .header-actions, .header-menu, #plus-menu, #msg-menu) {
+  background: rgba(255,253,251,.92);
+  border-color: #f1d0d7;
+  color: var(--ra-ink);
+}
+html[data-theme-key="rosearcana"] .sidebar {
+  background: linear-gradient(180deg, #fffaf9 0%, #f9ecef 100%);
+  border-right-color: #f1d0d7;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme-key="rosearcana"] :is(.remind-card, .pin-card) {
+  background: var(--ra-ivory);
+  border-color: #f1c3cd;
+  color: var(--ra-ink);
+}
+html[data-theme-key="rosearcana"] .typing span { background: #d9546d; }
+
+/* ---------- 主题卡片预览：奶白底 + 顶部粉金彩条 + 衬线 Aa ---------- */
+.theme-card[data-theme-key="rosearcana"] .preview {
+  background: linear-gradient(90deg, #d9546d 0%, #ee9bab 55%, #e2b47c 100%) top / 100% 4px no-repeat, linear-gradient(160deg, #fffdfb 0%, #f8dfe5 100%) !important;
+  box-shadow: inset 0 0 0 1px #f1c3cd;
+}
+.theme-card[data-theme-key="rosearcana"] .preview::after {
+  content: "Aa"; position: absolute; left: 9px; top: 11px;
+  font: 600 18px/1 "Didot", "Bodoni 72", Georgia, serif; color: #c8435c; letter-spacing: .04em;
+}
+
+/* ---------- 有壁纸：底层半透明奶白/粉，最后 16 条磨砂（模糊放 ::before，字不进模糊层） ---------- */
+html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg:is(.assistant, .user) .bubble {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg:is(.assistant, .user) .bubble::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: rgba(255,253,251,.92);
+}
+html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .bubble::before {
+  background: linear-gradient(150deg, rgba(248,211,219,.92) 0%, rgba(241,185,198,.90) 100%);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant:nth-last-child(-n+16) .bubble::before {
+    background: rgba(255,253,251,.80);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+  }
+  html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user:nth-last-child(-n+16) .bubble::before {
+    background: linear-gradient(150deg, rgba(248,211,219,.80) 0%, rgba(241,185,198,.76) 100%);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+  }
+}
+html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg :is(.name, .msg-time) {
+  text-shadow: 0 1px 2px rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.7);
+}
