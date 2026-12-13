@@ -254,3 +254,10 @@ html[data-chat-bg="1"][data-theme-key="rosearcana"] body:not(.rp-chat-active) #m
 }
 /* 1.0.96 她的名字也跟气泡换淡紫 */
 html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.user .name { color: #a585c2; }
+
+/* 1.0.97 她想看他的对白换淡紫：柔玫瑰 → 淡薰衣草紫（比她自己的梅紫浅一档、偏蓝一点，好分），荧光笔换淡丁香 */
+html[data-theme-key="rosearcana"] body:not(.rp-chat-active) #messages .msg.assistant .bubble span.chat-quote:not([data-q="corner"]) {
+  color: #9479bd;
+  -webkit-text-fill-color: #9479bd;
+  background: linear-gradient(transparent 64%, rgba(190,170,225,.30) 64%);
+}
