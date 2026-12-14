@@ -217,19 +217,8 @@ html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) .main > header::bef
   background: linear-gradient(180deg, rgba(52,52,49,.97) 0%, rgba(52,52,49,.93) 70%, rgba(52,52,49,0) 100%);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
-html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .main > header::after {
-  content: "UNSENT · 未送达";
-  position: absolute;
-  left: 50%; top: calc(env(safe-area-inset-top) + 16px);
-  transform: translateX(-50%);
-  padding-bottom: 7px;
-  white-space: nowrap;
-  pointer-events: none;
-  font: 400 10px/1 var(--un-mono);
-  letter-spacing: .22em;
-  color: var(--un-mid);
-  background: linear-gradient(var(--un-ink), var(--un-ink)) center bottom / 18px 1.5px no-repeat;
-}
+/* 1.0.106 去掉顶栏「UNSENT · 未送达」小字：真机上压在体力条上 */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .main > header::after { content: none; }
 html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(header > #toggle-sidebar, .header-actions > .icon-btn) {
   background: var(--un-paper);
   border: 1px solid var(--un-line);

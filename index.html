@@ -8050,7 +8050,7 @@ function renderMarkdown(text, storyQuotes = false) {
       if (trimmed === "") { /* blank line: paragraph <p> margins handle the spacing */ }
       else if (/^(?:\([\s\S]+\)|（[\s\S]+）)$/.test(trimmed))
         html += '<p class="chat-narration">' + line + "</p>";
-      // 1.0.105 整段只有一句完整的“对白”：标成 p.quote-solo，主题可做成块级气泡（「心声」和跨行对白的半截不算）。没写样式的主题看起来不变。
+      // 1.0.106 整段只有一句完整的“对白”：标成 p.quote-solo，主题可做成块级气泡（「心声」和跨行对白的半截不算）。没写样式的主题看起来不变。
       else if (/^<span class="chat-quote">(?:“[^<]*”|&quot;[^<]*&quot;|"[^<]*")<\/span>$/.test(trimmed))
         html += '<p class="quote-solo">' + line + "</p>";
       else html += "<p>" + line + "</p>";
@@ -21162,7 +21162,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.105";
+const APP_VERSION = "1.0.106";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23468,7 +23468,7 @@ THEMES.push(
     gradient: "radial-gradient(circle at 80% 15%,rgba(216,72,58,.26) 0,rgba(216,72,58,.12) 40px,rgba(216,72,58,0) 110px),linear-gradient(180deg,#e4e4e6 0%,#d9d8da 48%,#c9c8ca 100%)",
     vars: {
     bg:"#e4e4e6", "bg-soft":"#dededf", "bg-panel":"#e2e2e4", border:"#c4c3c5", text:"#343436", "text-dim":"#797879", accent:"#343436", "accent-soft":"#d6d6d8", "assistant-bubble":"#e0e0e2", "user-bubble":"#c8c7c9", "code-bg":"#d8d8da", "err-bg":"#ecdcda", "err-text":"#a8483f", "item-active":"#d0d0d2" } },
-  // 1.0.105 未送达 — 她给的「未送达 UNSENT」参考图：米白纸 #F1EEE6 + 极简思源宋体，AI 消息像书页（无卡片），他的对白描边小气泡、她的对白浅灰实底，顶栏等宽小字 + 一短横线，细描边胶囊输入栏。浅/深两版，样式都在 src/theme-unsent.css。
+  // 1.0.106 未送达 — 她给的「未送达 UNSENT」参考图：米白纸 #F1EEE6 + 极简思源宋体，AI 消息像书页（无卡片），他的对白描边小气泡、她的对白浅灰实底，顶栏等宽小字 + 一短横线，细描边胶囊输入栏。浅/深两版，样式都在 src/theme-unsent.css。
   { key: "unsent", name: "未送达", dark: false, textColor: "#393934", textDim: "#96948c",
     gradient: "linear-gradient(180deg,#f1eee6 0%,#eeebe3 45%,#e6e3da 100%)",
     vars: {

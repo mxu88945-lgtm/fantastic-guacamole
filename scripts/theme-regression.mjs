@@ -220,7 +220,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v506";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v507";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -263,7 +263,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(otherThemeRules.length === 0, 'mistgrey stylesheet touches other themes: ' + otherThemeRules.join(' | '))
   console.log('✓ mistgrey theme wired')
 }
-// 1.0.105 银雾余像（afterimage）：纯 CSS 银灰渐变 + 颗粒 + 红日，磨砂卡、暗砖红荧光笔对白，全不斜体，样式全在 src/theme-afterimage.css
+// 1.0.106 银雾余像（afterimage）：纯 CSS 银灰渐变 + 颗粒 + 红日，磨砂卡、暗砖红荧光笔对白，全不斜体，样式全在 src/theme-afterimage.css
 {
   const aiCss = fs.readFileSync(new URL('../src/theme-afterimage.css', import.meta.url), 'utf8')
   const aiStart = html.indexOf('{ key: "afterimage", name: "银雾余像"')
@@ -288,7 +288,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(otherRules.length === 0, 'afterimage stylesheet touches other themes: ' + otherRules.join(' | '))
   console.log('✓ afterimage theme wired')
 }
-// 1.0.105 未送达（unsent 浅 / unsent-dark 深）：米白纸 + 思源宋体，AI 消息无卡片，他的对白描边小气泡（整段独占时靠右块级），她的对白浅灰实底，样式全在 src/theme-unsent.css
+// 1.0.106 未送达（unsent 浅 / unsent-dark 深）：米白纸 + 思源宋体，AI 消息无卡片，他的对白描边小气泡（整段独占时靠右块级），她的对白浅灰实底，样式全在 src/theme-unsent.css
 {
   const unCss = fs.readFileSync(new URL('../src/theme-unsent.css', import.meta.url), 'utf8')
   const unStart = html.indexOf('{ key: "unsent", name: "未送达"')
@@ -311,7 +311,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(html.includes(`html += '<p class="quote-solo">' + line + "</p>";`) && html.includes('["mistnote", "unsent", "unsent-dark"].includes(settings.themeName)'), 'quote-solo marking / her dialogue capsules missing')
   ok(unCss.includes('border: 1px dashed var(--un-mid);'), 'unsent inner voice lost its dashed outline')
   ok(!/font-style: italic/.test(unCss), 'unsent must not italicise anything')
-  ok(unCss.includes('content: "UNSENT · 未送达";') && unCss.includes('18px 1.5px no-repeat'), 'unsent header lost its mono label + short rule')
+  ok(!unCss.includes('content: "UNSENT · 未送达";') && unCss.includes('header::after { content: none; }'), 'unsent header label must stay removed (it overlapped the energy pill)')
   ok(unCss.includes('.theme-card[data-theme-key="unsent"] .preview') && unCss.includes('content: "UN—\\A SENT.";'), 'unsent theme card preview missing')
   ok(!/#fff(fff)?\b/i.test(unCss) && !/#000(000)?\b/i.test(unCss) && !/rgba\(255,\s*255,\s*255/.test(unCss) && !/rgba\(0,\s*0,\s*0/.test(unCss), 'unsent paints pure white or pure black')
   ok(!/mask/.test(unCss), 'unsent must not use masks')
