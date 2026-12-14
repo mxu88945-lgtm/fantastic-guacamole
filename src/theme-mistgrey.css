@@ -8,7 +8,7 @@ html[data-theme-key="mistgrey"] {
   --mg-ink: #2f4250;
   --mg-dim: #6b7d89;
   --mg-slate: #3d5566;
-  --mg-quote: #3d5a6e;
+  --mg-quote: #5a82a3;
   --mg-glass: rgba(236,242,246,.62);
   --mg-glass-solid: rgba(234,240,244,.90);
   --mg-line: rgba(255,255,255,.58);
@@ -104,7 +104,7 @@ html[data-theme-key="mistgrey"] body:not(.rp-chat-active) #messages .msg .bubble
   box-shadow: none;
   color: var(--mg-quote);
   -webkit-text-fill-color: var(--mg-quote);
-  font-style: italic;
+  font-style: normal;
   font-weight: 500;
   line-height: inherit;
   box-decoration-break: clone;
@@ -125,7 +125,7 @@ html[data-theme-key="mistgrey"] body:not(.rp-chat-active) #messages .msg .bubble
   background: rgba(220,230,237,.70);
   color: #4f6574;
   -webkit-text-fill-color: #4f6574;
-  font-style: italic;
+  font-style: normal;
   font-weight: inherit;
 }
 html[data-theme-key="mistgrey"] body:not(.rp-chat-active) #messages .msg .bubble blockquote {
@@ -136,7 +136,7 @@ html[data-theme-key="mistgrey"] body:not(.rp-chat-active) #messages .msg .bubble
   border-radius: 10px;
   background: rgba(220,230,237,.62);
   color: #43596a;
-  font-style: italic;
+  font-style: normal;
 }
 
 /* ---------- 名字：衬线；时间、token 等小标签等宽 ---------- */

@@ -220,7 +220,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v501";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v502";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -241,7 +241,7 @@ ok(html.includes('t.dark ? (t.textColor || "#f2f2f2")'), "dark themes may set th
 ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) < 0.35) ? "" : c;'), "dark themes ignore dark custom text colors");
 ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow warms the home clock card");
 
-// 1.0.100 雾灰书页（mistgrey）：默认背景图 + 磨砂卡片 + 石板蓝斜体对白，样式全在 src/theme-mistgrey.css
+// 1.0.101 雾灰书页（mistgrey）：默认背景图 + 磨砂卡片 + 石板蓝斜体对白，样式全在 src/theme-mistgrey.css
 {
   const mgCss = fs.readFileSync(new URL('../src/theme-mistgrey.css', import.meta.url), 'utf8')
   const bg = fs.statSync(new URL('../src/theme-mistgrey-bg.webp', import.meta.url))
@@ -254,7 +254,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(bg.size > 20000 && bg.size <= 250 * 1024, `mistgrey background webp is ${bg.size} bytes (expected ≤250KB)`)
   ok(mgCss.includes('url("./theme-mistgrey-bg.webp") center top / cover no-repeat'), 'mistgrey background image is not cover-filled')
   ok(mgCss.includes('backdrop-filter: blur(20px)') && mgCss.includes(':nth-last-child(-n+16) .bubble::before'), 'mistgrey bubbles lost their bounded frosted glass')
-  ok(mgCss.includes('color: var(--mg-quote);') && mgCss.includes('--mg-quote: #3d5a6e;') && mgCss.includes('font-style: italic;'), 'mistgrey dialogue is no longer slate italic')
+  ok(mgCss.includes("color: var(--mg-quote);") && mgCss.includes("--mg-quote: #5a82a3;") && !/body:not\(.rp-chat-active\) #messages[^{]*chat-quote[^{]*\{[^}]*font-style: italic/.test(mgCss), "mistgrey dialogue is dusty blue, upright (1.0.101)")
   ok(mgCss.includes('--mg-slate: #3d5566;') && mgCss.includes('.send-btn:not(.stop) { background: var(--mg-slate);'), 'mistgrey selected/send state lost its deep slate capsule')
   ok(mgCss.includes('html[data-theme-key="mistgrey"] .sidebar {') && mgCss.includes('html[data-theme-key="mistgrey"] .settings,'), 'mistgrey drawer/settings are not themed')
   const mgPaint = mgCss.split('\n').filter(l => !/mask/.test(l)).join('\n')  // 撕纸边的 mask 用 #000 只是遮罩，不是颜色
