@@ -1,5 +1,11 @@
 # CLAUDE.md
 
+## 2026-12-14｜删剧场场景「莓红剪贴簿」「秋日批注」+ 山河对白框/大卡片加宽（1.0.108，sw v509）
+- 剧场删两个场景 scene-scrapbook（莓红剪贴簿）、scene-academy（秋日批注）：index.html 的 RP_THEME_PRESETS、富文本卡片 manuscriptCss、sceneArchive 映射、normalizedRoleplayProject 的 sceneThemeIds；rp-theater.js 的配色/底色表、编辑器按钮和白名单；rp-group.js 的 rpThemes；rp-manuscript-themes.css 里这两个场景的专属规则（和 scene-paper / scene-vinyl 共用的 :is() 选择器只去掉它们，规则本身保留给纸笺/唱片）；theme-archives.css 里 .archive-academy / .theme-academy / 主题卡 academy 残留（1.0.107 主聊天秋日批注已删，这里只剩剧场在用）。删了专属贴图 src/scrapbook-butterfly.svg、src/archive-envelope.svg（只这两个场景引用）。mainArchiveHeading 去掉只有秋日批注才显示的 A+/B− 批分章。
+- 存着这两个 key 的剧本：normalizedRoleplayProject 回落 liquid-pearl（云瓷米白）并清掉旧场景配色；roleplayThemePreset 找不到回落第一个；编辑器打开时也回落、底色不沿用。不白屏。
+- 山河/山河·夜（只动 src/theme-shanhe.css）：他的对白玻璃框从 100% 100% 整张拉伸改 border-image 九宫格（slice 60 fill，句中 10px、整段 14px），圆角不随段落高度变形；整段对白 padding .9em 1.4em、max-width 100%、不再左缩进；句中对白 padding .2em .7em；她的对白/心声显式 border-image: none。他的大卡片左右往 #messages 留白里借 10px（离屏边约 8px），卡片内左右 16→12px，正文和对白框跟着变宽；她的消息、名字行不动。
+- 回归：archive-themes 加两个场景不在预设/样式/贴图文件已删/存旧 key 回落默认；rp-theater 编辑器场景数 9→7、旧 key 归一化回落；theme-regression 加山河 border-image/内边距/卡片加宽检查。沙盒 playwright 390×844 截图看过（/workspace/work/shots/shanhe-quote-fix.png、shanhe-dark-quote-fix.png，字体回退）；**未真机验证**。
+
 ## 2026-12-14｜新主题「山河」浅/深两版 + 删掉 5 个旧主题（1.0.107，sw v508）
 - 她发了阅读 app 主题包「山河 · 水消失在水中」（.red）+ 宣传图。做成主聊天主题 `shanhe`（山河，浅）和 `shanhe-dark`（山河 · 夜，深），THEMES 里 unsent-dark 后、pudding 前，样式在 `src/theme-shanhe.css`（第一行 loli 镜像 @import 思源宋体，栈 "Noto Serif SC","Songti SC","STSong",serif）。浅：底 #e6ebed、字 #1f3f4d、主色 #00709f；深：包里是 #0F0F14，按规矩整页用 #14161b 深蓝灰、字 #c9dfea、主色 #84dbff。
 - 图片照雾灰书页的方式放 `src/` 用 `url("./xxx.webp")` 引用（Vite 打成 hash 资源，sw 没有预缓存列表所以不用加）：聊天背景 theme-shanhe-bg / -dark-bg（j15/j16）+ 底色半透明遮罩；抽屉 theme-shanhe-drawer / -dark-drawer（枯树 j12/j14）+ 遮罩；他的对白底 theme-shanhe-quote / -dark-quote —— **主题包 images 里的 gzip+base64 PNG 解出来了**（是半透明玻璃描边圆角框，不是荧光笔），照原规则 100% 100% 拉伸 + box-decoration-break: clone。全部 ≤150KB。她设壁纸时 #chat-bg 盖住背景图，AI 卡片加厚。

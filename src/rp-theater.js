@@ -8,8 +8,6 @@ if (!bridge) {
   const $ = (id) => document.getElementById(id);
   const manuscriptColors = {
     "scene-paper": ["#344b59", "#81949f", "#526f84"],
-    "scene-scrapbook": ["#473530", "#99817a", "#9d4947"],
-    "scene-academy": ["#272a29", "#6d716b", "#a14148"],
     "scene-mobile": ["#242429", "#797982", "#34343b"],
     "scene-letter": ["#34383d", "#7a7f84", "#4f6170"],
     "scene-mistnote": ["#35424b", "#74828b", "#486274"],
@@ -17,7 +15,7 @@ if (!bridge) {
     "scene-vinyl": ["#315868", "#7b98a4", "#b46b43"],
     "scene-pudding": ["#5b4330", "#9d8165", "#7c5842"],
   };
-  const sceneBases = { "liquid-pearl": "#f4f8fb", "liquid-mist": "#edf3f8", "scene-paper": "#f6f8f8", "scene-scrapbook": "#fefdf8", "scene-academy": "#fcfcf9", "scene-mobile": "#fafafc", "scene-letter": "#f7f7f5", "scene-mistnote": "#f3f6f7", "scene-nightglow": "#f9f8f5", "scene-vinyl": "#ffffff", "scene-pudding": "#fefcf3" };
+  const sceneBases = { "liquid-pearl": "#f4f8fb", "liquid-mist": "#edf3f8", "scene-paper": "#f6f8f8", "scene-mobile": "#fafafc", "scene-letter": "#f7f7f5", "scene-mistnote": "#f3f6f7", "scene-nightglow": "#f9f8f5", "scene-vinyl": "#ffffff", "scene-pudding": "#fefcf3" };
   const state = { editingId: "", detailId: "", detailMemberId: "lead", librarySection: "hub", files: [], greetings: [""], selectedGreeting: 0, repairTargetId: "", tags: [], worldEntries: [], worldMemberId: "", regexRules: [], actorAvatar: "", avatarRevision: 0, avatarPending: false, leadChannel: {}, roleManage: false, roleQuery: "", roleSelected: [], importReturnSection: "" };
   // 角色库折叠的组键（视图偏好，关掉剧场即清掉）
   const collapsedRoleGroups = new Set();
@@ -381,8 +379,8 @@ function plainPreviewWithMedia(value) {
                 <div class="rp-card-block-head"><div><strong>本剧场外观</strong><small>只影响剧情窗口，不会修改主聊天</small></div><span class="rp-theme-badge">SCENE ONLY</span></div>
                 <div class="rp-theme-presets" role="radiogroup" aria-label="剧情主题">
                   <button type="button" data-rp-theme="liquid-pearl"><i></i><span>云瓷米白</span></button><button type="button" data-rp-theme="liquid-mist"><i></i><span>雾霁月蓝</span></button>
-                  <button type="button" data-rp-theme="scene-paper"><i></i><span>雾蓝纸笺</span></button><button type="button" data-rp-theme="scene-scrapbook"><i></i><span>莓红剪贴簿</span></button>
-                  <button type="button" data-rp-theme="scene-academy"><i></i><span>秋日批注</span></button><button type="button" data-rp-theme="scene-mobile"><i></i><span>白笺通讯</span></button>
+                  <button type="button" data-rp-theme="scene-paper"><i></i><span>雾蓝纸笺</span></button>
+                  <button type="button" data-rp-theme="scene-mobile"><i></i><span>白笺通讯</span></button>
                   <button type="button" data-rp-theme="scene-letter"><i></i><span>雾白来信</span></button><button type="button" data-rp-theme="scene-mistnote"><i></i><span>雾蓝长笺</span></button><button type="button" data-rp-theme="scene-nightglow"><i></i><span>暗夜流光</span></button><button type="button" data-rp-theme="scene-vinyl"><i></i><span>青橙唱片</span></button><button type="button" data-rp-theme="scene-pudding"><i></i><span>布丁来信</span></button>
                 </div>
                 <div class="rp-theme-fields"><label><span>字体</span><select id="rp-field-font-family"><option value="default">系统黑体</option><option value="kai">楷体</option><option value="song">宋体</option></select></label><label><span>字号</span><input id="rp-field-font-size" type="range" min="12" max="20" step="0.5" value="15.5" /><output id="rp-field-font-size-value">15.5</output></label></div>
@@ -534,8 +532,10 @@ function plainPreviewWithMedia(value) {
     $("rp-field-opening").value = state.greetings[state.selectedGreeting] || "";
     $("rp-field-memory").value = safeText(data.memory);
     const legacyTheme = { paper: "liquid-pearl", rose: "liquid-pearl", amber: "liquid-pearl", mist: "liquid-mist", lavender: "liquid-mist", sage: "liquid-mist", night: "liquid-mist", ink: "liquid-mist" }[data.rpTheme];
-    $("rp-scene-theme").dataset.theme = ["liquid-pearl", "liquid-mist", "scene-paper", "scene-scrapbook", "scene-academy", "scene-mobile", "scene-letter", "scene-mistnote", "scene-nightglow", "scene-vinyl", "scene-pudding"].includes(data.rpTheme) ? data.rpTheme : (legacyTheme || "liquid-pearl");
-    $("rp-scene-theme").dataset.base = data.rpBaseColor || sceneBases[$("rp-scene-theme").dataset.theme];
+    $("rp-scene-theme").dataset.theme = ["liquid-pearl", "liquid-mist", "scene-paper", "scene-mobile", "scene-letter", "scene-mistnote", "scene-nightglow", "scene-vinyl", "scene-pudding"].includes(data.rpTheme) ? data.rpTheme : (legacyTheme || "liquid-pearl");
+    // 1.0.108 删掉的剧场场景（莓红剪贴簿/秋日批注）回落默认，底色也不沿用旧场景的
+    const removedScene = ["scene-scrapbook", "scene-academy"].includes(data.rpTheme);
+    $("rp-scene-theme").dataset.base = (!removedScene && data.rpBaseColor) || sceneBases[$("rp-scene-theme").dataset.theme];
     $("rp-field-font-family").value = data.chatFontFamily || "default";
     $("rp-field-font-size").value = data.chatFontSize && !isNaN(Number(data.chatFontSize)) ? data.chatFontSize : "15.5";
     $("rp-field-font-size-value").textContent = $("rp-field-font-size").value;

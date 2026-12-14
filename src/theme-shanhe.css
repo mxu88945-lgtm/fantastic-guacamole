@@ -115,6 +115,18 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble p:last-child { margin-bottom: 0; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { width: 100%; max-width: none; }
+/* 1.0.108 他的大卡片更铺满屏宽：#messages 左右 18px 留白里往外借 10px（卡片离屏边约 8px），卡片内左右收到 12px。只动他的卡片，名字行/她的消息不动。 */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant > .body,
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { min-width: 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble {
+  box-sizing: border-box;
+  width: calc(100% + 20px);
+  max-width: calc(100% + 20px);
+  margin-left: -10px;
+  margin-right: -10px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
 /* 她设了壁纸：AI 卡片加厚，字照样清楚 */
 html[data-chat-bg="1"]:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble::before { background: var(--sh-card-solid); }
@@ -128,14 +140,21 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { font-family: var(--sh-mono); background: var(--sh-chip); color: var(--sh-ink); }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--sh-primary); text-decoration-color: var(--sh-dash); }
 
-/* “双引号”对白（他）：主色字 + 主题包原贴图（玻璃描边圆角框）拉伸做底，不斜体；夹在句中 inline，换行每行一块 */
+/* “双引号”对白（他）：主色字 + 主题包原贴图（玻璃描边圆角框）做底，不斜体；夹在句中 inline，换行每行一块。
+   1.0.108：不再 100% 100% 整张拉伸（段落一高，左右圆弧跟着变大，首尾字落在弧上/框外）。改 border-image 九宫格：
+   贴图 480×270、圆角约 48px，切 60 像素，四角按固定尺寸画、不随段落高度变形，中间 fill 拉伸。 */
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
   display: inline;
   margin: 0 .08em;
-  padding: .16em .62em;
-  border: 0;
+  padding: .2em .7em;
+  border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--sh-quote-img) center / 100% 100% no-repeat;
+  background: none;
+  border-image-source: var(--sh-quote-img);
+  border-image-slice: 60 fill;
+  border-image-width: 10px;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
   box-shadow: none;
   color: var(--sh-primary);
   -webkit-text-fill-color: var(--sh-primary);
@@ -150,16 +169,21 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:first-child { margin-top: 0; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:last-child { margin-bottom: 0; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo > span.chat-quote {
+  /* 1.0.108：整段对白框撑满卡片内宽（短句仍按字宽收），内边距加大，首尾引号离框边留足 */
   display: inline-block;
-  max-width: 92%;
-  margin: 0 0 0 .4em;
-  padding: 10px 18px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: .9em 1.4em;
+  border-image-width: 14px;
   line-height: 1.8;
   text-align: left;
 }
 /* 她的对白：淡色实底小气泡，无贴图 */
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
   padding: .08em .45em;
+  border: 0;
+  border-image: none;
   border-radius: 8px;
   background: var(--sh-herq);
   color: var(--sh-ink);
@@ -169,6 +193,7 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
 /* 「直角引号」＝心声：虚线细框，不斜体 */
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
   padding: .04em .4em;
+  border-image: none;
   border: 1px dashed var(--sh-mid);
   border-radius: 4px;
   background: transparent;

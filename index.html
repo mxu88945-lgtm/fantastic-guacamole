@@ -7743,8 +7743,6 @@ const RP_THEME_PRESETS = [
   { id: "liquid-pearl", name: "云瓷米白", base: "#f4f8fb", text: "#34404a", narration: "#6f7b86", quote: "#607f9b", accent: "#7896ad" },
   { id: "liquid-mist", name: "雾霁月蓝", base: "#edf3f8", text: "#293746", narration: "#69798a", quote: "#5f7d9b", accent: "#6f8fab" },
   { id: "scene-paper", name: "雾蓝纸笺", base: "#f6f8f8", text: "#344b59", narration: "#81949f", quote: "#526f84", accent: "#607e90" },
-  { id: "scene-scrapbook", name: "莓红剪贴簿", base: "#fffaf2", text: "#473530", narration: "#99817a", quote: "#9d4947", accent: "#a24949" },
-  { id: "scene-academy", name: "秋日批注", base: "#fafaf5", text: "#272a29", narration: "#6d716b", quote: "#a14148", accent: "#ac353d" },
   { id: "scene-mobile", name: "白笺通讯", base: "#fafafc", text: "#242429", narration: "#797982", quote: "#34343b", accent: "#777781" },
   { id: "scene-letter", name: "雾白来信", base: "#f3f1ed", text: "#34383d", narration: "#7a7f84", quote: "#4f6170", accent: "#6f8290" },
   { id: "scene-mistnote", name: "雾蓝长笺", base: "#f3f6f7", text: "#35424b", narration: "#74828b", quote: "#486274", accent: "#647d8d" },
@@ -7752,6 +7750,9 @@ const RP_THEME_PRESETS = [
   { id: "scene-vinyl", name: "青橙唱片", base: "#ffffff", text: "#315868", narration: "#7b98a4", quote: "#b46b43", accent: "#416978" },
   { id: "scene-pudding", name: "布丁来信", base: "#fefcf3", text: "#5b4330", narration: "#9d8165", quote: "#7c5842", accent: "#ad8048" },
 ];
+// 1.0.108 她不要的两个剧场场景：莓红剪贴簿 scene-scrapbook、秋日批注 scene-academy（专属样式和蝴蝶/信封贴图一起删了）。
+// 存着这两个 key 的剧本：normalizedRoleplayProject 改回默认 liquid-pearl（云瓷米白）并清掉旧场景配色；roleplayThemePreset
+// 找不到也回落第一个预设；富文本卡片/档案版式查不到它们的映射，等同默认场景。不白屏。
 function roleplayThemePreset(project) { return RP_THEME_PRESETS.find(item => item.id === project?.rpTheme) || RP_THEME_PRESETS[0]; }
 function roleplayColorWithAlpha(hex, alpha) {
   const safe = /^#[0-9a-f]{6}$/i.test(String(hex || "")) ? String(hex) : "#eef4fd";
@@ -9052,8 +9053,6 @@ function roleplayRichDocument(value, token, compact = false) {
   const manuscriptTheme = currentConv()?.rpProject?.rpTheme;
   const manuscriptCss = ({
     "scene-paper": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#344b59)!important;text-align:left!important}.chat-quote{display:inline!important;padding:0 0 2px!important;border:0!important;border-bottom:1px solid #65829773!important;border-radius:0!important;background:transparent!important;color:var(--rp-story-quote,#526f84)!important;line-height:inherit!important;box-shadow:none!important}section,[class*=status-card],[class*=scene-card]{background:#f0f4f6!important;color:#3f5665!important;border-color:#cdd9df!important;border-radius:8px!important;box-shadow:none!important}</style>`,
-    "scene-scrapbook": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#473530)!important;text-align:left!important}.chat-quote{display:inline!important;padding:2px 4px!important;border:1px solid #dab1a5!important;border-radius:4px!important;background:#f6e1d4!important;color:var(--rp-story-quote,#9d4947)!important;line-height:1.7!important;box-decoration-break:clone;-webkit-box-decoration-break:clone}section,[class*=status-card],[class*=scene-card]{background:#f8f1e6!important;color:#59433c!important;border-color:#dfc5b8!important;border-radius:8px!important;box-shadow:none!important}</style>`,
-    "scene-academy": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#272a29)!important;text-align:left!important}.chat-quote{display:inline!important;padding:0 2px!important;border:0!important;border-radius:0!important;background:linear-gradient(transparent 65%,#fff17d 65%)!important;color:var(--rp-story-quote,#9e4947)!important;line-height:1.7!important;box-shadow:none!important;box-decoration-break:clone;-webkit-box-decoration-break:clone}section,[class*=status-card],[class*=scene-card]{background:#f9f9f5!important;color:#303231!important;border-color:#d9dbd5!important;border-radius:4px!important;box-shadow:none!important}</style>`,
     "scene-vinyl": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#315868)!important;text-align:left!important}.chat-quote{display:inline!important;padding:1px 5px!important;border:0!important;border-radius:10px!important;background:linear-gradient(100deg,#cfe4e9,#f6d6c7)!important;color:var(--rp-story-quote,#315f70)!important;line-height:1.7!important;box-decoration-break:clone;-webkit-box-decoration-break:clone}section,[class*=status-card],[class*=scene-card]{background:#f7f9fb!important;color:#365765!important;border-color:#cadae1!important;border-radius:14px!important;box-shadow:none!important}</style>`,
     "scene-mobile": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#242429)!important;text-align:left!important}.chat-quote{display:table!important;width:fit-content;max-width:100%;margin:10px 0;padding:8px 13px;border:1px solid #dddde3;border-radius:17px;background:linear-gradient(120deg,#f2f2f5,#e5e5ea);color:var(--rp-story-quote,#34343b);line-height:1.7;text-align:left}section,[class*=status-card],[class*=scene-card]{background:#fafafc!important;color:#45454d!important;border-color:#e8e8ed!important;border-radius:18px!important;box-shadow:none!important}</style>`,
     "scene-letter": `<style>html,body{background:transparent!important;color:var(--rp-story-text,#34383d)!important;text-align:left!important}.chat-quote{display:inline!important;padding:.2em .68em;border:1px solid #cdd5da;border-radius:14px;background:#e7ecef;color:var(--rp-story-quote,#4f6170);line-height:1.72;box-decoration-break:clone;-webkit-box-decoration-break:clone}section,[class*=status-card],[class*=scene-card]{background:#f8f7f3!important;color:#454b50!important;border-color:#d9dde0!important;border-radius:18px!important;box-shadow:none!important}</style>`,
@@ -9509,13 +9508,13 @@ function mainArchiveHeading(theme, name, avatar, user) {
   if (theme === "frostnote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
   if (theme === "mistnote") return `<div class="archive-heading"><div class="mistnote-kicker" aria-hidden="true"><span>LETTERS · MIST</span><i>✦</i></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "循光而来" : "雾色来信"}</small><p>${user ? "纸页翻向你，回声停在右岸。" : "长夜很轻，话落成一封未寄出的信。"}</p></div></div>`;
   const vinyl = theme === "vinyl";
-  return `<div class="archive-heading">${vinyl ? '<div class="archive-kicker" aria-hidden="true"><span>REEL 24 / 33⅓ RPM</span><b>✦ SCENE ✦</b><span>CYAN & AMBER ✦</span></div>' : ""}<div class="archive-portrait"><div class="archive-disc" aria-hidden="true"></div><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy">${vinyl ? '<small>SIDE A · CHARACTER ARCHIVE</small>' : ""}<strong class="archive-name">${escapeHtml(name)}</strong>${vinyl ? '<em>Spinning softly, frame by frame.</em><div class="archive-track" aria-hidden="true"><i></i><span>33⅓</span></div>' : ""}</div>${vinyl ? '<div class="archive-caption" aria-hidden="true">ANALOG PHONOGRAPH & CINEMA ARCHIVE</div>' : `<span class="archive-grade" aria-hidden="true">${user ? "A+" : "B−"}</span>`}</div>`;
+  return `<div class="archive-heading">${vinyl ? '<div class="archive-kicker" aria-hidden="true"><span>REEL 24 / 33⅓ RPM</span><b>✦ SCENE ✦</b><span>CYAN & AMBER ✦</span></div>' : ""}<div class="archive-portrait"><div class="archive-disc" aria-hidden="true"></div><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy">${vinyl ? '<small>SIDE A · CHARACTER ARCHIVE</small>' : ""}<strong class="archive-name">${escapeHtml(name)}</strong>${vinyl ? '<em>Spinning softly, frame by frame.</em><div class="archive-track" aria-hidden="true"><i></i><span>33⅓</span></div>' : ""}</div>${vinyl ? '<div class="archive-caption" aria-hidden="true">ANALOG PHONOGRAPH & CINEMA ARCHIVE</div>' : ""}</div>`;
 }
 function makeMsgEl(role, content, opts) {
   opts = opts || {};
   // A scene always uses its own prose layout. Main-chat bubble/flat switches
   // must never rebuild RP messages with a different DOM structure.
-  const sceneArchive = { "scene-academy": "academy", "scene-vinyl": "vinyl", "scene-mobile": "mobile", "scene-letter": "letter", "scene-mistnote": "mistnote", "scene-nightglow": "nightglow", "scene-pudding": "pudding" }[currentConv()?.rpProject?.rpTheme];
+  const sceneArchive = { "scene-vinyl": "vinyl", "scene-mobile": "mobile", "scene-letter": "letter", "scene-mistnote": "mistnote", "scene-nightglow": "nightglow", "scene-pudding": "pudding" }[currentConv()?.rpProject?.rpTheme];
   const archiveTheme = !isRoleplayConversation() && ["vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote", "frostnote"].includes(settings.themeName) ? settings.themeName : (isRoleplayConversation() ? sceneArchive || "" : "");
   const flat = isRoleplayConversation() || settings.chatLayout === "flat" || !!archiveTheme;
   const el = document.createElement("div");
@@ -10630,7 +10629,7 @@ function normalizedRoleplayProject(value, conv) {
     : (raw.chatFontSize != null && String(raw.chatFontSize).trim() !== "" && !isNaN(Number(raw.chatFontSize))
       ? String(Math.min(24, Math.max(10, Number(raw.chatFontSize)))) : "");
   const legacyThemeMap = { paper: "liquid-pearl", rose: "liquid-pearl", amber: "liquid-pearl", mist: "liquid-mist", lavender: "liquid-mist", sage: "liquid-mist", night: "liquid-mist", ink: "liquid-mist" };
-  const sceneThemeIds = ["liquid-pearl", "liquid-mist", "scene-paper", "scene-scrapbook", "scene-academy", "scene-vinyl", "scene-mobile", "scene-letter", "scene-mistnote", "scene-nightglow", "scene-pudding"];
+  const sceneThemeIds = ["liquid-pearl", "liquid-mist", "scene-paper", "scene-vinyl", "scene-mobile", "scene-letter", "scene-mistnote", "scene-nightglow", "scene-pudding"];
   const rpTheme = sceneThemeIds.includes(raw.rpTheme) ? raw.rpTheme : (legacyThemeMap[raw.rpTheme] || "liquid-pearl");
   const legacyTheme = Boolean(raw.rpTheme && !sceneThemeIds.includes(raw.rpTheme));
   const rpBaseColor = color("rpBaseColor");
@@ -21050,7 +21049,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.107";
+const APP_VERSION = "1.0.108";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23355,7 +23354,7 @@ THEMES.push(
 // Retire these main themes from both the picker and quick cycling. Keep old
 // wallpaper records recoverable rather than deleting any personal assets.
 // 1.0.107 她不要的 5 个主聊天主题：暖光琥珀 amberglow、顾祁砚·液态 liquidglass、莓红剪贴簿 scrapbook、秋日批注 academy、暖茶笺 warmtea。
-// 条目和主聊天专属样式（含液态折射脚本/样式文件）都已移除；剧场里同名的 scene-scrapbook / scene-academy 场景不受影响。
+// 条目和主聊天专属样式（含液态折射脚本/样式文件）都已移除；剧场里同名的 scene-scrapbook / scene-academy 场景在 1.0.108 也删了（见 RP_THEME_PRESETS 上方注释）。
 // 列在这里只为让存着这些 key 的用户启动时回落到默认主题（applyTheme 里处理），不会白屏。
 const REMOVED_MAIN_THEMES = ["amberglow", "liquidglass", "scrapbook", "academy", "warmtea"];
 const RETIRED_MAIN_THEMES = new Set(["snowblush", "diffuse", "gold", "mistgreen", "tidalpearl", "tidalharbor", ...REMOVED_MAIN_THEMES]);

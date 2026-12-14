@@ -71,22 +71,6 @@ html[data-theme-key="pudding"] body:not(.rp-chat-active) :is(.main > header, .ma
   :is(html[data-theme-key="pudding"] body:not(.rp-chat-active), html body.rp-chat-active[data-rp-theme="scene-pudding"]) #messages .msg.archive-row.archive-pudding.user .pudding-dog { right: auto !important; left: 14px !important; }
   :is(html[data-theme-key="pudding"] body:not(.rp-chat-active), html body.rp-chat-active[data-rp-theme="scene-pudding"]) #messages .msg.archive-row.archive-pudding .pudding-letter-top span { font-size: 12px !important; letter-spacing: .12em !important; }
 }
-.archive-academy { margin: 76px auto 30px !important; padding: 0 18px 18px; color: #272a29; background: #fffff6; border: 1px solid #efeee1; border-radius: 2px; box-shadow: 0 12px 28px #33362f28; }
-.archive-academy::before { content: '♫'; position: absolute; height: 24px; left: 12%; right: 12%; top: -62px; display: grid; place-items: center; color: #9b8670; font: 18px/24px Georgia, serif; background: linear-gradient(#b5a18b80, #b5a18b80) left center / calc(50% - 22px) 1px no-repeat, linear-gradient(#b5a18b80, #b5a18b80) right center / calc(50% - 22px) 1px no-repeat; pointer-events: none; }
-.archive-academy::after { content: ''; position: absolute; right: -8px; bottom: -20px; width: 52px; height: 42px; background: url('./archive-envelope.svg') center / contain no-repeat; transform: rotate(4deg); pointer-events: none; }
-.archive-academy .archive-heading { min-height: 88px; margin: 0 -18px 22px; width: calc(100% + 36px); padding: 10px 68px 10px 100px; border-bottom: 1px solid #b95c61; }
-.archive-academy .archive-heading::before { content: ''; position: absolute; top: -10px; left: 42%; width: 85px; height: 23px; transform: rotate(3deg); background: #eddaa480; box-shadow: 0 2px 3px #6c583c12; pointer-events: none; }
-.archive-academy .archive-portrait { position: absolute; left: 16px; top: -35px; width: 70px; height: 88px; padding: 5px 5px 16px; background: #fff; box-shadow: 0 5px 12px #443e3540; transform: rotate(-7deg); }
-.archive-academy .archive-cover { color: #735c4c; background: #e6e2d9; font: 26px Georgia, serif; }
-.archive-academy .archive-portrait::after { content: '99'; position: absolute; bottom: 1px; left: 0; right: 0; text-align: center; color: #65594f; font: italic 12px Georgia, serif; }
-.archive-academy .archive-name { color: #ac353d; font-family: 'Kaiti SC', STKaiti, KaiTi, 'Songti SC', serif; font-size: clamp(24px, 5vw, 33px); line-height: 1.2; }
-.archive-academy.user .archive-name { color: #28558a; }
-.archive-academy .archive-grade { position: absolute; right: 12px; top: 10px; display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid #ba3e43; border-radius: 50%; color: #ba3e43; font: italic 30px/1 'Kaiti SC', Georgia, serif; transform: rotate(-12deg); }
-.archive-academy.user .archive-grade { color: #3d8b58; border-color: #3d8b58; }
-.archive-academy .archive-disc { display: none; }
-.archive-academy .archive-body :is(.message-quote, .chat-quote) { display: inline; color: #a14148; padding: 0 2px; border: 0; border-radius: 0; background: linear-gradient(transparent 65%, #fff17d 65%); box-decoration-break: clone; -webkit-box-decoration-break: clone; line-height: inherit; }
-.archive-academy .archive-body :is(.message-narration, .chat-narration, em) { color: #6d716b; font-style: normal; }
-.archive-academy .archive-body { padding-bottom: 10px; }
 .archive-vinyl { margin: 35px auto 30px !important; padding: 0; color: #315868; }
 .archive-vinyl .archive-heading { min-height: 164px; padding: 38px 12px 32px; gap: 20px; border-top: 1px solid #658694; border-bottom: 1px solid #658694; margin: 8px 0 24px; }
 .archive-vinyl .archive-kicker { position: absolute; top: -12px; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #557987; font-size: 8px; letter-spacing: .12em; }
@@ -105,12 +89,10 @@ html[data-theme-key="pudding"] body:not(.rp-chat-active) :is(.main > header, .ma
 .archive-vinyl .archive-body :is(.message-quote, .chat-quote) { display: inline; color: #b46b43; padding: 1px 5px; border: 0; border-radius: 10px; background: linear-gradient(100deg, #cfe4e9, #f6d6c7); box-decoration-break: clone; -webkit-box-decoration-break: clone; line-height: inherit; }
 .archive-vinyl .archive-body :is(.message-narration, .chat-narration, em) { color: #7b98a4; font-style: normal; }
 .archive-vinyl .archive-body :is(.weijing-status-card, .weijing-scene-strip, .rp-status-card, details) { background: #f7f9fb; color: #315868; border-color: #d7e0e4; }
-.theme-academy { --theme-accent: #ab4248; --theme-accent-strong: #9d343d; --theme-accent-end: #c28572; --theme-accent-soft: #f5ede0; --theme-accent-soft-strong: #eadfca; --theme-accent-text: #9d343d; --theme-accent-shadow: #6c493b20; --composer-dock-rgb: 250,250,246; }
 .theme-vinyl { --theme-accent: #416978; --theme-accent-strong: #315868; --theme-accent-end: #7597a4; --theme-accent-soft: #edf4f6; --theme-accent-soft-strong: #dde9ee; --theme-accent-text: #315868; --theme-accent-shadow: #31586820; --composer-dock-rgb: 250,252,253; }
-:is(.theme-academy, .theme-vinyl) .chat-page:not(.phone-chat) .composer,
+.theme-vinyl .chat-page:not(.phone-chat) .composer,
 html[data-theme-key="vinyl"] body:not(.rp-chat-active) .composer { background: rgba(255,255,252,.97); border-radius: 26px; border: 1px solid #b9c6c9; box-shadow: 0 7px 20px #253c4920; }
-:is(.theme-academy, .theme-vinyl) .chat-page:not(.phone-chat) .composer::after { content: none; }
-.theme-choice-grid button.academy i { background: linear-gradient(transparent 65%, #f4e57d 65%), #fffef5 !important; border: 1px solid #cfbca4; }
+.theme-vinyl .chat-page:not(.phone-chat) .composer::after { content: none; }
 .theme-choice-grid button.vinyl i { background: repeating-radial-gradient(circle, #183b49 0 3px, #4c7180 4px 5px) !important; border-radius: 50%; }
 @media (max-width: 380px) { .archive-vinyl .archive-heading { gap: 8px; padding-left: 0; padding-right: 0; } .archive-vinyl .archive-heading-copy { padding-left: 8px; } .archive-vinyl .archive-heading-copy small { font-size: 8px; letter-spacing: .05em; } }
 
@@ -268,5 +250,3 @@ html[data-theme="dark"] body:not(.rp-chat-active) .composer:focus-within {
   box-shadow: 0 10px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08) !important;
 }
 
-/* v339：秋日批注去掉右下角信封和标题上的胶带，看着更清爽（她 2026-11-06 要求）。 */
-.archive-academy::after, .archive-academy .archive-heading::before { content: none !important; display: none !important; }

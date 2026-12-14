@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
@@ -20,7 +20,22 @@ for (const key of ['amberglow', 'liquidglass', 'scrapbook', 'academy', 'warmtea'
   assert.ok(vm.runInContext('RETIRED_MAIN_THEMES', ctx).has(key), `saved removed theme ${key} must be rewritten to the default by applyTheme`);
 }
 assert.ok(!html.includes('liquid-glass.css') && !html.includes('liquid-glass.js') && !/data-theme-key="(amberglow|liquidglass|scrapbook|academy|warmtea)"/.test(html + manuscript + archives), 'removed themes still have styles or assets wired');
-assert.ok(!archives.includes('archive-castle.svg') && archives.includes("content: '♫'"), 'autumn divider should use a quiet musical rule');
+assert.ok(!archives.includes('archive-castle.svg'), 'old castle divider must stay gone');
+// 1.0.108 剧场场景 莓红剪贴簿 scene-scrapbook / 秋日批注 scene-academy 删除：注册、专属样式、专属贴图都不在了
+assert.ok(!/scene-scrapbook|scene-academy|archive-academy|theme-academy|scrapbook-butterfly|archive-envelope/.test(rpManuscript + archives), 'removed RP scenes still have styles or artwork wired');
+assert.ok(!existsSync(new URL('../src/scrapbook-butterfly.svg', import.meta.url)) && !existsSync(new URL('../src/archive-envelope.svg', import.meta.url)), 'removed RP scene artwork files must be deleted');
+{ const presetCtx = vm.createContext({});
+  vm.runInContext(html.slice(html.indexOf('const RP_THEME_PRESETS = ['), html.indexOf('function roleplayColorWithAlpha(')), presetCtx);
+  const ids = vm.runInContext('RP_THEME_PRESETS.map(item => item.id)', presetCtx);
+  for (const gone of ['scene-scrapbook', 'scene-academy']) {
+    assert.ok(!ids.includes(gone), `${gone} must be gone from RP_THEME_PRESETS`);
+    assert.equal(presetCtx.roleplayThemePreset({ rpTheme: gone }).id, 'liquid-pearl', `saved ${gone} must fall back to the default scene`);
+    assert.ok(!html.includes(`"${gone}": \``) && !html.includes(`"${gone}": "`), `${gone} must not keep rich-card css or archive mapping`);
+  }
+  for (const kept of ['liquid-pearl', 'liquid-mist', 'scene-paper', 'scene-mobile', 'scene-letter', 'scene-mistnote', 'scene-nightglow', 'scene-vinyl', 'scene-pudding']) {
+    assert.ok(ids.includes(kept), `retained scene ${kept} must remain`);
+  }
+}
 assert.match(manuscript, /body:not\(\.rp-chat-active\) \.main > \.chat\s*\{[^}]*min-height: 0;[^}]*overflow-x: hidden;[^}]*flex: 1 1 0;/, 'main chat must shrink within the keyboard viewport and own scrolling');
 assert.match(manuscript, /body:not\(\.rp-chat-active\) \.main > \.composer-wrap\s*\{[^}]*flex: 0 0 auto;/, 'composer must remain outside the scrolling message list');
 assert.match(manuscript, /body:not\(\.rp-chat-active\) \.main > header\s*\{[^}]*border-bottom: 0;/, 'manuscript header must not draw a line across the dashboard');
@@ -30,10 +45,10 @@ const context = vm.createContext({
   escapeHtml: value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
 });
 vm.runInContext(html.slice(html.indexOf('function mainArchiveHeading('), html.indexOf('function makeMsgEl(')), context);
-const head = context.mainArchiveHeading('academy', '<script>name</script>', 'https://example.test/" onerror="x', true);
+const head = context.mainArchiveHeading('vinyl', '<script>name</script>', 'https://example.test/" onerror="x', true);
 assert.ok(head.includes('&lt;script&gt;') && !head.includes('<script>'));
 assert.ok(head.includes('&quot; onerror=&quot;') && !head.includes('" onerror="'));
-assert.ok(head.includes('A+') && !head.includes('archive-kicker'));
+assert.ok(!head.includes('archive-grade') && !head.includes('A+'), 'the old autumn grade stamp must be gone');
 const record = context.mainArchiveHeading('vinyl', '角色', '', false);
 assert.ok(record.includes('archive-disc') && record.includes('角色'));
 assert.ok(!record.includes('<button') && !record.includes('archive-grade'));
@@ -47,7 +62,7 @@ assert.ok(archives.includes('.archive-mobile.user .archive-heading { flex-direct
 assert.ok(archives.includes('margin-left: auto !important; margin-right: 0 !important;'), 'short and long user messages must anchor right');
 assert.ok(html.includes('const archiveTheme = !isRoleplayConversation()'), 'the main archive layout must not own RP messages');
 assert.ok(html.includes('priorThemeKey !== t.key') && html.includes('renderMessages();'), 'switching themes must refresh the identity header DOM');
-let sceneTheme = 'scene-academy';
+let sceneTheme = 'scene-vinyl';
 let sceneActive = true;
 const renderContext = vm.createContext({
   settings: { themeName: 'vinyl' },
@@ -65,7 +80,7 @@ const renderContext = vm.createContext({
   document: { createElement: () => ({ classList: { add() {} }, querySelectorAll: () => [] }) },
 });
 vm.runInContext(html.slice(html.indexOf('function mainArchiveHeading('), html.indexOf('function updateScrollControls(')), renderContext);
-for (const theme of ['scene-academy', 'scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
+for (const theme of ['scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
   sceneTheme = theme;
   const row = renderContext.makeMsgEl('assistant', 'text', { rpSpeakerId: 'support', rpSpeakerName: 'Support', rpSpeakerAvatar: 'https://example.test/support.png' });
   assert.ok(row.innerHTML.includes('support.png') && row.innerHTML.includes('Support'), 'RP archive header must use the speaking cast member');
@@ -95,11 +110,15 @@ assert.ok(archives.includes('html body.rp-chat-active[data-rp-theme="scene-puddi
 assert.ok(manuscript.includes('.archive-letter.user .archive-portrait') && manuscript.includes('width: fit-content; max-width: 100%; margin-left: auto;'), 'main Mist Letter user identity and short dialogue must dock right');
 assert.ok(rpManuscript.includes('.archive-letter.user .archive-heading-copy') && rpManuscript.includes('width: fit-content !important; max-width: 100% !important; margin-left: auto !important;'), 'RP Mist Letter user identity and short dialogue must dock right');
 assert.ok(manuscript.includes(':is(.message-quote,.chat-quote)') && rpManuscript.includes(':is(.message-quote,.chat-quote)'), 'Mist Letter quote capsules are missing');
-for (const theme of ['scene-paper', 'scene-scrapbook', 'scene-academy', 'scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
+for (const theme of ['scene-paper', 'scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
   assert.ok(rpManuscript.includes(`[data-rp-theme="${theme}"] #messages .msg :is(.rp-story-text,.roleplay-opening-text) :is(.chat-quote,.message-quote)`) || rpManuscript.includes(`[data-rp-theme="${theme}"] #messages .msg :is(.rp-story-text,.roleplay-opening-text) :is(.message-quote,.chat-quote)`), `${theme} must theme dialogue in both replies and opening text`);
   assert.ok(html.includes(`"${theme}": \`<style>`), `${theme} must theme dialogue inside rich opening cards`);
 }
 assert.ok(html.includes('${base}${manuscriptCss}${greetingBridge}'), 'rich opening cards must inject the active manuscript theme after the generic quote CSS');
+for (const gone of ['scene-scrapbook', 'scene-academy']) {
+  sceneTheme = gone;
+  assert.ok(!renderContext.makeMsgEl('assistant', 'text', {}).innerHTML.includes('archive-heading'), `saved ${gone} must render as the default liquid scene`);
+}
 sceneTheme = 'liquid-pearl';
 assert.ok(!renderContext.makeMsgEl('assistant', 'text', {}).innerHTML.includes('archive-heading'), 'liquid RP must retain its original message structure');
 sceneActive = false;
