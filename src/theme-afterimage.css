@@ -1,3 +1,4 @@
+@import url("https://fontsapi.zeoseven.com/256/main/result.css"); /* 1.0.103 汇文明朝：iPhone 没自带宋体，原来退回黑体 */
 /* 1.0.102 银雾余像（afterimage）：她给的「银雾余像 · Afterimage」阅读主题参考图（上排浅色版）。
    背景纯 CSS：浅银灰 #e4e4e6 → #c9c8ca 渐变 + 细胶片颗粒（SVG feTurbulence）+ 右上一抹被雾晕开的红日；
    body 本身不滚（只滚 .chat），等于固定。她自己设了壁纸就用她的（#chat-bg 盖住，颗粒关掉）。
@@ -17,8 +18,8 @@ html[data-theme-key="afterimage"] {
   --ai-glass-solid: rgba(224,224,226,.92);
   --ai-line: rgba(245,245,246,.62);
   --ai-edge: rgba(52,52,54,.12);
-  --ai-serif: "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, "Iowan Old Style", "Palatino", Georgia, serif;
-  --ai-title: "Didot", "Bodoni 72", "Iowan Old Style", "Palatino", "Songti SC", "Noto Serif SC", Georgia, serif;
+  --ai-serif: "Huiwen-mincho", "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, "Iowan Old Style", "Palatino", Georgia, serif;
+  --ai-title: "Didot", "Bodoni 72", "Iowan Old Style", "Palatino", "Huiwen-mincho", "Songti SC", "Noto Serif SC", Georgia, serif;
   --ai-mono: "SF Mono", ui-monospace, Menlo, "Courier New", monospace;
 }
 
