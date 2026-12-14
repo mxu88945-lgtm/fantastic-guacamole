@@ -14,8 +14,8 @@ const source = (start, end) => {
   assert.ok(b > a, "missing end " + end);
   return html.slice(a, b);
 };
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v499";'), "service worker cache bumped for prompt caching");
-assert.ok(html.includes('const APP_VERSION = "1.0.98"'), "app version bumped");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v500";'), "service worker cache bumped for prompt caching");
+assert.ok(html.includes('const APP_VERSION = "1.0.99"'), "app version bumped");
 
 // ---------- 1. pure helpers ----------
 const pure = vm.createContext({});
@@ -197,8 +197,8 @@ for (const format of ["openai", "anthropic", "gemini"]) {
   for (const dynamic of ["21:03", "21:17", "糖炒栗子", "潮州", "晴天", "七里香", "告状"]) assert.ok(!sys1.includes(dynamic), `${format}: per-turn content leaked into system: ${dynamic}`);
   for (const stable of ["你是顾祁砚", "她是惟惟", "【锁屏】规则", "【风格】"]) assert.ok(sys1.includes(stable), `${format}: stable part missing: ${stable}`);
   const tail1 = lastUserText(format, one), tail2 = lastUserText(format, two);
-  assert.match(tail1, /你看这张[\s\S]*【本轮背景（系统提供，非她原话）】[\s\S]*糖炒栗子[\s\S]*告状[\s\S]*本轮唯一当前时间】2026年12月5日 周六 21:03[\s\S]*晴天[\s\S]*【\/本轮背景】/, `${format}: turn 1 tail`);
-  assert.match(tail2, /那晚上吃什么[\s\S]*【本轮背景[\s\S]*潮州[\s\S]*21:17[\s\S]*七里香/, `${format}: turn 2 tail`);
+  assert.match(tail1, /你看这张[\s\S]*【本轮背景（系统提供，非她原话）】[\s\S]*本轮唯一当前时间】2026年12月5日 周六 21:03[\s\S]*糖炒栗子[\s\S]*告状[\s\S]*晴天[\s\S]*【\/本轮背景】/, `${format}: turn 1 tail`);
+  assert.match(tail2, /那晚上吃什么[\s\S]*【本轮背景[\s\S]*21:17[\s\S]*潮州[\s\S]*七里香/, `${format}: turn 2 tail`);
   assert.ok(!tail2.includes("糖炒栗子") && !tail2.includes("告状"), `${format}: old turn context is not left in history`);
   // the previous turn's user message goes out exactly as stored (no stale tail) → shared prefix
   const h2 = history(format, two);

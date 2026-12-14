@@ -12127,14 +12127,20 @@ function tlPrefixContent(content, marker) {
   return content;
 }
 /** 历史里每一天她的第一条消息 → 日期标记。skip(m) 为 true 的消息不算（和发请求时跳过的一致）。 */
+const TL_GAP_MARK_MS = 2 * 60 * 60 * 1000;
 function tlHistoryDayMarkers(list, skip, now) {
   const out = new Map();
   let lastDay = "";
+  let lastTs = 0;
   for (const m of list || []) {
     if (!m || (skip && skip(m))) continue;
     if (m.role !== "user") continue;
     const day = tlDayKey(m.ts);
-    if (!day || day === lastDay) continue;
+    const ts = Number(new Date(m.ts).getTime()) || 0;
+    // 1.0.99：同一天里隔了 ≥2 小时再开口，也标一次时间（绝对时间，每轮一样，不破坏缓存），他才知道早上和下午不是一段话。
+    const gap = day && day === lastDay && lastTs && ts && ts - lastTs >= TL_GAP_MARK_MS;
+    if (ts) lastTs = ts;
+    if (!day || (day === lastDay && !gap)) continue;
     out.set(m, tlDayMarker(m.ts, now));
     lastDay = day;
   }
@@ -12655,6 +12661,13 @@ function historyDayMarkersFor(source) {
     || (typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m)));
   // 2026-12-08：他主动发的消息（定时唤醒/推送）开头加〔12月8日 周二 15:02·你主动发的〕，他知道那句是哪天几点自己找她的、她隔了多久才回。只用绝对时间，不破坏缓存。
   if (typeof tlProactiveMarker === "function") for (const m of source || []) if (m && m.role === "assistant" && m.proactive && !m._compactedBy && !markers.has(m)) { const mk = tlProactiveMarker(m.ts); if (mk) markers.set(m, mk); }
+  // 1.0.99：她最新这条永远带上发送时间，他回话前第一眼就看到现在几点（只影响请求尾部，前面的缓存不动）。
+  if ((typeof settings === "undefined" || settings.timeAware !== false)) for (let i = (source || []).length - 1; i >= 0; i--) {
+    const m = source[i];
+    if (!m || m.role !== "user" || m._summary || m._compactedBy || m._event || m._rpMemoryInjection) continue;
+    if (!markers.has(m) && typeof tlDayMarker === "function") { const mk = tlDayMarker(m.ts || Date.now()); if (mk) markers.set(m, mk); }
+    break;
+  }
   return markers;
 }
 function apiMessagesFor(isAnthropic, sourceMessages) {
@@ -14788,9 +14801,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     injectedLocalTime = now;
     let note = "【本轮唯一当前时间】" + now
       + (injectedTimeZone ? "（" + injectedTimeZone + "）" : "")
-      + "。提到现在/今天/今晚时只能以此为准；历史消息里的时间都属于过去。";
+      + (legacyLayout ? "。提到现在/今天/今晚时只能以此为准；历史消息里的时间都属于过去。"
+        : "。回话前先看这个时间：问候、作息、吃饭、催睡、说「早上/晚上」都按它来；跟上一句隔了很久就当她刚回来。历史消息里的时间都属于过去。");
     if (rpProject) note += "但这是在剧场里：上面这个时间是用户现实世界的本地时间，只用来理解她话里指现实的时间；剧情里的时间仍以剧本和场景为准，演剧情时仍按剧情时间演，不要把现实时间当成剧情时间，也不要用现实时间去改写剧情时间。";
-    addTurnContext(note);   // 1.0.66：精确到分钟 → 本轮背景
+    // 1.0.99：当前时间放在本轮背景第一条，不再埋在记忆/世界书后面。
+    if (legacyLayout) addTurnContext(note); else turnContextParts.unshift(note);
   }
   let musicNote = "";
   try { musicNote = window.JYCMusic?.promptNote?.({ theater: !!rpProject }) || ""; } catch (_) { musicNote = ""; }
@@ -21141,7 +21156,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.98";
+const APP_VERSION = "1.0.99";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

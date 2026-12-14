@@ -33,7 +33,10 @@ const msgs = [
 ]
 const markers = T.tlHistoryDayMarkers(msgs, m => m._summary, NOW)
 ok(markers.get(msgs[0]) === '〔12月6日 周日 08:05〕', 'first user message of 12/6 marked')
-ok(!markers.has(msgs[1]) && !markers.has(msgs[2]) && !markers.has(msgs[3]), 'same-day and assistant messages unmarked')
+ok(!markers.has(msgs[1]) && !markers.has(msgs[3]), 'assistant messages unmarked')
+ok(markers.get(msgs[2]) === '〔12月6日 周日 21:00〕', 'same-day gap ≥2h marked')
+const near = T.tlHistoryDayMarkers([{ role: 'user', content: 'a', ts: at(6, 8) }, { role: 'user', content: 'b', ts: at(6, 9) }], null, NOW)
+ok(near.size === 1, 'same-day gap <2h unmarked')
 ok(markers.get(msgs[4]) === '〔12月7日 周一 18:49〕', 'first user message of 12/7 marked')
 ok(!markers.has(msgs[5]), 'skipped messages unmarked')
 const again = T.tlHistoryDayMarkers(msgs, m => m._summary, NOW + 3600e3)

@@ -14,8 +14,8 @@ const source = (start, end) => {
   assert.ok(b > a, "missing end " + end);
   return html.slice(a, b);
 };
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v499";'), "service worker cache bumped");
-assert.ok(html.includes('const APP_VERSION = "1.0.98"'), "app version bumped");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v500";'), "service worker cache bumped");
+assert.ok(html.includes('const APP_VERSION = "1.0.99"'), "app version bumped");
 
 // ---------- 1. pure helpers ----------
 const pure = vm.createContext({});
@@ -156,7 +156,7 @@ for (const [format, cfg] of [["openai", { provider: "openai", model: "deepseek-c
   const sys = systemOf(format, body);
   const last = userText(format, historyOf(format, body).at(-1));
   assert.ok(sys.includes(STABLE_MEM) && !sys.includes("糖炒栗子") && !sys.includes("21:03"), `${format}: tail system stays stable`);
-  assert.match(last, /^晚上抱抱我\n+【本轮背景（系统提供，非她原话）】[\s\S]*糖炒栗子[\s\S]*21:03[\s\S]*【\/本轮背景】$/, `${format}: memory recall + time in the tail`);
+  assert.match(last, /^晚上抱抱我\n+【本轮背景（系统提供，非她原话）】[\s\S]*21:03[\s\S]*糖炒栗子[\s\S]*【\/本轮背景】$/, `${format}: memory recall + time in the tail (time first)`);
   assert.equal(newCtx.lastPromptAudit.promptLayout, "tail");
 }
 newCtx.settings.promptLayout = undefined;
