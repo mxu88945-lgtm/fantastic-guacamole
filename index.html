@@ -3087,6 +3087,7 @@
 <link rel="stylesheet" href="./src/theme-frostnote.css" />
 <link rel="stylesheet" href="./src/theme-noirrouge.css" />
 <link rel="stylesheet" href="./src/theme-rosearcana.css" />
+<link rel="stylesheet" href="./src/theme-mistgrey.css" />
 <link rel="stylesheet" href="./src/rp-manuscript-themes.css" />
 <link rel="stylesheet" href="./src/plus-standalone.css" />
 <link rel="stylesheet" href="./src/wallpaper-readability.css" />
@@ -21156,7 +21157,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.99";
+const APP_VERSION = "1.0.100";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23452,6 +23453,11 @@ THEMES.push(
     gradient: "radial-gradient(110% 55% at 100% 0%,rgba(238,155,171,.28) 0%,rgba(238,155,171,0) 55%),radial-gradient(90% 45% at 0% 100%,rgba(226,180,124,.18) 0%,rgba(226,180,124,0) 60%),linear-gradient(180deg,#fbf4f5 0%,#f5e8eb 100%)",
     vars: {
     bg:"#f5e8eb", "bg-soft":"#fbf4f5", "bg-panel":"#fffdfb", border:"#f1c3cd", text:"#4a3a3f", "text-dim":"#9a7f87", accent:"#c8435c", "accent-soft":"#fbe6eb", "assistant-bubble":"#fffdfb", "user-bubble":"#f6cad4", "code-bg":"#fbeef1", "err-bg":"#fbe4e8", "err-text":"#b8344e", "item-active":"#f8dde3" } },
+  // 1.0.100 雾灰书页 — 她给的雾蓝→暖灰胶片颗粒背景（src/theme-mistgrey-bg.webp）+ 阅读 app 书架截图：白偏蓝灰磨砂卡片、衬线正文、石板蓝斜体对白、撕纸顶栏。样式在 src/theme-mistgrey.css。
+  { key: "mistgrey", name: "雾灰书页", dark: false, textColor: "#2f4250", textDim: "#6b7d89",
+    gradient: "linear-gradient(180deg,#e5eff4 0%,#d3e1e7 22%,#b2c6d2 45%,#a8bac5 58%,#8e99a0 68%,#8b8c8e 100%)",
+    vars: {
+    bg:"#e5eff4", "bg-soft":"#e3ebf0", "bg-panel":"#eaf0f3", border:"#c5d2da", text:"#2f4250", "text-dim":"#6b7d89", accent:"#3d5566", "accent-soft":"#d8e2e8", "assistant-bubble":"#eaf0f4", "user-bubble":"#d6e2ea", "code-bg":"#dde6eb", "err-bg":"#f4e6e6", "err-text":"#a14a4f", "item-active":"#d3dee5" } },
   { key: "pudding", name: "布丁来信", dark: false, textColor: "#5b4330", textDim: "#9d8165", vars: {
     bg:"#fefcf3", "bg-soft":"#fefdf7", "bg-panel":"#fdf9ea", border:"#efead7", text:"#5b4330", "text-dim":"#9d8165", accent:"#ad8048", "accent-soft":"#f7f2dc", "assistant-bubble":"#fffefb", "user-bubble":"#f5efdf", "code-bg":"#f7f4e9", "err-bg":"#fbe8e6", "err-text":"#a34850", "item-active":"#f6f2e2" } },
 );

@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-14｜新主题「雾灰书页」（1.0.100，sw v501）
+- 她给了一张雾蓝→暖灰带胶片颗粒的背景图 + 一款阅读 app 书架截图。做成主聊天主题 `mistgrey`（THEMES 里 rosearcana 后、pudding 前，浅色）：背景图压成 `src/theme-mistgrey-bg.webp`（943×2048，q85，约 147KB），由 `src/theme-mistgrey.css` 用 `url("./theme-mistgrey-bg.webp")` 引用，Vite 打包成 hash 资源；body cover 铺满 + 极轻 SVG 颗粒（她自己设了壁纸就用她的，颗粒关掉）。
+- 消息：白偏蓝灰半透明磨砂卡片（模糊放 .bubble::before，只给最后 16 条），细白边、20px 圆角；正文衬线（Iowan Old Style/Palatino→Songti SC/Noto Serif SC，全是系统字体），正文 #2f4250；时间/token 等宽。他的“对白”石板蓝 #3d5a6e 斜体 + 很淡的蓝灰荧光笔；她的对白 #4a6476 不斜体；「心声」淡蓝灰小框。顶栏：报纸细排线 + 两道栏线 + 锯齿下沿（mask）。输入栏/＋号灰白磨砂胶囊，发送键、侧栏当前对话 = 深石板蓝 #3d5566 小胶囊。侧栏、设置页雾蓝渐变底 + 磨砂卡片。
+- 回归：theme-regression.mjs 末尾加 mistgrey 检查（注册、link、webp ≤250KB、cover、磨砂、对白色、不用纯白/纯黑、不碰别的主题）。沙盒用 playwright 截了 390×844 图看过；**未真机验证**（iOS 上 backdrop-filter 和 mask 的实际效果）。
+
 ## 2026-12-12｜消息菜单被输入框压住（1.0.90，sw v491）
 - 最后一条消息的 ••• 菜单折成两行，第二行「删除」被浮在上面的输入框盖住。打开菜单时 revealMsgPill 量菜单底和输入框顶，压着就把 .chat 往上平滑滚；最后一条打开菜单时加 64px 下边距留滚动余地。未真机测。
 
