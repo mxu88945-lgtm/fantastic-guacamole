@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v509";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v510";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -335,6 +335,21 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   ok(!/#fff(fff)?\b/i.test(shCss) && !/#000(000)?\b/i.test(shCss) && !/rgba\(255,\s*255,\s*255/.test(shCss) && !/rgba\(0,\s*0,\s*0/.test(shCss), 'shanhe paints pure white or pure black')
   const otherRules = shCss.split('\n').filter(l => /data-theme-key="(?!shanhe(-dark)?")/.test(l))
   ok(otherRules.length === 0, 'shanhe stylesheet touches other themes: ' + otherRules.join(' | '))
+  // 1.0.109 山河输入框：对白框同一张玻璃描边贴图做 border-image（切 80 fill、四角 26px 不随高度变形）+ 圆角裁切的真磨砂，原实线边/投影去掉，不支持时回落半透明底；＋ 小号玻璃圆框
+  {
+    const comp = shCss.slice(shCss.indexOf('/* ---------- 输入栏'), shCss.indexOf('.composer-wrap .composer .send-btn {'))
+    ok(comp.length > 0, 'shanhe composer block missing')
+    ok(/body:not\(\.rp-chat-active\) \.composer-wrap \.composer:focus-within \{[^}]*border-image-source: var\(--sh-quote-img\) !important;[^}]*border-image-slice: 80 fill !important;[^}]*border-image-width: 26px !important;[^}]*border-radius: 26px !important;[^}]*box-shadow: none !important;/.test(comp), 'shanhe composer must use the dialogue glass frame as a fixed-corner border-image (1.0.109)')
+    ok(/\.composer:focus-within \{[^}]*border: 1px solid transparent !important;/.test(comp) && !/\.composer:focus-within \{[^}]*border: 1px solid var\(--sh-line\)/.test(comp), 'shanhe composer must drop its solid outline under the glass frame')
+    ok(/@supports \(\(-webkit-backdrop-filter: blur\(1px\)\) or \(backdrop-filter: blur\(1px\)\)\) \{[^@]*background: var\(--sh-frost\) !important;[^@]*-webkit-backdrop-filter: blur\(14px\) saturate\(160%\) !important;[^@]*backdrop-filter: blur\(14px\) saturate\(160%\) !important;/.test(comp), 'shanhe composer frost must be blur(14px) saturate(160%) with -webkit- prefix inside @supports')
+    ok(/\.composer:focus-within \{[^}]*background: var\(--sh-glass\) !important;[^}]*backdrop-filter: none !important;/.test(comp), 'shanhe composer needs a plain translucent fallback without backdrop-filter')
+    ok(shCss.includes('html[data-theme-key="shanhe"] { --sh-frost: rgba(248,251,252,.28);') && shCss.includes('html[data-theme-key="shanhe-dark"] { --sh-frost: rgba(30,36,44,.35);'), 'shanhe frost tints changed')
+    ok(!/overflow:\s*hidden/.test(comp), 'shanhe composer must not clip with overflow (the ＋ button sits outside it)')
+    ok(/#plus-btn \{[^}]*border-image: var\(--sh-quote-img\) 80 fill \/ 20px \/ 0 stretch !important;[^}]*border-radius: 50% !important;/.test(comp), 'shanhe ＋ lost its small glass frame')
+    ok(!/data-theme-key="(?!shanhe(-dark)?")/.test(comp), 'shanhe composer block touches other themes')
+    const quoteRule = shCss.slice(shCss.indexOf('#messages .msg .bubble span.chat-quote {'), shCss.indexOf('/* 整段只有一句对白'))
+    ok(quoteRule.includes('border-image-slice: 60 fill;') && quoteRule.includes('border-image-width: 10px;') && !quoteRule.includes('backdrop-filter'), 'shanhe dialogue frame must stay untouched by the composer change')
+  }
   console.log('✓ shanhe themes wired')
 }
 function RETIRED_HAS(key) {

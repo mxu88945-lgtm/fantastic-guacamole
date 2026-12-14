@@ -7,7 +7,7 @@
      他的对白底 theme-shanhe-quote.webp / theme-shanhe-dark-quote.webp —— 主题包 images 里 gzip+base64 的原贴图解出来的（玻璃描边圆角框，半透明），照原规则 100% 100% 拉伸。
    她自己设了壁纸（#chat-bg）就盖在背景图上面，背景图让位；AI 卡片同时加厚一点。
    消息：AI 轻磨砂浅卡（深版深色半透明），行高 1.9；她的消息淡蓝灰圆角块。他的对白主色字 + 贴图底，不斜体；整段独占的对白（p.quote-solo）做成块感小卡。
-   她的对白淡色实底小气泡；「心声」虚线细框，不斜体。顶栏不放字，只在下面加一条很淡的虚线。输入栏/＋/发送磨砂玻璃胶囊 + 主色点缀。
+   她的对白淡色实底小气泡；「心声」虚线细框，不斜体。顶栏不放字，只在下面加一条很淡的虚线。输入栏/＋：对白框同款玻璃描边贴图 + 真磨砂（1.0.109），发送键主色。
    抽屉、设置不透明可读。只作用于主聊天（剧场 .rp-chat-active 各自有主题）。 */
 html[data-theme-key="shanhe"] {
   --wall-top: #e6ebed;
@@ -282,26 +282,67 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .msg-actions 
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .msg-actions .msg-pill-btn { color: var(--sh-ink); }
 html[data-theme-key="shanhe-dark"] .msg-actions .msg-pill-btn.danger { color: #f0a9a0; }
 
-/* ---------- 输入栏/＋/发送：磨砂玻璃胶囊，主色点缀 ---------- */
-html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer,
-html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer:focus-within {
+/* ---------- 输入栏/＋/发送：玻璃描边框（同对白框贴图）+ 真磨砂，主色点缀 ---------- */
+/* 1.0.109：输入胶囊改用他对白框同一张玻璃描边贴图（--sh-quote-img）做 border-image，像 iOS 液态玻璃。
+   贴图 480×270，圆角弧从边缘约 8px 起、到约 78px 处才变直，所以切 80（对白框切 60 时弧尾会被边条拉伸一点点；
+   这里框更高、更圆，切 80 把整段弧放进四角，四角固定 26px 画，高度怎么长圆角都不变形）。
+   26px 宽的四角正好画出一条半高约 23px 的胶囊弧，和 52px 高的单行胶囊吻合；border-radius 同 26px，
+   磨砂（backdrop-filter）按 border-radius 裁成圆角，没有方角。要 fill：贴图内沿的柔光一直延到中间，
+   不 fill 中间会空出一块，四边一圈出现明显的方形接缝（夜版尤其）；fill 后中间是贴图自带的约 35% 玻璃底，
+   再垫很淡的半透明底（浅 .28 近白——规矩不用纯白 / 夜 .35 深蓝灰），后面的东西仍透出来、被磨砂模糊。描边贴图画在背景和磨砂之上。原来的实线边框和投影去掉，避免双层边。不支持 backdrop-filter 时回落原半透明底。 */
+html[data-theme-key="shanhe"] { --sh-frost: rgba(248,251,252,.28); --sh-frost-focus: rgba(248,251,252,.38); }
+html[data-theme-key="shanhe-dark"] { --sh-frost: rgba(30,36,44,.35); --sh-frost-focus: rgba(30,36,44,.46); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer-wrap .composer,
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer-wrap .composer:focus-within {
   background: var(--sh-glass) !important;
-  border: 1px solid var(--sh-line) !important;
-  box-shadow: 0 6px 20px rgba(16,40,52,.08) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.1) !important;
-  backdrop-filter: blur(18px) saturate(1.1) !important;
+  border: 1px solid transparent !important;
+  border-image-source: var(--sh-quote-img) !important;
+  border-image-slice: 80 fill !important;
+  border-image-width: 26px !important;
+  border-image-outset: 0 !important;
+  border-image-repeat: stretch !important;
+  border-radius: 26px !important;
+  padding: 5px 8px 5px 18px !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
-html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer:focus-within { border-color: var(--sh-dash) !important; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer-wrap .composer,
+  html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer-wrap .composer:focus-within {
+    background: var(--sh-frost) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+    backdrop-filter: blur(14px) saturate(160%) !important;
+  }
+  html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer-wrap .composer:focus-within { background: var(--sh-frost-focus) !important; }
+}
+/* 聚焦：不加硬描边（会和贴图叠成双层），只给一圈很淡的主色柔光 */
+html[data-theme-key="shanhe"] body:not(.rp-chat-active) .composer-wrap .composer:focus-within { box-shadow: 0 4px 18px rgba(0,112,159,.16) !important; }
+html[data-theme-key="shanhe-dark"] body:not(.rp-chat-active) .composer-wrap .composer:focus-within { box-shadow: 0 4px 18px rgba(132,219,255,.14) !important; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer textarea { color: var(--sh-ink); font-family: var(--sh-serif); }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer textarea::placeholder { color: var(--sh-mid); }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: var(--sh-soft); }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .model-quick { background: var(--sh-chip); border-color: var(--sh-line); color: var(--sh-soft); font-family: var(--sh-mono); }
+/* ＋：同一张贴图的小号玻璃圆框（40px，四角 20px → 近正圆）+ 同样的磨砂 */
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"])[data-theme] body .composer-wrap .composer #plus-btn {
   background: var(--sh-glass) !important;
   border: 1px solid var(--sh-line) !important;
   color: var(--sh-primary) !important;
   box-shadow: 0 6px 20px rgba(16,40,52,.08) !important;
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"])[data-theme] body:not(.rp-chat-active) .composer-wrap .composer #plus-btn {
+  border: 1px solid transparent !important;
+  border-image: var(--sh-quote-img) 80 fill / 20px / 0 stretch !important;
+  border-radius: 50% !important;
+  box-shadow: none !important;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"])[data-theme] body:not(.rp-chat-active) .composer-wrap .composer #plus-btn {
+    background: var(--sh-frost) !important;
+    -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+    backdrop-filter: blur(14px) saturate(160%) !important;
+  }
 }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .composer-wrap .composer .send-btn { width: 44px; height: 32px; border-radius: 999px; }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .send-btn:not(.stop) { background: var(--sh-btn); color: var(--sh-btn-ink); box-shadow: none; }

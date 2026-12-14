@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-14｜山河/山河·夜 输入框改玻璃描边框 + 液态玻璃磨砂（1.0.109，sw v510）
+- 只动 src/theme-shanhe.css 的输入栏段：底部胶囊 .composer 用他对白框同一张贴图（--sh-quote-img，浅/夜各自那张）做 border-image：**切 80 fill**（贴图圆弧从边缘约 8px 到约 78px 才变直，对白框的切 60 会把弧尾放进边条被拉伸；输入框更圆，切 80 把整段弧放进四角）、四角固定 26px（正好画出半高约 23px 的胶囊弧，和 52px 单行吻合），border-radius 26px；多行时框往上长、四角不变形。必须 fill：不 fill 时贴图内沿柔光到中间断开，四边一圈出现方形接缝（夜版很明显）。原 1px 实线边换成透明 1px（布局不变）、投影去掉，不再双层边。内边距 5/8/5/18（原 5/6/5/16），字/占位符/麦克风/发送都离贴图描边有余量。
+- 磨砂（她说「调整磨砂度，类似了」，要像 iOS 液态玻璃）：@supports 里 background 浅 rgba(248,251,252,.28)（规矩不用纯白，回归也禁 rgba(255,255,255)）/ 夜 rgba(30,36,44,.35) + `-webkit-backdrop-filter`/`backdrop-filter: blur(14px) saturate(160%)`；backdrop-filter 本身按 border-radius 裁成圆角，**没用 overflow 裁切**（＋ 按钮定位在 .composer 外面，overflow 会把它裁掉）。不支持 backdrop-filter 时回落原 var(--sh-glass) 半透明底。聚焦：不加硬边，底稍厚（.38/.46）+ 一圈很淡主色柔光。
+- ＋ 按钮也换成同贴图小号玻璃圆框（切 80 fill、20px、50% 圆）+ 同样磨砂；这条加了 body:not(.rp-chat-active)，剧场不受影响。对白框规则没动。
+- 回归：theme-regression 加山河输入框检查（border-image 切 80 fill/26px/圆角、去实线边和投影、@supports 磨砂参数带前缀、无 backdrop 回落、不用 overflow 裁、＋ 玻璃框、不碰别的主题、对白框仍是切 60/10px）。
+- 截图：沙盒 playwright 390×844（**要加 --use-gl=angle --use-angle=swiftshader**，默认软件渲染 backdrop-filter 右侧会漏一块没模糊的伪影），/workspace/work/shots/shanhe-composer.png、shanhe-dark-composer.png，每张从上到下：单行占位、单行输入中、多行、演示条纹壁纸后单行/多行（看磨砂）。字体回退；**未真机验证**（iOS 上 border-image + backdrop-filter 叠加的实际观感）。
+
 ## 2026-12-14｜删剧场场景「莓红剪贴簿」「秋日批注」+ 山河对白框/大卡片加宽（1.0.108，sw v509）
 - 剧场删两个场景 scene-scrapbook（莓红剪贴簿）、scene-academy（秋日批注）：index.html 的 RP_THEME_PRESETS、富文本卡片 manuscriptCss、sceneArchive 映射、normalizedRoleplayProject 的 sceneThemeIds；rp-theater.js 的配色/底色表、编辑器按钮和白名单；rp-group.js 的 rpThemes；rp-manuscript-themes.css 里这两个场景的专属规则（和 scene-paper / scene-vinyl 共用的 :is() 选择器只去掉它们，规则本身保留给纸笺/唱片）；theme-archives.css 里 .archive-academy / .theme-academy / 主题卡 academy 残留（1.0.107 主聊天秋日批注已删，这里只剩剧场在用）。删了专属贴图 src/scrapbook-butterfly.svg、src/archive-envelope.svg（只这两个场景引用）。mainArchiveHeading 去掉只有秋日批注才显示的 A+/B− 批分章。
 - 存着这两个 key 的剧本：normalizedRoleplayProject 回落 liquid-pearl（云瓷米白）并清掉旧场景配色；roleplayThemePreset 找不到回落第一个；编辑器打开时也回落、底色不沿用。不白屏。
