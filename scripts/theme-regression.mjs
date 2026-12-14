@@ -220,7 +220,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v502";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v503";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -262,6 +262,31 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   const otherThemeRules = mgCss.split('\n').filter(l => /data-theme-key="(?!mistgrey)/.test(l))
   ok(otherThemeRules.length === 0, 'mistgrey stylesheet touches other themes: ' + otherThemeRules.join(' | '))
   console.log('✓ mistgrey theme wired')
+}
+// 1.0.102 银雾余像（afterimage）：纯 CSS 银灰渐变 + 颗粒 + 红日，磨砂卡、暗砖红荧光笔对白，全不斜体，样式全在 src/theme-afterimage.css
+{
+  const aiCss = fs.readFileSync(new URL('../src/theme-afterimage.css', import.meta.url), 'utf8')
+  const aiStart = html.indexOf('{ key: "afterimage", name: "银雾余像"')
+  ok(aiStart >= 0, 'afterimage theme is not registered in THEMES')
+  ok(aiStart > html.indexOf('{ key: "mistgrey", name: "雾灰书页"') && aiStart < html.indexOf('{ key: "pudding"'), 'afterimage must sit right after mistgrey')
+  const ai = html.slice(aiStart, html.indexOf('{ key: "pudding"', aiStart))
+  ok(ai.includes('dark: false') && ai.includes('textColor: "#343436"') && ai.includes('accent:"#343436"'), 'afterimage lost its silver palette')
+  ok(!RETIRED_HAS('afterimage'), 'afterimage must not be retired')
+  ok(html.indexOf('<link rel="stylesheet" href="./src/theme-afterimage.css" />') > html.indexOf('<link rel="stylesheet" href="./src/theme-mistgrey.css" />'), 'afterimage stylesheet is not linked after mistgrey')
+  ok(!/url\("\.\/[^"]+\.(webp|png|jpe?g)"\)/.test(aiCss), 'afterimage background must be pure CSS, no image files')
+  ok(aiCss.includes('linear-gradient(180deg, #e4e4e6 0%') && aiCss.includes('#c9c8ca 100%)') && aiCss.includes('rgba(216,72,58,') && aiCss.includes('feTurbulence'), 'afterimage lost its gradient / red sun / grain')
+  ok(aiCss.includes('html[data-chat-bg="1"][data-theme-key="afterimage"] body::after { display: none; }'), 'afterimage grain must yield to her own wallpaper')
+  ok(aiCss.includes('backdrop-filter: blur(20px)') && aiCss.includes(':nth-last-child(-n+16) .bubble::before'), 'afterimage bubbles lost their bounded frosted glass')
+  ok(aiCss.includes('--ai-quote: #a8483f;') && aiCss.includes('color: var(--ai-quote);') && aiCss.includes('rgba(216,72,58,.14)'), 'afterimage dialogue lost its brick-red highlighter')
+  ok(!/font-style: italic/.test(aiCss), 'afterimage must not italicise anything')
+  ok(aiCss.includes('.send-btn:not(.stop) {') && aiCss.includes('background: var(--ai-ink); color: #e4e4e6;'), 'afterimage send button lost its deep grey capsule')
+  ok(aiCss.includes('html[data-theme-key="afterimage"] .sidebar {') && aiCss.includes('html[data-theme-key="afterimage"] .settings,'), 'afterimage drawer/settings are not themed')
+  ok(aiCss.includes('.theme-card[data-theme-key="afterimage"] .preview'), 'afterimage theme card preview missing')
+  ok(!/#fff(fff)?\b/i.test(aiCss) && !/#000(000)?\b/i.test(aiCss) && !/rgba\(255,\s*255,\s*255/.test(aiCss) && !/rgba\(0,\s*0,\s*0/.test(aiCss), 'afterimage paints pure white or pure black')
+  ok(!/mask/.test(aiCss), 'afterimage header must not reuse the torn-paper mask')
+  const otherRules = aiCss.split('\n').filter(l => /data-theme-key="(?!afterimage)/.test(l))
+  ok(otherRules.length === 0, 'afterimage stylesheet touches other themes: ' + otherRules.join(' | '))
+  console.log('✓ afterimage theme wired')
 }
 function RETIRED_HAS(key) {
   const m = html.match(/const RETIRED_MAIN_THEMES = new Set\(\[([^\]]*)\]\)/)

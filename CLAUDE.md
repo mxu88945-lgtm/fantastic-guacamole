@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-14｜新主题「银雾余像」（1.0.102，sw v503）
+- 她给了「银雾余像 · Afterimage」参考图（用上排浅色版）。做成主聊天主题 `afterimage`（THEMES 里 mistgrey 后、pudding 前，浅色），样式全在 `src/theme-afterimage.css`。背景纯 CSS、无图片：#e4e4e6→#c9c8ca 渐变 + 右上一抹模糊红日（radial #d8483a，低透明）+ body::after 固定 SVG feTurbulence 颗粒（她设了壁纸就用她的，颗粒关掉）。
+- 消息：浅银灰半透明磨砂卡（模糊放 .bubble::before，只给最后 16 条），细边、19px 圆角；正文宋体系（Songti SC/Noto Serif SC）#343436，名字衬线，时间/token 等宽 #797879。他的“对白”暗砖红 #a8483f + 淡红荧光笔 rgba(216,72,58,.14)；她的对白中灰 #575658 + 浅银荧光笔；「心声」细描边小框；引用块红细左线。全部不斜体。顶栏：只两道细横线的报头感（不撕纸）。输入栏/＋银灰磨砂胶囊；发送键、侧栏当前对话 = 深灰 #343436 小胶囊 + 小红点。抽屉、设置页不透明银灰渐变。主题卡：银灰底 + 小红日 + 衬线 Aa。
+- 回归：theme-regression.mjs 加 afterimage 检查（注册在 mistgrey 后、link、无图片、渐变/红日/颗粒、磨砂、对白色、无斜体、无纯白黑、不碰别的主题）。沙盒 playwright 390×844 截图看过；**未真机验证**。
+
 ## 2026-12-14｜新主题「雾灰书页」（1.0.100，sw v501）
 - 她给了一张雾蓝→暖灰带胶片颗粒的背景图 + 一款阅读 app 书架截图。做成主聊天主题 `mistgrey`（THEMES 里 rosearcana 后、pudding 前，浅色）：背景图压成 `src/theme-mistgrey-bg.webp`（943×2048，q85，约 147KB），由 `src/theme-mistgrey.css` 用 `url("./theme-mistgrey-bg.webp")` 引用，Vite 打包成 hash 资源；body cover 铺满 + 极轻 SVG 颗粒（她自己设了壁纸就用她的，颗粒关掉）。
 - 消息：白偏蓝灰半透明磨砂卡片（模糊放 .bubble::before，只给最后 16 条），细白边、20px 圆角；正文衬线（Iowan Old Style/Palatino→Songti SC/Noto Serif SC，全是系统字体），正文 #2f4250；时间/token 等宽。他的“对白”石板蓝 #3d5a6e 斜体 + 很淡的蓝灰荧光笔；她的对白 #4a6476 不斜体；「心声」淡蓝灰小框。顶栏：报纸细排线 + 两道栏线 + 锯齿下沿（mask）。输入栏/＋号灰白磨砂胶囊，发送键、侧栏当前对话 = 深石板蓝 #3d5566 小胶囊。侧栏、设置页雾蓝渐变底 + 磨砂卡片。

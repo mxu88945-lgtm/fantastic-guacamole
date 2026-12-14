@@ -1,0 +1,302 @@
+/* 1.0.102 银雾余像（afterimage）：她给的「银雾余像 · Afterimage」阅读主题参考图（上排浅色版）。
+   背景纯 CSS：浅银灰 #e4e4e6 → #c9c8ca 渐变 + 细胶片颗粒（SVG feTurbulence）+ 右上一抹被雾晕开的红日；
+   body 本身不滚（只滚 .chat），等于固定。她自己设了壁纸就用她的（#chat-bg 盖住，颗粒关掉）。
+   消息：浅银灰半透明磨砂卡（像参考图书架卡片），细边、19px 圆角，磨砂放 .bubble::before，只给最后 16 条。
+   字：宋体系，正文深灰 #343436；他的对白暗砖红 + 淡红荧光笔（不斜体），她的对白中灰 + 浅银荧光笔；
+   「心声」细描边小框；全部不斜体。顶栏只是一行极小的等宽报头 + 细横线。发送键深灰 #343436 小胶囊 + 小红点。
+   只作用于主聊天（剧场 .rp-chat-active 各自有主题）。不用纯白、纯黑。 */
+html[data-theme-key="afterimage"] {
+  --wall-top: #e4e4e6;
+  --ai-ink: #343436;
+  --ai-mid: #575658;
+  --ai-dim: #797879;
+  --ai-silver: #b8b7b9;
+  --ai-red: #d8483a;
+  --ai-quote: #a8483f;
+  --ai-glass: rgba(226,226,228,.60);
+  --ai-glass-solid: rgba(224,224,226,.92);
+  --ai-line: rgba(245,245,246,.62);
+  --ai-edge: rgba(52,52,54,.12);
+  --ai-serif: "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, "Iowan Old Style", "Palatino", Georgia, serif;
+  --ai-title: "Didot", "Bodoni 72", "Iowan Old Style", "Palatino", "Songti SC", "Noto Serif SC", Georgia, serif;
+  --ai-mono: "SF Mono", ui-monospace, Menlo, "Courier New", monospace;
+}
+
+/* ---------- 背景：银灰渐变 + 右上红日（很柔、半透明）+ 细颗粒 ---------- */
+html[data-theme-key="afterimage"] body {
+  background:
+    radial-gradient(circle at 80% 15%, rgba(216,72,58,.36) 0, rgba(216,72,58,.22) 34px, rgba(216,72,58,.06) 72px, rgba(216,72,58,0) 112px),
+    radial-gradient(70% 40% at 82% 12%, rgba(236,236,238,.55) 0%, rgba(236,236,238,0) 70%),
+    linear-gradient(180deg, #e4e4e6 0%, #d9d8da 48%, #c9c8ca 100%);
+  background-color: #d8d8da;
+  background-attachment: scroll;
+}
+html[data-theme-key="afterimage"] body::after {
+  content: "";
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+  opacity: .10;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .2 0 0 0 0 .21 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html[data-chat-bg="1"][data-theme-key="afterimage"] body::after { display: none; }
+
+/* ---------- 消息：浅银灰磨砂卡 ---------- */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble {
+  font-family: var(--ai-serif);
+  letter-spacing: .015em;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: none;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg:is(.assistant, .user) .bubble {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  border: 1px solid var(--ai-line);
+  box-shadow: 0 0 0 .5px var(--ai-edge), 0 10px 26px rgba(52,52,54,.09), inset 0 1px 0 rgba(245,245,246,.6);
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg:is(.assistant, .user) .bubble::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ai-glass-solid);
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  width: fit-content; max-width: 100%;
+  padding: 15px 16px 13px;
+  border-radius: 19px;
+  color: var(--ai-ink);
+  line-height: 1.85;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .bubble {
+  padding: 12px 16px;
+  border-radius: 19px;
+  color: var(--ai-ink);
+  line-height: 1.8;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .bubble::before {
+  background: linear-gradient(160deg, rgba(200,199,201,.94) 0%, rgba(188,187,189,.92) 100%);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.assistant:nth-last-child(-n+16) .bubble::before {
+    background: var(--ai-glass);
+    -webkit-backdrop-filter: blur(20px) saturate(1.05);
+    backdrop-filter: blur(20px) saturate(1.05);
+  }
+  html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user:nth-last-child(-n+16) .bubble::before {
+    background: linear-gradient(160deg, rgba(196,195,197,.74) 0%, rgba(184,183,185,.70) 100%);
+    -webkit-backdrop-filter: blur(20px) saturate(1.05);
+    backdrop-filter: blur(20px) saturate(1.05);
+  }
+}
+/* 平铺：大卡片贴屏 */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble {
+  width: calc(100% + 16px); max-width: none;
+  margin-left: -8px;
+  padding: 15px 14px 13px;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
+
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--ai-mid); font-style: normal; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4) { font-family: var(--ai-title); color: var(--ai-ink); font-weight: 600; letter-spacing: .02em; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble strong { color: var(--ai-ink); }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { font-family: var(--ai-mono); background: rgba(200,199,201,.70); color: var(--ai-ink); }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--ai-quote); }
+
+/* “双引号”对白：他——暗砖红，不斜体，底下一抹淡红荧光笔 */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
+  display: inline;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(transparent 58%, rgba(216,72,58,.14) 58%);
+  box-shadow: none;
+  color: var(--ai-quote);
+  -webkit-text-fill-color: var(--ai-quote);
+  font-style: normal;
+  font-weight: 500;
+  line-height: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* 她的对白：中灰，浅银荧光笔，不斜体 */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
+  background: linear-gradient(transparent 58%, rgba(232,232,234,.75) 58%);
+  color: var(--ai-mid);
+  -webkit-text-fill-color: var(--ai-mid);
+  font-style: normal;
+}
+/* 「直角引号」＝心声：细描边小框，不斜体 */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
+  padding: .04em .42em;
+  border: 1px solid rgba(87,86,88,.32);
+  border-radius: 6px;
+  background: rgba(232,232,234,.38);
+  color: var(--ai-mid);
+  -webkit-text-fill-color: var(--ai-mid);
+  font-style: normal;
+  font-weight: inherit;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble blockquote {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(87,86,88,.18);
+  border-left: 2px solid rgba(168,72,63,.55);
+  border-radius: 10px;
+  background: rgba(214,214,216,.60);
+  color: var(--ai-mid);
+  font-style: normal;
+}
+
+/* ---------- 名字：衬线；时间、token 等小标签等宽 #797879 ---------- */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .name {
+  font-family: var(--ai-title);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--ai-ink);
+  text-shadow: 0 1px 2px rgba(236,236,238,.7);
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .name { color: var(--ai-mid); }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages :is(.msg-time, .msg-tokens, .msg-latency) {
+  font-family: var(--ai-mono);
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  color: var(--ai-dim);
+  text-shadow: 0 0 6px rgba(228,228,230,.85);
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages :is(.msg-actions, .user-msg-actions, .think > summary, .trace-step-title, .trace-step-detail) { color: var(--ai-mid); }
+
+/* ---------- 头像：银灰圆底 + 细环；他的头像右上一个小红点 ---------- */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .avatar {
+  border-radius: 50%;
+  border: 0;
+  font-family: var(--ai-title);
+  font-weight: 600;
+  box-shadow: 0 0 0 2px rgba(228,228,230,.9), 0 0 0 3px rgba(87,86,88,.40), 0 6px 14px rgba(52,52,54,.16);
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: radial-gradient(circle at 35% 30%, #6a696b 0%, #343436 80%); color: #e4e4e6; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .avatar { background: radial-gradient(circle at 35% 30%, #e0e0e2 0%, #b8b7b9 85%); color: var(--ai-ink); }
+
+/* ---------- 顶栏：极细报头——一行极小等宽字 + 上下细横线，不撕纸 ---------- */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .main > header::before {
+  height: calc(56px + env(safe-area-inset-top));
+  background:
+    linear-gradient(rgba(52,52,54,.42), rgba(52,52,54,.42)) left 14px bottom 3px / calc(100% - 28px) 1px no-repeat,
+    linear-gradient(rgba(52,52,54,.22), rgba(52,52,54,.22)) left 14px bottom 0 / calc(100% - 28px) 1px no-repeat,
+    linear-gradient(180deg, rgba(228,228,230,.95) 0%, rgba(220,220,222,.90) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.02);
+  backdrop-filter: blur(12px) saturate(1.02);
+}
+html[data-theme-key="afterimage"] :is(header > #toggle-sidebar, .header-actions > .icon-btn) {
+  background: rgba(228,228,230,.80);
+  border: 1px solid rgba(245,245,246,.6);
+  color: var(--ai-ink);
+  box-shadow: 0 4px 12px rgba(52,52,54,.10);
+}
+html[data-theme-key="afterimage"] :is(.header-menu, #plus-menu, #msg-menu, .msg-pill) {
+  background: rgba(226,226,228,.95);
+  border-color: rgba(52,52,54,.14);
+  color: var(--ai-ink);
+}
+
+/* ---------- 输入栏：银灰磨砂胶囊；发送键深灰小胶囊 + 小红点 ---------- */
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .composer,
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .composer:focus-within {
+  background: rgba(220,220,222,.74) !important;
+  border: 1px solid rgba(245,245,246,.62) !important;
+  box-shadow: 0 0 0 .5px rgba(52,52,54,.10), 0 10px 26px rgba(52,52,54,.12), inset 0 1px 0 rgba(245,245,246,.65) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.05) !important;
+  backdrop-filter: blur(22px) saturate(1.05) !important;
+}
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .composer:focus-within { border-color: rgba(87,86,88,.35) !important; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .composer textarea { color: var(--ai-ink); font-family: var(--ai-serif); }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .composer textarea::placeholder { color: #8a898b; }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: var(--ai-mid); }
+html[data-theme-key="afterimage"] body:not(.rp-chat-active) .model-quick { background: rgba(212,212,214,.85); border-color: rgba(52,52,54,.16); color: var(--ai-mid); font-family: var(--ai-mono); }
+html[data-theme-key="afterimage"] body .composer-wrap .composer #plus-btn {
+  background: rgba(220,220,222,.82) !important;
+  border-color: rgba(245,245,246,.62) !important;
+  color: var(--ai-ink) !important;
+  box-shadow: 0 6px 18px rgba(52,52,54,.12) !important;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html[data-theme-key="afterimage"] .send-btn:not(.stop) {
+  position: relative;
+  background: var(--ai-ink); color: #e4e4e6;
+  box-shadow: 0 6px 14px rgba(52,52,54,.26);
+}
+html[data-theme-key="afterimage"] .send-btn:not(.stop)::after {
+  content: ""; position: absolute; top: 3px; right: 3px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--ai-red);
+  box-shadow: 0 0 4px rgba(216,72,58,.55);
+  pointer-events: none;
+}
+html[data-theme-key="afterimage"] .send-btn.stop { background: #2e2e30; color: #e4e4e6; }
+html[data-theme-key="afterimage"] .typing span { background: var(--ai-mid); }
+
+/* ---------- 抽屉：不透明银灰渐变底 ---------- */
+html[data-theme-key="afterimage"] .sidebar {
+  background: linear-gradient(180deg, #e2e2e4 0%, #d6d6d8 55%, #c8c7c9 100%);
+  border-right-color: rgba(52,52,54,.14);
+  color: var(--ai-ink);
+}
+html[data-theme-key="afterimage"] .sidebar .brand { border-bottom-color: rgba(52,52,54,.14); }
+html[data-theme-key="afterimage"] .sidebar :is(.brand, .conv-item) { font-family: var(--ai-serif); }
+html[data-theme-key="afterimage"] .conv-item { border-radius: 14px; }
+html[data-theme-key="afterimage"] .conv-item:hover { background: rgba(236,236,238,.55); }
+html[data-theme-key="afterimage"] .conv-item.active { position: relative; background: var(--ai-ink); color: #e4e4e6; box-shadow: 0 4px 12px rgba(52,52,54,.22); }
+html[data-theme-key="afterimage"] .conv-item.active :is(.name, .ic, .act) { color: #e4e4e6; }
+html[data-theme-key="afterimage"] .conv-item.active .snippet { color: #b8b7b9; }
+html[data-theme-key="afterimage"] .conv-item.active::after {
+  content: ""; position: absolute; top: 8px; right: 8px;
+  width: 5px; height: 5px; border-radius: 50%; background: var(--ai-red); pointer-events: none;
+}
+html[data-theme-key="afterimage"] .sidebar .brand .logo { background: radial-gradient(circle at 35% 30%, #6a696b 0%, #343436 80%); color: #e4e4e6; }
+html[data-theme-key="afterimage"] .sidebar-action-bubble {
+  background: rgba(228,228,230,.82);
+  border-color: rgba(245,245,246,.6);
+  color: var(--ai-ink);
+}
+html[data-theme-key="afterimage"] :is(.remind-card, .pin-card) {
+  background: rgba(226,226,228,.90);
+  border-color: rgba(52,52,54,.14);
+  color: var(--ai-ink);
+}
+
+/* ---------- 设置：银灰渐变底 + 磨砂卡片，不出现刺眼白底 ---------- */
+html[data-theme-key="afterimage"] .settings,
+html[data-theme-key="afterimage"] .settings.settings-home {
+  background: linear-gradient(180deg, #e3e3e5 0%, #d6d6d8 45%, #c9c8ca 100%);
+  color: var(--ai-ink);
+}
+html[data-theme-key="afterimage"] .settings-header { background: rgba(222,222,224,.90); border-bottom-color: rgba(52,52,54,.14); }
+html[data-theme-key="afterimage"] .settings.settings-home .settings-header { background: transparent; }
+html[data-theme-key="afterimage"] :is(.settings-back, .settings-close-btn) { background: rgba(232,232,234,.85); border-color: rgba(245,245,246,.6); color: var(--ai-ink); }
+html[data-theme-key="afterimage"] .settings-nav-card { background: rgba(230,230,232,.62); border-color: rgba(245,245,246,.6); box-shadow: inset 0 1px rgba(245,245,246,.6), 0 14px 40px rgba(52,52,54,.08); }
+html[data-theme-key="afterimage"] .settings-item-icon { background: rgba(208,208,210,.85); border-color: rgba(245,245,246,.55); color: var(--ai-ink); }
+html[data-theme-key="afterimage"] :is(.settings-profile-hero h2, .settings-item-copy strong, .settings-page-intro h2) { font-family: var(--ai-serif); }
+html[data-theme-key="afterimage"] .settings-nav-title { font-family: var(--ai-mono); letter-spacing: .14em; }
+html[data-theme-key="afterimage"] .settings-profile-avatar { background: radial-gradient(circle at 35% 30%, #6a696b 0%, #343436 80%); border-color: rgba(228,228,230,.75); }
+html[data-theme-key="afterimage"] :is(.field input, .field select, .field textarea) { background: rgba(234,234,236,.82); border-color: rgba(52,52,54,.16); }
+html[data-theme-key="afterimage"] .theme-card { background: rgba(230,230,232,.6); }
+html[data-theme-key="afterimage"] .theme-card.active { border-color: var(--ai-ink); }
+
+/* ---------- 主题卡片预览：银灰底 + 小红日 + 衬线 Aa ---------- */
+.theme-card[data-theme-key="afterimage"] .preview {
+  background:
+    radial-gradient(circle at 74% 30%, rgba(216,72,58,.62) 0, rgba(216,72,58,.30) 9px, rgba(216,72,58,0) 20px),
+    linear-gradient(180deg, #e4e4e6 0%, #c9c8ca 100%) !important;
+}
+.theme-card[data-theme-key="afterimage"] .preview::after {
+  content: "Aa"; position: absolute; left: 9px; top: 11px;
+  font: 500 18px/1 "Didot", "Bodoni 72", "Iowan Old Style", "Palatino", Georgia, serif; color: #343436; letter-spacing: .02em;
+}
+
+/* ---------- 她自己换了壁纸：名字/时间加浅银光晕保证可读 ---------- */
+html[data-chat-bg="1"][data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg :is(.name, .msg-time) {
+  text-shadow: 0 1px 2px rgba(236,236,238,.9), 0 0 8px rgba(236,236,238,.7);
+}
