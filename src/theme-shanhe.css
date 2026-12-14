@@ -1,0 +1,335 @@
+@import url("https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;500;600&display=swap"); /* 1.0.107 思源宋体（国内镜像）：iPhone 没自带宋体 */
+/* 1.0.107 山河（shanhe 浅 / shanhe-dark 深）：她发的阅读 app 主题包「山河 · 水消失在水中」+ 宣传图。
+   浅：底 #E6EBED、正文 #1F3F4D、主色 #00709F；深：包里底是 #0F0F14，按规矩不铺纯黑，整页 #14161b 深蓝灰，正文 #c9dfea、主色 #84DBFF。
+   背景图（都在 src/，照雾灰书页的方式 url("./xxx.webp") 引用，Vite 打成 hash 资源）：
+     聊天页 theme-shanhe-bg.webp（极淡枯树 j15）/ theme-shanhe-dark-bg.webp（j16），上面再盖一层底色半透明遮罩；
+     抽屉 theme-shanhe-drawer.webp（枯树 j12）/ theme-shanhe-dark-drawer.webp（j14），加遮罩保证字清楚；
+     他的对白底 theme-shanhe-quote.webp / theme-shanhe-dark-quote.webp —— 主题包 images 里 gzip+base64 的原贴图解出来的（玻璃描边圆角框，半透明），照原规则 100% 100% 拉伸。
+   她自己设了壁纸（#chat-bg）就盖在背景图上面，背景图让位；AI 卡片同时加厚一点。
+   消息：AI 轻磨砂浅卡（深版深色半透明），行高 1.9；她的消息淡蓝灰圆角块。他的对白主色字 + 贴图底，不斜体；整段独占的对白（p.quote-solo）做成块感小卡。
+   她的对白淡色实底小气泡；「心声」虚线细框，不斜体。顶栏不放字，只在下面加一条很淡的虚线。输入栏/＋/发送磨砂玻璃胶囊 + 主色点缀。
+   抽屉、设置不透明可读。只作用于主聊天（剧场 .rp-chat-active 各自有主题）。 */
+html[data-theme-key="shanhe"] {
+  --wall-top: #e6ebed;
+  --sh-base: #e6ebed;
+  --sh-ink: #1f3f4d;
+  --sh-strong: #16323e;
+  --sh-primary: #00709f;
+  --sh-mid: #6a8590;
+  --sh-soft: #46636f;
+  --sh-line: rgba(31,63,77,.16);
+  --sh-dash: rgba(0,112,159,.30);
+  --sh-card: rgba(241,245,247,.58);
+  --sh-card-solid: rgba(238,243,245,.90);
+  --sh-user: #d3dee3;
+  --sh-herq: #bccdd5;
+  --sh-glass: rgba(238,243,245,.66);
+  --sh-panel: #e9eef0;
+  --sh-chip: #dbe4e8;
+  --sh-btn: #00709f;
+  --sh-btn-ink: #eef4f6;
+  --sh-quote-img: url("./theme-shanhe-quote.webp");
+}
+html[data-theme-key="shanhe-dark"] {
+  --wall-top: #14161b;
+  --sh-base: #14161b;
+  --sh-ink: #c9dfea;
+  --sh-strong: #dcecf4;
+  --sh-primary: #84dbff;
+  --sh-mid: #7f95a1;
+  --sh-soft: #a3bac6;
+  --sh-line: rgba(201,223,234,.14);
+  --sh-dash: rgba(132,219,255,.28);
+  --sh-card: rgba(28,33,42,.60);
+  --sh-card-solid: rgba(26,30,38,.92);
+  --sh-user: #243039;
+  --sh-herq: #33434f;
+  --sh-glass: rgba(30,36,46,.66);
+  --sh-panel: #191c23;
+  --sh-chip: #222831;
+  --sh-btn: #84dbff;
+  --sh-btn-ink: #14161b;
+  --sh-quote-img: url("./theme-shanhe-dark-quote.webp");
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) {
+  --sh-serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --sh-mono: "SF Mono", ui-monospace, Menlo, "Courier New", monospace;
+}
+
+/* ---------- 背景：极淡枯树图 cover 铺满 + 底色半透明遮罩 ---------- */
+html[data-theme-key="shanhe"] body {
+  background: linear-gradient(180deg, rgba(230,235,237,.42) 0%, rgba(230,235,237,.30) 50%, rgba(230,235,237,.46) 100%), url("./theme-shanhe-bg.webp") center top / cover no-repeat, #e6ebed;
+  background-attachment: scroll;
+}
+html[data-theme-key="shanhe-dark"] body {
+  background: linear-gradient(180deg, rgba(26,30,38,.50) 0%, rgba(26,30,38,.30) 50%, rgba(26,30,38,.52) 100%), url("./theme-shanhe-dark-bg.webp") center top / cover no-repeat, #14161b;
+  background-attachment: scroll;
+}
+
+/* ---------- 消息：AI 轻磨砂浅卡（深版深色半透明），她的消息淡蓝灰圆角块 ---------- */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble {
+  font-family: var(--sh-serif);
+  letter-spacing: .03em;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: none;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  position: relative;
+  isolation: isolate;
+  width: fit-content; max-width: 100%;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--sh-line);
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: 0 8px 24px rgba(31,63,77,.06);
+  color: var(--sh-ink);
+  line-height: 1.9;
+}
+html[data-theme-key="shanhe-dark"] body:not(.rp-chat-active) #messages .msg.assistant .bubble { box-shadow: 0 8px 24px rgba(8,10,14,.30); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--sh-card-solid);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant:nth-last-child(-n+16) .bubble::before {
+    background: var(--sh-card);
+    -webkit-backdrop-filter: blur(14px) saturate(1.08);
+    backdrop-filter: blur(14px) saturate(1.08);
+  }
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p { margin: 0 0 .9em; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p:last-child { margin-bottom: 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble {
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--sh-user);
+  box-shadow: none;
+  color: var(--sh-ink);
+  line-height: 1.85;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble p { margin: 0 0 .5em; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble p:last-child { margin-bottom: 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { width: 100%; max-width: none; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
+/* 她设了壁纸：AI 卡片加厚，字照样清楚 */
+html[data-chat-bg="1"]:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble::before { background: var(--sh-card-solid); }
+
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--sh-soft); font-style: normal; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4) {
+  font-family: var(--sh-serif); color: var(--sh-strong); font-weight: 600; letter-spacing: .05em;
+  padding-bottom: .3em; border-bottom: 1px dashed var(--sh-dash);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble strong { color: var(--sh-strong); font-weight: 600; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { font-family: var(--sh-mono); background: var(--sh-chip); color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--sh-primary); text-decoration-color: var(--sh-dash); }
+
+/* “双引号”对白（他）：主色字 + 主题包原贴图（玻璃描边圆角框）拉伸做底，不斜体；夹在句中 inline，换行每行一块 */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
+  display: inline;
+  margin: 0 .08em;
+  padding: .16em .62em;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sh-quote-img) center / 100% 100% no-repeat;
+  box-shadow: none;
+  color: var(--sh-primary);
+  -webkit-text-fill-color: var(--sh-primary);
+  font-style: normal;
+  font-weight: 500;
+  line-height: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* 整段只有一句对白：块感小卡（不靠右，左起，留一点缩进） */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo { margin: 1em 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:first-child { margin-top: 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:last-child { margin-bottom: 0; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo > span.chat-quote {
+  display: inline-block;
+  max-width: 92%;
+  margin: 0 0 0 .4em;
+  padding: 10px 18px;
+  line-height: 1.8;
+  text-align: left;
+}
+/* 她的对白：淡色实底小气泡，无贴图 */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
+  padding: .08em .45em;
+  border-radius: 8px;
+  background: var(--sh-herq);
+  color: var(--sh-ink);
+  -webkit-text-fill-color: var(--sh-ink);
+  font-weight: inherit;
+}
+/* 「直角引号」＝心声：虚线细框，不斜体 */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
+  padding: .04em .4em;
+  border: 1px dashed var(--sh-mid);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sh-soft);
+  -webkit-text-fill-color: var(--sh-soft);
+  font-style: normal;
+  font-weight: inherit;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .bubble blockquote {
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+  border: 0;
+  border-left: 2px solid var(--sh-dash);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sh-soft);
+  font-style: normal;
+}
+
+/* ---------- 名字：宋体；时间、token 等宽小字 ---------- */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .name {
+  font-family: var(--sh-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--sh-ink);
+  text-shadow: none;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .name { color: var(--sh-soft); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages :is(.msg-time, .msg-tokens, .msg-latency) {
+  font-family: var(--sh-mono);
+  font-size: 10px;
+  letter-spacing: .05em;
+  color: var(--sh-mid);
+  text-shadow: none;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages :is(.msg-actions, .user-msg-actions, .think > summary, .trace-step-title, .trace-step-detail) { color: var(--sh-mid); }
+
+/* ---------- 头像：圆 + 细环 ---------- */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .avatar {
+  border-radius: 50%;
+  border: 0;
+  font-family: var(--sh-serif);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--sh-line);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: var(--sh-btn); color: var(--sh-btn-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .avatar { background: var(--sh-user); color: var(--sh-ink); }
+
+/* ---------- 顶栏：不放字；底色渐隐 + 下面一条很淡的虚线 ---------- */
+html[data-theme-key="shanhe"] body:not(.rp-chat-active) .main > header::before {
+  height: calc(60px + env(safe-area-inset-top));
+  background:
+    repeating-linear-gradient(90deg, rgba(0,112,159,.26) 0 4px, transparent 4px 9px) left bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(230,235,237,.96) 0%, rgba(230,235,237,.90) 72%, rgba(230,235,237,.55) 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask-image: none; mask-image: none;
+}
+html[data-theme-key="shanhe-dark"] body:not(.rp-chat-active) .main > header::before {
+  height: calc(60px + env(safe-area-inset-top));
+  background:
+    repeating-linear-gradient(90deg, rgba(132,219,255,.24) 0 4px, transparent 4px 9px) left bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, rgba(20,22,27,.96) 0%, rgba(20,22,27,.90) 72%, rgba(20,22,27,.55) 100%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  -webkit-mask-image: none; mask-image: none;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .main > header::after { content: none; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(header > #toggle-sidebar, .header-actions > .icon-btn) {
+  background: var(--sh-glass);
+  border: 1px solid var(--sh-line);
+  color: var(--sh-ink);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.header-menu, #plus-menu, #msg-menu) {
+  background: var(--sh-panel);
+  border: 1px solid var(--sh-line);
+  color: var(--sh-ink);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .msg-actions .msg-pill {
+  background: var(--sh-panel);
+  border: 1px solid var(--sh-line);
+  box-shadow: 0 6px 18px rgba(16,30,38,.16);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .msg-actions .msg-pill-btn { color: var(--sh-ink); }
+html[data-theme-key="shanhe-dark"] .msg-actions .msg-pill-btn.danger { color: #f0a9a0; }
+
+/* ---------- 输入栏/＋/发送：磨砂玻璃胶囊，主色点缀 ---------- */
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer,
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer:focus-within {
+  background: var(--sh-glass) !important;
+  border: 1px solid var(--sh-line) !important;
+  box-shadow: 0 6px 20px rgba(16,40,52,.08) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.1) !important;
+  backdrop-filter: blur(18px) saturate(1.1) !important;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer:focus-within { border-color: var(--sh-dash) !important; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer textarea { color: var(--sh-ink); font-family: var(--sh-serif); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .composer textarea::placeholder { color: var(--sh-mid); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: var(--sh-soft); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) .model-quick { background: var(--sh-chip); border-color: var(--sh-line); color: var(--sh-soft); font-family: var(--sh-mono); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"])[data-theme] body .composer-wrap .composer #plus-btn {
+  background: var(--sh-glass) !important;
+  border: 1px solid var(--sh-line) !important;
+  color: var(--sh-primary) !important;
+  box-shadow: 0 6px 20px rgba(16,40,52,.08) !important;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .composer-wrap .composer .send-btn { width: 44px; height: 32px; border-radius: 999px; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .send-btn:not(.stop) { background: var(--sh-btn); color: var(--sh-btn-ink); box-shadow: none; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .send-btn.stop { background: var(--sh-btn); color: var(--sh-btn-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .typing span { background: var(--sh-primary); }
+
+/* ---------- 抽屉：枯树图 + 遮罩，不透明可读 ---------- */
+html[data-theme-key="shanhe"] .sidebar {
+  background: linear-gradient(180deg, rgba(230,235,237,.84) 0%, rgba(230,235,237,.76) 55%, rgba(230,235,237,.86) 100%), url("./theme-shanhe-drawer.webp") center top / cover no-repeat, #e6ebed;
+}
+html[data-theme-key="shanhe-dark"] .sidebar {
+  background: linear-gradient(180deg, rgba(20,22,27,.80) 0%, rgba(20,22,27,.72) 55%, rgba(20,22,27,.86) 100%), url("./theme-shanhe-dark-drawer.webp") center top / cover no-repeat, #14161b;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .sidebar {
+  border-right-color: var(--sh-line);
+  color: var(--sh-ink);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .sidebar .brand { border-bottom: 1px dashed var(--sh-dash); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .sidebar :is(.brand, .conv-item) { font-family: var(--sh-serif); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item { border-radius: 12px; color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item .snippet { color: var(--sh-mid); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item:hover { background: var(--sh-card); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item.active { background: var(--sh-card-solid); color: var(--sh-strong); box-shadow: inset 2px 0 0 var(--sh-primary); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item.active :is(.name, .ic, .act) { color: var(--sh-strong); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .conv-item.active .snippet { color: var(--sh-soft); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .sidebar .brand .logo { background: var(--sh-btn); color: var(--sh-btn-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .sidebar-action-bubble { background: var(--sh-card-solid); border-color: var(--sh-line); color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.remind-card, .pin-card) { background: var(--sh-card-solid); border-color: var(--sh-line); color: var(--sh-ink); }
+
+/* ---------- 设置：不透明，可读 ---------- */
+html[data-theme-key="shanhe"] :is(.settings, .settings.settings-home) { background: linear-gradient(180deg, #e9eef0 0%, #dfe6e9 100%); }
+html[data-theme-key="shanhe-dark"] :is(.settings, .settings.settings-home) { background: linear-gradient(180deg, #181b21 0%, #13151a 100%); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.settings, .settings.settings-home) { color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings-header { background: var(--sh-panel); border-bottom-color: var(--sh-line); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings.settings-home .settings-header { background: transparent; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.settings-back, .settings-close-btn) { background: var(--sh-panel); border-color: var(--sh-line); color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings-nav-card { background: var(--sh-card-solid); border-color: var(--sh-line); box-shadow: none; }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings-item-icon { background: var(--sh-chip); border-color: var(--sh-line); color: var(--sh-primary); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.settings-profile-hero h2, .settings-item-copy strong, .settings-page-intro h2) { font-family: var(--sh-serif); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings-nav-title { font-family: var(--sh-mono); letter-spacing: .14em; color: var(--sh-mid); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .settings-profile-avatar { background: var(--sh-btn); border-color: var(--sh-line); color: var(--sh-btn-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) :is(.field input, .field select, .field textarea) { background: var(--sh-panel); border-color: var(--sh-line); color: var(--sh-ink); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .theme-card { background: var(--sh-card-solid); }
+html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .theme-card.active { border-color: var(--sh-primary); }
+
+/* ---------- 主题卡预览：缩略枯树图 + 衬线「山河」 ---------- */
+.theme-card[data-theme-key="shanhe"] .preview { background: linear-gradient(180deg, rgba(230,235,237,.20), rgba(230,235,237,.45)), url("./theme-shanhe-drawer.webp") center 30% / cover no-repeat, #e6ebed !important; }
+.theme-card[data-theme-key="shanhe-dark"] .preview { background: linear-gradient(180deg, rgba(20,22,27,.10), rgba(20,22,27,.40)), url("./theme-shanhe-dark-drawer.webp") center 30% / cover no-repeat, #14161b !important; }
+.theme-card:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) .preview::after {
+  content: "山河";
+  position: absolute; left: 9px; top: 8px;
+  font: 600 16px/1 "Noto Serif SC", "Songti SC", "STSong", serif; letter-spacing: .18em;
+}
+.theme-card[data-theme-key="shanhe"] .preview::after { color: #1f3f4d; }
+.theme-card[data-theme-key="shanhe-dark"] .preview::after { color: #c9dfea; }

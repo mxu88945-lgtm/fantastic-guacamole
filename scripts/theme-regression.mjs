@@ -185,25 +185,6 @@ ok(html.includes('html[data-theme-key="frostbubble"] .remind-card,')
 ok(html.includes('-webkit-backdrop-filter: blur(22px) saturate(1.10);'),
   'frosted reading surfaces lost their stronger optical blur')
 
-const liquidStart = html.indexOf('{ key: "liquidglass", name: "顾祁砚·液态"')
-const liquidEnd = html.indexOf('// Tidal Echo · 珍珠潮汐', liquidStart)
-ok(liquidStart >= 0 && liquidEnd > liquidStart, 'liquid glass theme block was not found')
-const liquid = html.slice(liquidStart, liquidEnd)
-ok(liquid.includes('linear-gradient(155deg,#fbfaf5 0%,#eee9de 52%,#d8d0c2 100%)')
-  && liquid.includes('bg:"#faf8f2"'),
-  'liquid glass canvas is not the intended warm milk-white palette')
-ok(liquid.includes('accent:"#737766"') && !liquid.includes('accent:"#267259"'),
-  'liquid glass controls still use the alarming saturated green accent')
-const liquidCss = fs.readFileSync(new URL('../src/liquid-glass.css', import.meta.url), 'utf8')
-ok(liquidCss.includes('html[data-theme-key="liquidglass"] #plus-menu {\n  position: fixed;\n  z-index: 110;'),
-  'liquid glass overrides the composer attachment menu positioning')
-ok(html.includes('html[data-chat-bg="1"][data-theme-key="liquidglass"] .main > .composer-wrap {\n    background: transparent;'),
-  'liquid glass wallpaper no longer reaches behind the composer and home indicator')
-const liquidSharedStart = liquidCss.indexOf('html[data-theme-key="liquidglass"] header > #toggle-sidebar,')
-const liquidSharedEnd = liquidCss.indexOf('}', liquidSharedStart)
-ok(!liquidCss.slice(liquidSharedStart, liquidSharedEnd).includes('position: relative;'),
-  'liquid glass still applies shared relative positioning to popovers')
-
 // CC's iOS standalone status-bar chain is protected: default status-bar mode,
 // pre-paint local restoration, root background fallback and runtime meta refresh.
 ok(html.includes('<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />'),
@@ -220,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v507";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v508";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -233,13 +214,9 @@ console.log(`theme regression: ${checks} checks passed`)
   console.log('✓ per-theme wallpapers wired');
 }
 
-// v201 暖光琥珀
-ok(html.includes('{ key: "amberglow", name: "暖光琥珀", dark: true'), "amberglow theme registered");
-ok(html.includes('html[data-theme-key="amberglow"] .composer textarea::placeholder { color: transparent; }'), "amberglow hides composer placeholder");
-ok(html.includes('html[data-theme-key="amberglow"] .msg-tokens,'), "amberglow meta text uses accent");
+// 深色主题可自带暖色正文（v201 起；暖光琥珀本身已在 1.0.107 删除）
 ok(html.includes('t.dark ? (t.textColor || "#f2f2f2")'), "dark themes may set their own warm text color");
 ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) < 0.35) ? "" : c;'), "dark themes ignore dark custom text colors");
-ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow warms the home clock card");
 
 // 1.0.101 雾灰书页（mistgrey）：默认背景图 + 磨砂卡片 + 石板蓝斜体对白，样式全在 src/theme-mistgrey.css
 {
@@ -308,7 +285,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(unCss.includes('line-height: 1.95;') && unCss.includes('--un-user: #e4e1d8;'), 'unsent lost book-page AI text / grey user block')
   ok(unCss.includes('border: 1px solid var(--un-quote-edge);') && unCss.includes('--un-quote-edge: #393934;') && unCss.includes('border-radius: 12px;') && unCss.includes('-webkit-box-decoration-break: clone;'), 'unsent dialogue lost its outlined bubble / clone edges')
   ok(unCss.includes('p.quote-solo { display: flex; justify-content: flex-end;') && unCss.includes('p.quote-solo > span.chat-quote {'), 'unsent solo dialogue is not a right-aligned block bubble')
-  ok(html.includes(`html += '<p class="quote-solo">' + line + "</p>";`) && html.includes('["mistnote", "unsent", "unsent-dark"].includes(settings.themeName)'), 'quote-solo marking / her dialogue capsules missing')
+  ok(html.includes(`html += '<p class="quote-solo">' + line + "</p>";`) && html.includes('["mistnote", "unsent", "unsent-dark", "shanhe", "shanhe-dark"].includes(settings.themeName)'), 'quote-solo marking / her dialogue capsules missing')
   ok(unCss.includes('border: 1px dashed var(--un-mid);'), 'unsent inner voice lost its dashed outline')
   ok(!/font-style: italic/.test(unCss), 'unsent must not italicise anything')
   ok(!unCss.includes('content: "UNSENT · 未送达";') && unCss.includes('header::after { content: none; }'), 'unsent header label must stay removed (it overlapped the energy pill)')
@@ -323,6 +300,39 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
     ok(!renderMarkdown('他说：“走吧。”').includes('quote-solo') && !renderMarkdown('「心声」').includes('quote-solo') && !renderMarkdown('“一”他说“二”').includes('quote-solo'), 'quote-solo must not mark mixed lines or inner voice')
   }
   console.log('✓ unsent themes wired')
+}
+// 1.0.107 山河（shanhe 浅 / shanhe-dark 深）：极淡枯树背景图 + 遮罩、思源宋体、轻磨砂卡、主色对白 + 主题包贴图底、心声虚线框，样式在 src/theme-shanhe.css，图片 src/theme-shanhe-*.webp
+{
+  const shCss = fs.readFileSync(new URL('../src/theme-shanhe.css', import.meta.url), 'utf8')
+  const shStart = html.indexOf('{ key: "shanhe", name: "山河"')
+  const shDarkStart = html.indexOf('{ key: "shanhe-dark", name: "山河 · 夜"')
+  ok(shStart >= 0 && shDarkStart >= 0, 'shanhe themes are not registered in THEMES')
+  ok(shStart > html.indexOf('{ key: "unsent-dark", name: "未送达 · 夜"') && shDarkStart > shStart && shDarkStart < html.indexOf('{ key: "pudding"'), 'shanhe / shanhe-dark must sit right after unsent-dark')
+  const sh = html.slice(shStart, shDarkStart), shDark = html.slice(shDarkStart, html.indexOf('{ key: "pudding"', shDarkStart))
+  ok(sh.includes('dark: false') && sh.includes('bg:"#e6ebed"') && sh.includes('textColor: "#1f3f4d"') && sh.includes('accent:"#00709f"'), 'shanhe lost its palette')
+  ok(shDark.includes('dark: true') && shDark.includes('bg:"#14161b"') && shDark.includes('accent:"#84dbff"') && !/#0f0f14/i.test(shDark), 'shanhe-dark must be deep blue-grey #14161b, never the pack\'s #0F0F14 as page')
+  ok(!RETIRED_HAS('shanhe') && !RETIRED_HAS('shanhe-dark'), 'shanhe themes must not be retired')
+  ok(html.indexOf('<link rel="stylesheet" href="./src/theme-shanhe.css" />') > html.indexOf('<link rel="stylesheet" href="./src/theme-unsent.css" />'), 'shanhe stylesheet is not linked after unsent')
+  ok(shCss.startsWith('@import url("https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;500;600&display=swap");'), 'shanhe must load Noto Serif SC from the loli mirror on its first line')
+  ok(shCss.includes('"Noto Serif SC", "Songti SC", "STSong", serif') && !/Huiwen/i.test(shCss), 'shanhe font stack changed / uses Huiwen')
+  for (const f of ['theme-shanhe-bg.webp', 'theme-shanhe-dark-bg.webp', 'theme-shanhe-drawer.webp', 'theme-shanhe-dark-drawer.webp', 'theme-shanhe-quote.webp', 'theme-shanhe-dark-quote.webp']) {
+    const size = fs.statSync(new URL('../src/' + f, import.meta.url)).size
+    ok(size > 5000 && size <= 150 * 1024, `${f} is ${size} bytes (expected ≤150KB)`)
+    ok(shCss.includes(`url("./${f}")`), `${f} is not referenced from theme-shanhe.css`)
+  }
+  ok(shCss.includes('url("./theme-shanhe-bg.webp") center top / cover no-repeat') && shCss.includes('url("./theme-shanhe-dark-bg.webp") center top / cover no-repeat'), 'shanhe chat background is not cover-filled')
+  ok(shCss.includes('html[data-theme-key="shanhe"] .sidebar {') && shCss.includes('html[data-theme-key="shanhe-dark"] .sidebar {') && shCss.includes(':is(.settings, .settings.settings-home)'), 'shanhe drawer/settings are not themed')
+  ok(shCss.includes('background: var(--sh-quote-img) center / 100% 100% no-repeat;') && shCss.includes('color: var(--sh-primary);') && shCss.includes('-webkit-box-decoration-break: clone;'), 'shanhe dialogue lost its primary colour / brush texture')
+  ok(shCss.includes('p.quote-solo > span.chat-quote {'), 'shanhe solo dialogue is not a block')
+  ok(shCss.includes('span.chat-quote:not([data-q="corner"]) {') && shCss.includes('background: var(--sh-herq);'), 'shanhe her dialogue is not a solid chip')
+  ok(shCss.includes('border: 1px dashed var(--sh-mid);'), 'shanhe inner voice lost its dashed outline')
+  ok(!/font-style: italic/.test(shCss), 'shanhe must not italicise anything')
+  ok(shCss.includes('header::after { content: none; }') && !/header::after\s*\{[^}]*content:\s*"/.test(shCss), 'shanhe header must carry no label text')
+  ok(shCss.includes('.theme-card[data-theme-key="shanhe"] .preview') && shCss.includes('content: "山河";'), 'shanhe theme card preview missing')
+  ok(!/#fff(fff)?\b/i.test(shCss) && !/#000(000)?\b/i.test(shCss) && !/rgba\(255,\s*255,\s*255/.test(shCss) && !/rgba\(0,\s*0,\s*0/.test(shCss), 'shanhe paints pure white or pure black')
+  const otherRules = shCss.split('\n').filter(l => /data-theme-key="(?!shanhe(-dark)?")/.test(l))
+  ok(otherRules.length === 0, 'shanhe stylesheet touches other themes: ' + otherRules.join(' | '))
+  console.log('✓ shanhe themes wired')
 }
 function RETIRED_HAS(key) {
   const m = html.match(/const RETIRED_MAIN_THEMES = new Set\(\[([^\]]*)\]\)/)

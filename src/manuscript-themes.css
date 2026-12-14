@@ -1,5 +1,5 @@
 /* Main-chat manuscripts. Every rule excludes the independently themed RP shell. */
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .msg {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .msg {
   position: relative;
   flex-direction: column;
   align-items: center;
@@ -8,16 +8,16 @@ html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-cha
   margin: 26px auto 38px;
   gap: 20px;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages :is(.body, .msg-head) {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages :is(.body, .msg-head) {
   width: 100%;
   min-width: 0;
   align-items: center;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .msg-head {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .msg-head {
   flex-direction: column;
   gap: 18px;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .name {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .name {
   width: 100%;
   text-align: center;
   color: var(--accent);
@@ -25,7 +25,7 @@ html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-cha
   font-weight: 650;
   margin: 0 0 14px;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .bubble {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .bubble {
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
@@ -33,17 +33,17 @@ html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-cha
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages :is(.msg-actions, .user-msg-actions) { align-self: center; }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) .composer {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages :is(.msg-actions, .user-msg-actions) { align-self: center; }
+html[data-theme-key="paper"] body:not(.rp-chat-active) .composer {
   background: color-mix(in srgb, var(--bg-soft) 96%, transparent);
   border: 1px solid var(--border);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 12%, transparent);
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) .main > header {
+html[data-theme-key="paper"] body:not(.rp-chat-active) .main > header {
   background: color-mix(in srgb, var(--bg) 95%, transparent);
   border-bottom: 0;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) .sidebar { background: var(--bg-panel); }
+html[data-theme-key="paper"] body:not(.rp-chat-active) .sidebar { background: var(--bg-panel); }
 
 /* Mist-blue paper: the whole message is a centered, ruled, deckle-edged page. */
 html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .msg {
@@ -101,114 +101,25 @@ html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .chat-quote {
 html[data-theme-key="paper"] body:not(.rp-chat-active) #messages :is(pre, details, .rp-status-card) { text-align: left; }
 html[data-theme-key="paper"] body:not(.rp-chat-active) .composer { border-radius: 2px; border-width: 0 0 1px; }
 
-/* Berry scrapbook: polaroid portraits and left-aligned text in a double frame. */
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .msg { padding-top: 76px; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .msg::before {
-  content: 'Little moments, kept forever';
-  position: absolute;
-  top: 28px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-2deg);
-  width: 226px;
-  padding: 6px 10px;
-  border: 1px solid #d7aaa266;
-  background: #f6e7dc;
-  color: #a24949;
-  font: 12px/1.3 Georgia, serif;
-  text-align: center;
-  box-shadow: 0 3px 7px #65443720;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .msg::after {
-  content: '';
-  position: absolute;
-  width: 58px;
-  height: 42px;
-  top: 0;
-  left: calc(50% - 29px);
-  background: url('./scrapbook-butterfly.svg') center / contain no-repeat;
-  pointer-events: none;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .avatar {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 104px;
-  height: 116px;
-  border: 7px solid #fffdf5;
-  border-bottom-width: 22px;
-  border-radius: 1px;
-  overflow: visible;
-  transform: rotate(-3deg);
-  background: #eadbd1;
-  color: #9d4947;
-  box-shadow: 0 5px 15px #63463c26;
-  font-size: 28px;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .avatar img { border-radius: 0; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .avatar::before {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  width: 68px;
-  height: 15px;
-  top: -15px;
-  left: 10px;
-  transform: rotate(7deg);
-  opacity: .88;
-  background: conic-gradient(#a74249 25%, #fff8ed 0 50%, #a74249 0 75%, #fff8ed 0) 0 0 / 10px 10px;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .avatar::after { content: '✿'; position: absolute; right: -22px; bottom: -20px; color: #ab3c47; font-size: 40px; line-height: 1; text-shadow: 2px 2px #fff5e8; pointer-events: none; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .name::before { content: '✦ '; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .bubble {
-  padding: 22px 18px;
-  border: 1px solid #d7aaa2;
-  border-radius: 7px;
-  outline: 1px solid #e7c8bd;
-  outline-offset: -8px;
-  color: var(--text);
-  background: radial-gradient(circle, #d9a59c44 1px, transparent 2px) 0 0 / 36px 36px, #fffbf4;
-  box-shadow: 0 10px 20px #5b30201a;
-  text-align: left;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .msg.user .bubble {
-  padding-top: 40px;
-  color: #fff7eb;
-  background: conic-gradient(#9a333b 25%, #fff6e6 0 50%, #9a333b 0 75%, #fff6e6 0) 0 0 / 16px 24px repeat-x, linear-gradient(150deg, #8c2935, #621c29);
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .chat-quote {
-  display: inline;
-  padding: 2px 4px;
-  border: 1px solid #dab1a5;
-  border-radius: 4px;
-  color: #9d4947;
-  background: #f6e1d4;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  line-height: inherit;
-}
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #messages .msg.user .chat-quote { color: #fff7eb; border-color: #dba78d80; background: #fff1cf18; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) .composer { border-radius: 24px; }
-html[data-theme-key="scrapbook"] body:not(.rp-chat-active) #send-btn { border: 2px solid #dca99c; border-radius: 50%; background: #913b46; color: #fff8ed; }
 /* Keep all manuscript pages inside the existing visual-viewport shell. The chat
    is the only scroll owner; a wide page must never drag the composer sideways. */
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main {
   min-height: 0;
   overflow: hidden;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main > .chat {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main > .chat {
   min-height: 0;
   min-width: 0;
   width: 100%;
   overflow-x: hidden;
   flex: 1 1 0;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg {
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
@@ -216,32 +127,32 @@ html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key=
 /* These four themes turn each message into a decorated page/card. Preserve the
    normal chat-side ownership by docking the user's whole page to the right;
    the prose itself stays left-aligned where the theme calls for it. */
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user {
   width: min(88%, 720px);
   align-self: flex-end;
   margin-left: auto !important;
   margin-right: 0 !important;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .msg.user > .body {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .msg.user > .body {
   align-items: flex-end;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages .msg.user .bubble,
-html:is([data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user .archive-body {
+html[data-theme-key="paper"] body:not(.rp-chat-active) #messages .msg.user .bubble,
+html:is([data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user .archive-body {
   width: fit-content;
   max-width: 100%;
   align-self: flex-end;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user :is(.msg-actions, .user-msg-actions) {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) #messages .msg.user :is(.msg-actions, .user-msg-actions) {
   align-self: flex-end;
 }
-html:is([data-theme-key="paper"], [data-theme-key="scrapbook"], [data-theme-key="academy"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main > .composer-wrap {
+html:is([data-theme-key="paper"], [data-theme-key="vinyl"], [data-theme-key="mobile"]) body:not(.rp-chat-active) .main > .composer-wrap {
   flex: 0 0 auto;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
 }
 @media (max-width: 600px) {
-  html:is([data-theme-key="paper"], [data-theme-key="scrapbook"]) body:not(.rp-chat-active) #messages { padding-left: 14px; padding-right: 14px; }
+  html[data-theme-key="paper"] body:not(.rp-chat-active) #messages { padding-left: 14px; padding-right: 14px; }
 }
 
 /* Mist Letter: a pale social-profile page with flat narration and quoted speech capsules. */

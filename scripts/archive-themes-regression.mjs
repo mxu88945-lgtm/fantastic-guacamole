@@ -9,8 +9,17 @@ const catalogContext = vm.createContext({ settings: { themeName: 'snowblush' } }
 vm.runInContext(html.slice(html.indexOf('const THEMES = ['), html.indexOf('function applyTheme()')), catalogContext);
 const keys = vm.runInContext('THEMES.map(theme => theme.key)', catalogContext);
 for (const key of ['snowblush', 'diffuse', 'gold', 'mistgreen', 'tidalpearl', 'tidalharbor']) assert.ok(!keys.includes(key), `retired theme ${key} must not appear in picker or cycling`);
-for (const key of ['claude', 'white', 'frostbubble', 'amberglow', 'liquidglass', 'paper', 'scrapbook', 'academy', 'vinyl', 'letter', 'mistnote']) assert.ok(keys.includes(key), `retained theme ${key} must remain available`);
+for (const key of ['claude', 'white', 'frostbubble', 'paper', 'vinyl', 'letter', 'mistnote']) assert.ok(keys.includes(key), `retained theme ${key} must remain available`);
 assert.equal(catalogContext.currentTheme().key, 'claude', 'a retired saved theme must have a usable fallback');
+// 1.0.107 删掉的两个主题：不在列表里，存着它们的 key 也回落到默认主题
+for (const key of ['amberglow', 'liquidglass', 'scrapbook', 'academy', 'warmtea']) {
+  assert.ok(!keys.includes(key), `removed theme ${key} must be gone from THEMES`);
+  const ctx = vm.createContext({ settings: { themeName: key } });
+  vm.runInContext(html.slice(html.indexOf('const THEMES = ['), html.indexOf('function applyTheme()')), ctx);
+  assert.equal(ctx.currentTheme().key, 'claude', `saved removed theme ${key} must fall back to the default theme`);
+  assert.ok(vm.runInContext('RETIRED_MAIN_THEMES', ctx).has(key), `saved removed theme ${key} must be rewritten to the default by applyTheme`);
+}
+assert.ok(!html.includes('liquid-glass.css') && !html.includes('liquid-glass.js') && !/data-theme-key="(amberglow|liquidglass|scrapbook|academy|warmtea)"/.test(html + manuscript + archives), 'removed themes still have styles or assets wired');
 assert.ok(!archives.includes('archive-castle.svg') && archives.includes("content: '♫'"), 'autumn divider should use a quiet musical rule');
 assert.match(manuscript, /body:not\(\.rp-chat-active\) \.main > \.chat\s*\{[^}]*min-height: 0;[^}]*overflow-x: hidden;[^}]*flex: 1 1 0;/, 'main chat must shrink within the keyboard viewport and own scrolling');
 assert.match(manuscript, /body:not\(\.rp-chat-active\) \.main > \.composer-wrap\s*\{[^}]*flex: 0 0 auto;/, 'composer must remain outside the scrolling message list');
@@ -135,14 +144,12 @@ console.log("archive theme v331 inline card html regression passed");
   assert.equal(ctx.roleplayRenderSignature(a, { content: "甲" }), ctx.roleplayRenderSignature(a, { content: "甲" }));
 }
 console.log("archive theme v331 stale-card regression passed");
-// v358: 暖茶笺 is a selectable main theme; 「」 gets its own quote hook that only warmtea styles.
+// v358 暖茶笺 已在 1.0.107 删除；「」 心声钩子仍保留给其它主题用。
 {
   const ctx = vm.createContext({ settings: { themeName: 'warmtea' } });
   vm.runInContext(html.slice(html.indexOf('const THEMES = ['), html.indexOf('function applyTheme()')), ctx);
-  assert.equal(ctx.currentTheme().key, 'warmtea', 'warmtea must be selectable');
+  assert.equal(ctx.currentTheme().key, 'claude', 'a saved warmtea theme must fall back to Claude');
   assert.equal(vm.runInContext('THEMES[0].key', ctx), 'claude', 'default theme must stay Claude');
   assert.ok(html.includes(`'<span class="chat-quote" data-q="corner">「$1」</span>'`), '「」 quote hook missing');
-  assert.ok(archives.includes('html[data-theme-key="warmtea"]') && archives.includes('span.chat-quote[data-q="corner"]'), 'warmtea css missing');
-  assert.ok(!/(?<!warmtea"\][^{]*)\[data-q="corner"\]/.test(archives.split('\n').filter(l => !l.includes('warmtea')).join('\n')), 'corner quote hook must only be styled by warmtea');
 }
-console.log("archive theme v358 warmtea regression passed");
+console.log("archive theme v358 warmtea removal regression passed");

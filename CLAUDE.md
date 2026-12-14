@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-14｜新主题「山河」浅/深两版 + 删掉 5 个旧主题（1.0.107，sw v508）
+- 她发了阅读 app 主题包「山河 · 水消失在水中」（.red）+ 宣传图。做成主聊天主题 `shanhe`（山河，浅）和 `shanhe-dark`（山河 · 夜，深），THEMES 里 unsent-dark 后、pudding 前，样式在 `src/theme-shanhe.css`（第一行 loli 镜像 @import 思源宋体，栈 "Noto Serif SC","Songti SC","STSong",serif）。浅：底 #e6ebed、字 #1f3f4d、主色 #00709f；深：包里是 #0F0F14，按规矩整页用 #14161b 深蓝灰、字 #c9dfea、主色 #84dbff。
+- 图片照雾灰书页的方式放 `src/` 用 `url("./xxx.webp")` 引用（Vite 打成 hash 资源，sw 没有预缓存列表所以不用加）：聊天背景 theme-shanhe-bg / -dark-bg（j15/j16）+ 底色半透明遮罩；抽屉 theme-shanhe-drawer / -dark-drawer（枯树 j12/j14）+ 遮罩；他的对白底 theme-shanhe-quote / -dark-quote —— **主题包 images 里的 gzip+base64 PNG 解出来了**（是半透明玻璃描边圆角框，不是荧光笔），照原规则 100% 100% 拉伸 + box-decoration-break: clone。全部 ≤150KB。她设壁纸时 #chat-bg 盖住背景图，AI 卡片加厚。
+- 消息：AI 轻磨砂卡（磨砂只给最后 16 条），她的消息淡蓝灰圆角块；他的对白主色字 + 贴图底，不斜体；整段独占对白 p.quote-solo 是左起块感小卡；她的对白：userQuoteCapsules() 加了 shanhe/shanhe-dark，淡色实底小气泡；「心声」虚线细框。顶栏不放字，只在下沿一条很淡的主色虚线。输入栏/＋/发送磨砂胶囊，发送键主色。抽屉、设置不透明。主题卡：缩略枯树 + 衬线「山河」。没加 p2/p5 水花点缀。
+- 删掉她不要的 5 个主聊天主题：暖光琥珀 amberglow、顾祁砚·液态 liquidglass（连 src/liquid-glass.css/.js 一起删）、莓红剪贴簿 scrapbook、秋日批注 academy、暖茶笺 warmtea。删了 THEMES 条目、index.html 内联样式、manuscript-themes.css / theme-archives.css 里按 data-theme-key 的专属规则、archiveTheme 列表里的 academy。**剧场同名场景 scene-scrapbook / scene-academy 保留**（.archive-academy 样式、scrapbook-butterfly.svg 是剧场在用）。存着这些 key 的用户：REMOVED_MAIN_THEMES 并进 RETIRED_MAIN_THEMES，applyTheme 启动时改回默认 claude。
+- 回归：theme-regression.mjs 加 shanhe 检查；archive-themes-regression.mjs 加 5 个删除主题回落默认的检查；rp-theater / statusbar-wallpaper 里挂在 liquid 上的断言改挂别处。沙盒 playwright 390×844 截图看过（沙盒没网，字体是回退）；**未真机验证**。
+
 ## 2026-12-14｜新主题「未送达」浅/深两版（1.0.105，sw v506）
 - 她给了「未送达 UNSENT」参考图（上排浅、下排深）。做成主聊天主题 `unsent`（未送达，浅）和 `unsent-dark`（未送达 · 夜，深），THEMES 里 afterimage 后、pudding 前，样式都在 `src/theme-unsent.css`（第一行 loli 镜像 @import 思源宋体，字体栈 "Noto Serif SC","Songti SC","STSong",serif；小标签等宽）。背景纯 CSS：浅 #F1EEE6→#e6e3da + 极细纸纹颗粒；深 #343431→#2b2b28 深暖灰（#191917 不铺整页）、字 #e6e2d8。她设壁纸就关颗粒、AI 消息垫纸色。
 - 消息：AI 无卡片像书页，行高 1.95；她的消息 #e4e1d8 圆角块。他的对白 = 1px 细边（浅 #393934 / 深米白半透明）12px 圆角透明底小气泡，不斜体不变彩色，夹在句中 inline + box-decoration-break: clone；**整段只有一句完整“对白”时 renderMarkdown 现在给 `<p class="quote-solo">`**（新增，只此主题写了样式，别的主题看起来不变），做成靠右块级气泡。她的对白：userQuoteCapsules() 加了 unsent/unsent-dark，浅灰实底 #dcd8ce 无边（规格是 #e2dfd6，但和她气泡 #e4e1d8 几乎同色看不出，加深了一点）。「心声」虚线细边 + #96948C 灰字。顶栏 ::after 一行等宽「UNSENT · 未送达」+ 18px 短横线。输入栏/＋ 细描边胶囊，发送键深色小胶囊（深版米白）。抽屉、设置不透明。主题卡 UN—SENT. 粗无衬线字样。

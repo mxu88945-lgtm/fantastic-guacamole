@@ -17,7 +17,7 @@ const ok = (condition, message) => {
 };
 
 ok(html.includes('href="./src/rp-theater.css"'), "RP theater stylesheet is not loaded");
-ok(html.indexOf('href="./src/rp-theater.css"') > html.indexOf('href="./src/liquid-glass.css"'), "RP isolation stylesheet must load after the owner liquid theme");
+ok(html.indexOf('href="./src/rp-theater.css"') > html.indexOf('href="./src/watch-together.css"'), "RP isolation stylesheet must load after the owner-theme stylesheets before it");
 ok(html.includes('src="./src/rp-theater.js"'), "RP theater module is not loaded");
 ok(html.includes('data-dashboard-action="roleplay"'), "dashboard has no RP theater entry");
 ok(html.includes("window.JYCRoleplayBridge"), "RP bridge is missing");
