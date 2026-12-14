@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-14｜新主题「未送达」浅/深两版（1.0.105，sw v506）
+- 她给了「未送达 UNSENT」参考图（上排浅、下排深）。做成主聊天主题 `unsent`（未送达，浅）和 `unsent-dark`（未送达 · 夜，深），THEMES 里 afterimage 后、pudding 前，样式都在 `src/theme-unsent.css`（第一行 loli 镜像 @import 思源宋体，字体栈 "Noto Serif SC","Songti SC","STSong",serif；小标签等宽）。背景纯 CSS：浅 #F1EEE6→#e6e3da + 极细纸纹颗粒；深 #343431→#2b2b28 深暖灰（#191917 不铺整页）、字 #e6e2d8。她设壁纸就关颗粒、AI 消息垫纸色。
+- 消息：AI 无卡片像书页，行高 1.95；她的消息 #e4e1d8 圆角块。他的对白 = 1px 细边（浅 #393934 / 深米白半透明）12px 圆角透明底小气泡，不斜体不变彩色，夹在句中 inline + box-decoration-break: clone；**整段只有一句完整“对白”时 renderMarkdown 现在给 `<p class="quote-solo">`**（新增，只此主题写了样式，别的主题看起来不变），做成靠右块级气泡。她的对白：userQuoteCapsules() 加了 unsent/unsent-dark，浅灰实底 #dcd8ce 无边（规格是 #e2dfd6，但和她气泡 #e4e1d8 几乎同色看不出，加深了一点）。「心声」虚线细边 + #96948C 灰字。顶栏 ::after 一行等宽「UNSENT · 未送达」+ 18px 短横线。输入栏/＋ 细描边胶囊，发送键深色小胶囊（深版米白）。抽屉、设置不透明。主题卡 UN—SENT. 粗无衬线字样。
+- 回归：theme-regression.mjs 加 unsent 检查（注册顺序、link、loli @import 第一行、无图片、颗粒让位、对白描边/clone、quote-solo 渲染、无斜体、无纯白黑、不碰别的主题）。沙盒 playwright 390×844 截图看过（沙盒没网，字体是回退）；**未真机验证**。
+
 ## 2026-12-14｜新主题「银雾余像」（1.0.102，sw v503）
 - 她给了「银雾余像 · Afterimage」参考图（用上排浅色版）。做成主聊天主题 `afterimage`（THEMES 里 mistgrey 后、pudding 前，浅色），样式全在 `src/theme-afterimage.css`。背景纯 CSS、无图片：#e4e4e6→#c9c8ca 渐变 + 右上一抹模糊红日（radial #d8483a，低透明）+ body::after 固定 SVG feTurbulence 颗粒（她设了壁纸就用她的，颗粒关掉）。
 - 消息：浅银灰半透明磨砂卡（模糊放 .bubble::before，只给最后 16 条），细边、19px 圆角；正文宋体系（Songti SC/Noto Serif SC）#343436，名字衬线，时间/token 等宽 #797879。他的“对白”暗砖红 #a8483f + 淡红荧光笔 rgba(216,72,58,.14)；她的对白中灰 #575658 + 浅银荧光笔；「心声」细描边小框；引用块红细左线。全部不斜体。顶栏：只两道细横线的报头感（不撕纸）。输入栏/＋银灰磨砂胶囊；发送键、侧栏当前对话 = 深灰 #343436 小胶囊 + 小红点。抽屉、设置页不透明银灰渐变。主题卡：银灰底 + 小红日 + 衬线 Aa。

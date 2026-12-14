@@ -1,0 +1,327 @@
+@import url("https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;500;600&display=swap"); /* 1.0.105 思源宋体（国内镜像）：iPhone 没自带宋体 */
+/* 1.0.105 未送达（unsent 浅 / unsent-dark 深）：她给的「未送达 UNSENT」阅读主题参考图（上排浅、下排深）。
+   色板 #F1EEE6 #C7C4BB #96948C #393934 #191917。不用纯白纯黑；深版整页是深暖灰 #343431→#2b2b28，#191917 不铺整页，字是米白 #e6e2d8。
+   背景纯 CSS：浅版米白纸 #F1EEE6 → #e6e3da 很淡的渐变 + 极细纸纹颗粒；深版深暖灰 + 更淡的颗粒。她设了壁纸就让位（颗粒关掉，AI 消息垫一层纸色）。
+   消息极简：AI 消息像书页——无卡片、留白大、行高 1.95；她的消息 #e4e1d8 浅灰圆角块。
+   他的对白：描边小气泡（1px 细边、12px 圆角、透明底、不斜体不变彩色）；整段只有一句对白（p.quote-solo）时是靠右的块级气泡，
+   夹在叙述里的是 inline + box-decoration-break: clone（换行每行都有边）。她的对白：浅灰实底小气泡，无边。
+   「心声」：虚线细边 + #96948C 灰字。引用块不斜体。顶栏：一行等宽小灰字 + 下面一短横线。
+   输入栏：细描边胶囊；＋ 同款圆钮；发送键深色小胶囊（深版米白）。抽屉、设置不透明。只作用于主聊天（剧场 .rp-chat-active 各自有主题）。 */
+html[data-theme-key="unsent"] {
+  --wall-top: #f1eee6;
+  --un-paper: #f1eee6;
+  --un-paper-2: #e6e3da;
+  --un-ink: #393934;
+  --un-strong: #191917;
+  --un-mid: #96948c;
+  --un-soft: #6f6d66;
+  --un-line: #c7c4bb;
+  --un-user: #e4e1d8;
+  --un-herq: #dcd8ce; /* 规格 #e2dfd6 和她气泡 #e4e1d8 几乎同色，加深一点才看得出 */
+  --un-quote-edge: #393934;
+  --un-chip: #e4e1d8;
+  --un-panel: #f1eee6;
+  --un-card: rgba(228,225,216,.62);
+  --un-btn: #393934;
+  --un-btn-ink: #f1eee6;
+}
+html[data-theme-key="unsent-dark"] {
+  --wall-top: #343431;
+  --un-paper: #302f2c;
+  --un-paper-2: #2b2b28;
+  --un-ink: #e6e2d8;
+  --un-strong: #efebe2;
+  --un-mid: #a29f96;
+  --un-soft: #bdb9af;
+  --un-line: rgba(230,226,216,.26);
+  --un-user: #3f3e3a;
+  --un-herq: #4a4944;
+  --un-quote-edge: rgba(230,226,216,.55);
+  --un-chip: #3a3935;
+  --un-panel: #302f2c;
+  --un-card: rgba(58,57,53,.85);
+  --un-btn: #e6e2d8;
+  --un-btn-ink: #2b2b28;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) {
+  --un-serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+  --un-mono: "SF Mono", ui-monospace, Menlo, "Courier New", monospace;
+  --un-sans: "Helvetica Neue", "Arial Black", Arial, sans-serif;
+}
+
+/* ---------- 背景：纸色渐变 + 极细纸纹 ---------- */
+html[data-theme-key="unsent"] body {
+  background: linear-gradient(180deg, #f1eee6 0%, #eeebe3 45%, #e6e3da 100%);
+  background-color: #f1eee6;
+  background-attachment: scroll;
+}
+html[data-theme-key="unsent-dark"] body {
+  background: linear-gradient(180deg, #343431 0%, #302f2c 50%, #2b2b28 100%);
+  background-color: #302f2c;
+  background-attachment: scroll;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body::after {
+  content: "";
+  position: fixed; inset: 0; z-index: 0;
+  pointer-events: none;
+  opacity: .07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .22 0 0 0 0 .2 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html[data-theme-key="unsent-dark"] body::after {
+  opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .88 0 0 0 0 .84 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html[data-chat-bg="1"]:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body::after { display: none; }
+
+/* ---------- 消息：AI 像书页（无卡片），她的消息浅灰圆角块 ---------- */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble {
+  font-family: var(--un-serif);
+  letter-spacing: .02em;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  text-shadow: none;
+  box-shadow: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble {
+  width: fit-content; max-width: 100%;
+  padding: 4px 4px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--un-ink);
+  line-height: 1.95;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p { margin: 0 0 .95em; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p:last-child { margin-bottom: 0; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble {
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--un-user);
+  color: var(--un-ink);
+  line-height: 1.85;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble p { margin: 0 0 .5em; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble p:last-child { margin-bottom: 0; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant { width: 100%; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.flat.assistant .bubble { width: 100%; max-width: none; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.flat.user .bubble { width: fit-content; max-width: min(88%, 720px); }
+/* 她设了壁纸：AI 消息垫一层不透明纸色，字照样看得清 */
+html[data-chat-bg="1"][data-theme-key="unsent"] body:not(.rp-chat-active) #messages .msg.assistant .bubble { padding: 14px 16px 12px; border-radius: 14px; background: rgba(241,238,230,.92); }
+html[data-chat-bg="1"][data-theme-key="unsent-dark"] body:not(.rp-chat-active) #messages .msg.assistant .bubble { padding: 14px 16px 12px; border-radius: 14px; background: rgba(48,47,44,.92); }
+
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(em, .chat-narration) { color: var(--un-soft); font-style: normal; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(h1, h2, h3, h4) { font-family: var(--un-serif); color: var(--un-strong); font-weight: 600; letter-spacing: .04em; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble strong { color: var(--un-strong); font-weight: 600; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { font-family: var(--un-mono); background: var(--un-chip); color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--un-ink); text-decoration-color: var(--un-mid); }
+
+/* “双引号”对白（他）：描边小气泡，透明底，字色同正文，不斜体；夹在句中 inline，换行每行都有边 */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
+  display: inline;
+  margin: 0 .1em;
+  padding: .1em .5em;
+  border: 1px solid var(--un-quote-edge);
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--un-strong);
+  -webkit-text-fill-color: var(--un-strong);
+  font-style: normal;
+  font-weight: inherit;
+  line-height: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* 整段只有一句对白：块级描边气泡，靠右（参考图里的“陶副，你朋友吗？”） */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo { display: flex; justify-content: flex-end; margin: 1.1em 0; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:first-child { margin-top: 0; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo:last-child { margin-bottom: 0; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.assistant .bubble p.quote-solo > span.chat-quote {
+  display: inline-block;
+  max-width: 88%;
+  margin: 0;
+  padding: 7px 15px;
+  line-height: 1.8;
+  text-align: left;
+}
+/* 她的对白：浅灰实底小气泡，无边，左对齐 */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
+  border: 0;
+  border-radius: 8px;
+  background: var(--un-herq);
+  color: var(--un-ink);
+  -webkit-text-fill-color: var(--un-ink);
+}
+/* 「直角引号」＝心声：虚线细边 + 灰字，不斜体 */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote[data-q="corner"] {
+  padding: .04em .4em;
+  border: 1px dashed var(--un-mid);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--un-mid);
+  -webkit-text-fill-color: var(--un-mid);
+  font-style: normal;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .bubble blockquote {
+  margin: 10px 0;
+  padding: 2px 0 2px 12px;
+  border: 0;
+  border-left: 2px solid var(--un-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--un-soft);
+  font-style: normal;
+}
+
+/* ---------- 名字：宋体 + 一短横线；时间、token 等宽小灰字 ---------- */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .name {
+  font-family: var(--un-serif);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--un-ink);
+  text-shadow: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg.user .name { color: var(--un-soft); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages :is(.msg-time, .msg-tokens, .msg-latency) {
+  font-family: var(--un-mono);
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: var(--un-mid);
+  text-shadow: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages :is(.msg-actions, .user-msg-actions, .think > summary, .trace-step-title, .trace-step-detail) { color: var(--un-mid); }
+
+/* ---------- 头像：素色圆 + 细环 ---------- */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .avatar {
+  border-radius: 50%;
+  border: 0;
+  font-family: var(--un-serif);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--un-line);
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) #messages .msg .avatar img { border-radius: 50%; }
+html[data-theme-key="unsent"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: #393934; color: #f1eee6; }
+html[data-theme-key="unsent"] body:not(.rp-chat-active) #messages .msg.user .avatar { background: #e4e1d8; color: #393934; }
+html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) #messages .msg.assistant .avatar { background: #e6e2d8; color: #2b2b28; }
+html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) #messages .msg.user .avatar { background: #46453f; color: #e6e2d8; }
+
+/* ---------- 顶栏：纸色底 + 一行等宽小灰字 + 下面一短横线 ---------- */
+html[data-theme-key="unsent"] body:not(.rp-chat-active) .main > header::before {
+  height: calc(64px + env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(241,238,230,.97) 0%, rgba(241,238,230,.93) 70%, rgba(241,238,230,0) 100%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) .main > header::before {
+  height: calc(64px + env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(52,52,49,.97) 0%, rgba(52,52,49,.93) 70%, rgba(52,52,49,0) 100%);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .main > header::after {
+  content: "UNSENT · 未送达";
+  position: absolute;
+  left: 50%; top: calc(env(safe-area-inset-top) + 16px);
+  transform: translateX(-50%);
+  padding-bottom: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 400 10px/1 var(--un-mono);
+  letter-spacing: .22em;
+  color: var(--un-mid);
+  background: linear-gradient(var(--un-ink), var(--un-ink)) center bottom / 18px 1.5px no-repeat;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(header > #toggle-sidebar, .header-actions > .icon-btn) {
+  background: var(--un-paper);
+  border: 1px solid var(--un-line);
+  color: var(--un-ink);
+  box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.header-menu, #plus-menu, #msg-menu) {
+  background: var(--un-panel);
+  border: 1px solid var(--un-line);
+  color: var(--un-ink);
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .msg-actions .msg-pill {
+  background: var(--un-panel);
+  border: 1px solid var(--un-line);
+  box-shadow: 0 6px 18px rgba(25,25,23,.14);
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .msg-actions .msg-pill-btn { color: var(--un-ink); }
+html[data-theme-key="unsent-dark"] .msg-actions .msg-pill-btn.danger { color: #e0a49a; }
+
+/* ---------- 输入栏：细描边胶囊；＋ 同款圆钮；发送键深色小胶囊（深版米白） ---------- */
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .composer,
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .composer:focus-within {
+  background: var(--un-paper) !important;
+  border: 1px solid var(--un-line) !important;
+  box-shadow: 0 4px 14px rgba(25,25,23,.06) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) .composer,
+html[data-theme-key="unsent-dark"] body:not(.rp-chat-active) .composer:focus-within { background: #3a3935 !important; box-shadow: 0 4px 14px rgba(25,25,23,.30) !important; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .composer:focus-within { border-color: var(--un-mid) !important; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .composer textarea { color: var(--un-ink); font-family: var(--un-serif); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .composer textarea::placeholder { color: var(--un-mid); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) :is(.attach-btn, .voice-input-btn) { color: var(--un-soft); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) body:not(.rp-chat-active) .model-quick { background: var(--un-chip); border-color: var(--un-line); color: var(--un-soft); font-family: var(--un-mono); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"])[data-theme] body .composer-wrap .composer #plus-btn {
+  background: var(--un-paper) !important;
+  border: 1px solid var(--un-line) !important;
+  color: var(--un-ink) !important;
+  box-shadow: 0 4px 14px rgba(25,25,23,.06) !important;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme-key="unsent-dark"][data-theme] body .composer-wrap .composer #plus-btn { background: #3a3935 !important; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .composer-wrap .composer .send-btn { width: 44px; height: 32px; border-radius: 999px; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .send-btn:not(.stop) { background: var(--un-btn); color: var(--un-btn-ink); box-shadow: none; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .send-btn.stop { background: var(--un-btn); color: var(--un-btn-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .typing span { background: var(--un-mid); }
+
+/* ---------- 抽屉：不透明纸色 / 深暖灰 ---------- */
+html[data-theme-key="unsent"] .sidebar { background: linear-gradient(180deg, #f1eee6 0%, #ebe8df 100%); }
+html[data-theme-key="unsent-dark"] .sidebar { background: linear-gradient(180deg, #353532 0%, #2e2e2b 100%); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .sidebar {
+  border-right-color: var(--un-line);
+  color: var(--un-ink);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .sidebar .brand { border-bottom-color: var(--un-line); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .sidebar :is(.brand, .conv-item) { font-family: var(--un-serif); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item { border-radius: 12px; color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item .snippet { color: var(--un-mid); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item:hover { background: var(--un-card); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item.active { background: var(--un-user); color: var(--un-strong); box-shadow: inset 2px 0 0 var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item.active :is(.name, .ic, .act) { color: var(--un-strong); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .conv-item.active .snippet { color: var(--un-soft); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .sidebar .brand .logo { background: var(--un-btn); color: var(--un-btn-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .sidebar-action-bubble { background: var(--un-paper); border-color: var(--un-line); color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.remind-card, .pin-card) { background: var(--un-card); border-color: var(--un-line); color: var(--un-ink); }
+
+/* ---------- 设置：不透明，可读 ---------- */
+html[data-theme-key="unsent"] :is(.settings, .settings.settings-home) { background: linear-gradient(180deg, #f1eee6 0%, #e9e6dd 100%); }
+html[data-theme-key="unsent-dark"] :is(.settings, .settings.settings-home) { background: linear-gradient(180deg, #343431 0%, #2b2b28 100%); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.settings, .settings.settings-home) { color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings-header { background: var(--un-panel); border-bottom-color: var(--un-line); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings.settings-home .settings-header { background: transparent; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.settings-back, .settings-close-btn) { background: var(--un-paper); border-color: var(--un-line); color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings-nav-card { background: var(--un-card); border-color: var(--un-line); box-shadow: none; }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings-item-icon { background: var(--un-chip); border-color: var(--un-line); color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.settings-profile-hero h2, .settings-item-copy strong, .settings-page-intro h2) { font-family: var(--un-serif); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings-nav-title { font-family: var(--un-mono); letter-spacing: .14em; color: var(--un-mid); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .settings-profile-avatar { background: var(--un-btn); border-color: var(--un-line); color: var(--un-btn-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) :is(.field input, .field select, .field textarea) { background: var(--un-paper); border-color: var(--un-line); color: var(--un-ink); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .theme-card { background: var(--un-card); }
+html:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .theme-card.active { border-color: var(--un-ink); }
+
+/* ---------- 主题卡预览：UN—SENT. 粗无衬线小字样（浅：米白底黑字；深：深暖灰底米白字） ---------- */
+.theme-card[data-theme-key="unsent"] .preview { background: #f1eee6 !important; }
+.theme-card[data-theme-key="unsent-dark"] .preview { background: #302f2c !important; }
+.theme-card:is([data-theme-key="unsent"], [data-theme-key="unsent-dark"]) .preview::after {
+  content: "UN—\A SENT."; white-space: pre;
+  position: absolute; left: 9px; top: 9px;
+  font: 800 15px/.98 "Helvetica Neue", "Arial Black", Arial, sans-serif; letter-spacing: -.02em;
+}
+.theme-card[data-theme-key="unsent"] .preview::after { color: #191917; }
+.theme-card[data-theme-key="unsent-dark"] .preview::after { color: #e6e2d8; }
