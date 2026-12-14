@@ -21158,7 +21158,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.103";
+const APP_VERSION = "1.0.104";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23459,7 +23459,7 @@ THEMES.push(
     gradient: "linear-gradient(180deg,#e5eff4 0%,#d3e1e7 22%,#b2c6d2 45%,#a8bac5 58%,#8e99a0 68%,#8b8c8e 100%)",
     vars: {
     bg:"#e5eff4", "bg-soft":"#e3ebf0", "bg-panel":"#eaf0f3", border:"#c5d2da", text:"#2f4250", "text-dim":"#6b7d89", accent:"#3d5566", "accent-soft":"#d8e2e8", "assistant-bubble":"#eaf0f4", "user-bubble":"#d6e2ea", "code-bg":"#dde6eb", "err-bg":"#f4e6e6", "err-text":"#a14a4f", "item-active":"#d3dee5" } },
-  // 1.0.103 银雾余像 — 她给的「银雾余像 · Afterimage」参考图（上排浅色）：纯 CSS 银灰渐变 + 胶片颗粒 + 右上模糊红日，浅银灰磨砂卡、宋体正文、暗砖红荧光笔对白。样式在 src/theme-afterimage.css。
+  // 1.0.104 银雾余像 — 她给的「银雾余像 · Afterimage」参考图（上排浅色）：纯 CSS 银灰渐变 + 胶片颗粒 + 右上模糊红日，浅银灰磨砂卡、宋体正文、暗砖红荧光笔对白。样式在 src/theme-afterimage.css。
   { key: "afterimage", name: "银雾余像", dark: false, textColor: "#343436", textDim: "#797879",
     gradient: "radial-gradient(circle at 80% 15%,rgba(216,72,58,.26) 0,rgba(216,72,58,.12) 40px,rgba(216,72,58,0) 110px),linear-gradient(180deg,#e4e4e6 0%,#d9d8da 48%,#c9c8ca 100%)",
     vars: {

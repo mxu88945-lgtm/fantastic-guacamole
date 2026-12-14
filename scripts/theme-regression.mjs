@@ -220,7 +220,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v504";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v505";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -263,7 +263,7 @@ ok(html.includes('html[data-theme-key="amberglow"] .wx-widget {'), "amberglow wa
   ok(otherThemeRules.length === 0, 'mistgrey stylesheet touches other themes: ' + otherThemeRules.join(' | '))
   console.log('✓ mistgrey theme wired')
 }
-// 1.0.103 银雾余像（afterimage）：纯 CSS 银灰渐变 + 颗粒 + 红日，磨砂卡、暗砖红荧光笔对白，全不斜体，样式全在 src/theme-afterimage.css
+// 1.0.104 银雾余像（afterimage）：纯 CSS 银灰渐变 + 颗粒 + 红日，磨砂卡、暗砖红荧光笔对白，全不斜体，样式全在 src/theme-afterimage.css
 {
   const aiCss = fs.readFileSync(new URL('../src/theme-afterimage.css', import.meta.url), 'utf8')
   const aiStart = html.indexOf('{ key: "afterimage", name: "银雾余像"')
