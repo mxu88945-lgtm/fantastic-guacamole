@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-15｜系统听写百来字就断（1.0.111，sw v512）
+- 她说语音转文字大概 100 字就断。原因：系统听写 continuous=false，iPhone 一停顿就自己 end。没改 continuous（iOS 上 true 会重复结果），改成「会话」：她没点停止时 onend 自动开下一段（continueBrowserVoiceSegment），每段从输入框当前文字往后接（segmentBase），按钮一直是听写中；整段最长 5 分钟（VOICE_DICTATION_MAX_MS，原 60 秒）；no-speech 不报错，连续两段没声音才当说完；接续段若 iOS 不让自动 start（not-allowed / 抛错），前面字保留，提示再点麦克风接着说。接口转写（MediaRecorder）路径没动，仍 60 秒。
+- 回归：voice-input-regression 加分段接续模拟。**未真机验证**（iOS 能否在 onend 里不靠点击重新 start）。
+
 ## 2026-12-15｜记忆库编辑框改全屏大框（1.0.110，sw v511）
 - 她说记忆库「编辑页太小」：editMemEntry 原来用系统 prompt() 单行框，长记忆看不全。改成复用全屏大编辑框 #editor-modal（新状态 editorMemId + .mem-mode），多行；mem-mode 才显示「取消」按钮（cancelBigEditor），「✓ 完成」走 commitMemEntryEdit（锁定层字数预算校验、history 最多 5 版、user_confirmed 都保留；超预算 toast 且不关框）。内容没变就不记 history。
 - 列表行 .mem-row 加 flex-wrap、.mem-text flex:1 1 62%：元信息胶囊放不下时换到下一行，正文不再被挤成窄窄一列。

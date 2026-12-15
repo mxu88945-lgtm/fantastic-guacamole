@@ -9986,9 +9986,14 @@ function voiceErrorMessage(error) {
 
 function finishBrowserVoiceInput(recognition) {
   if (!recognition || recognition._voiceFinished) return;
+  clearTimeout(recognition._voiceStopFallback);
+  // 1.0.111：iPhone 系统听写一停顿（约一两句、百来字）就自己结束；她没点停止就接着开下一段，
+  // 文字接在后面，整段最长 5 分钟。
+  if (continueBrowserVoiceSegment(recognition)) return;
   recognition._voiceFinished = true;
   clearTimeout(recognition._voiceMaxTimer);
-  clearTimeout(recognition._voiceStopFallback);
+  const session = recognition._voiceSession;
+  if (session) { session.stopped = true; clearTimeout(session.maxTimer); }
   const input = recognition._voiceInput || $("input");
   const baseText = recognition._voiceBaseText ?? voiceInputBaseText;
   const changed = input.value !== baseText;
@@ -9997,18 +10002,40 @@ function finishBrowserVoiceInput(recognition) {
     voiceRecognition = null;
     setVoiceInputState("idle");
   }
-  if (changed && !recognition._voiceFailed) {
+  if (changed && (!recognition._voiceFailed || recognition._voiceNoSpeech || recognition._voiceSegmentCut)) {
     input.focus();
-    showToast("已转成文字，确认后再发送");
+    showToast(recognition._voiceSegmentCut ? "系统听写这段到头了，已转成文字；要接着说再点麦克风" : "已转成文字，确认后再发送", recognition._voiceSegmentCut ? 4200 : undefined);
   }
 }
 
+const VOICE_DICTATION_MAX_MS = 5 * 60000;
+function continueBrowserVoiceSegment(recognition) {
+  const session = recognition._voiceSession;
+  if (!session || session.stopped || recognition._voiceStopping) return false;
+  if (voiceRecognition !== recognition) return false;
+  if (recognition._voiceFailed && !recognition._voiceNoSpeech) return false;
+  if (recognition._voiceNoSpeech) session.silentSegments = (session.silentSegments || 0) + 1;
+  else session.silentSegments = 0;
+  if (session.silentSegments >= 2) return false;   // 连着两段都没听到声音，当她说完了
+  if (Date.now() - session.startedAt >= VOICE_DICTATION_MAX_MS) return false;
+  recognition._voiceFinished = true;
+  try {
+    startBrowserVoiceInput(session);
+    return true;
+  } catch (_) {
+    voiceRecognition = recognition;
+    recognition._voiceFinished = false;
+    recognition._voiceSegmentCut = true;
+    return false;
+  }
+}
 function stopBrowserVoiceInput(recognition, automatic) {
   if (!recognition || recognition._voiceFinished || recognition._voiceStopping) return;
   recognition._voiceStopping = true;
   clearTimeout(recognition._voiceMaxTimer);
+  if (recognition._voiceSession) { recognition._voiceSession.stopped = true; clearTimeout(recognition._voiceSession.maxTimer); }
   if (voiceRecognition === recognition) setVoiceInputState("stopping");
-  showToast(automatic ? "录音已到 60 秒，正在结束听写…" : "正在结束听写…");
+  showToast(automatic ? "听写已到 5 分钟，正在结束…" : "正在结束听写…");
   try {
     recognition.stop();
   } catch (_) {
@@ -10023,15 +10050,21 @@ function stopBrowserVoiceInput(recognition, automatic) {
   }, 900);
 }
 
-function startBrowserVoiceInput() {
+function startBrowserVoiceInput(continuedSession) {
   const Recognition = speechRecognitionClass();
   if (!Recognition) throw new Error("这台设备不支持系统听写，请在设置里改成「接口转写」");
   const input = $("input");
-  voiceInputBaseText = input.value;
+  const firstSegment = !continuedSession;
+  if (firstSegment) voiceInputBaseText = input.value;
+  // 每一段都从输入框现在的文字往后接（上一段已经写进去了）
+  const segmentBase = input.value;
+  const session = continuedSession || { startedAt: Date.now(), stopped: false, silentSegments: 0 };
   const recognition = new Recognition();
   voiceRecognition = recognition;
+  recognition._voiceSession = session;
   recognition._voiceInput = input;
   recognition._voiceBaseText = voiceInputBaseText;
+  recognition._voiceNoSpeech = false;
   recognition._voiceFinished = false;
   recognition._voiceStopping = false;
   recognition.lang = settings.sttLanguage || "zh-CN";
@@ -10041,8 +10074,12 @@ function startBrowserVoiceInput() {
   recognition._voiceFailed = false;
   recognition.onstart = () => {
     setVoiceInputState("listening");
-    showToast("正在听…再点麦克风停止");
-    recognition._voiceMaxTimer = setTimeout(() => stopBrowserVoiceInput(recognition, true), 60000);
+    if (firstSegment) {
+      showToast("正在听…说完再点麦克风停止");
+      session.maxTimer = setTimeout(() => {
+        if (voiceRecognition && voiceRecognition._voiceSession === session) stopBrowserVoiceInput(voiceRecognition, true);
+      }, VOICE_DICTATION_MAX_MS);
+    }
   };
   recognition.onresult = (event) => {
     if (recognition._voiceFinished) return;
@@ -10050,11 +10087,20 @@ function startBrowserVoiceInput() {
     for (let i = 0; i < event.results.length; i++) {
       spoken += (event.results[i][0] && event.results[i][0].transcript) || "";
     }
-    input.value = joinVoiceText(voiceInputBaseText, spoken);
+    if (spoken.trim()) session.silentSegments = 0;
+    input.value = joinVoiceText(segmentBase, spoken);
     autoResize();
   };
   recognition.onerror = (event) => {
-    if (event.error !== "aborted") {
+    if (event.error === "no-speech" && !recognition._voiceStopping) {
+      // 停顿太久没声音：不报错，交给 onend 决定接着听还是结束
+      recognition._voiceFailed = true;
+      recognition._voiceNoSpeech = true;
+    } else if (continuedSession && /not-allowed|service-not-allowed/.test(String(event.error || ""))) {
+      // 接续那一段系统不让自动开（iOS 要求点一下）：前面的字都保留，温和提示
+      recognition._voiceFailed = true;
+      recognition._voiceSegmentCut = true;
+    } else if (event.error !== "aborted") {
       recognition._voiceFailed = true;
       showToast("语音输入失败：" + voiceErrorMessage(event), 4200);
     }
@@ -10065,6 +10111,7 @@ function startBrowserVoiceInput() {
   try {
     recognition.start();
   } catch (error) {
+    if (continuedSession) throw error;
     voiceRecognition = null;
     setVoiceInputState("idle");
     throw error;
@@ -21061,7 +21108,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.110";
+const APP_VERSION = "1.0.111";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

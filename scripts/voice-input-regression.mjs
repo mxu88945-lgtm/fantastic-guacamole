@@ -90,3 +90,38 @@ equal(lifecycleContext.state, 'idle', 'fallback restores idle state')
 if (lifecycleContext.voiceRecognition !== null) throw new Error('fallback did not release recognizer ownership')
 
 console.log('voice input regression: 23 checks passed')
+
+// 1.0.111：iPhone 系统听写停顿就自己结束（约百来字断掉）。没点停止就自动接下一段，最长 5 分钟。
+{
+  const segStart = html.indexOf('function startBrowserVoiceInput(')
+  const seg = html.slice(segStart, html.indexOf('function preferredVoiceMimeType(', segStart))
+  if (!/function startBrowserVoiceInput\(continuedSession\)/.test(seg)) throw new Error('dictation must accept a continued session')
+  if (!/const segmentBase = input\.value;/.test(seg) || !/joinVoiceText\(segmentBase, spoken\)/.test(seg)) throw new Error('each segment must append after the text already dictated')
+  if (!html.includes('const VOICE_DICTATION_MAX_MS = 5 * 60000;')) throw new Error('dictation session cap must be 5 minutes')
+  if (!/if \(continueBrowserVoiceSegment\(recognition\)\) return;/.test(html)) throw new Error('segment end must try to continue')
+
+  // 模拟：第一段自己结束 → 接第二段；点停止后不再接
+  let made = []
+  class FakeRec { constructor() { made.push(this) } start() { this.started = true; this.onstart && this.onstart() } stop() { this.onend && this.onend() } abort() {} }
+  const input = { value: '我想说', focus() {} }
+  const ctx = {
+    window: { webkitSpeechRecognition: FakeRec }, settings: {}, voiceRecognition: null, voiceInputBaseText: '',
+    $(id) { return id === 'input' ? input : null }, voiceInputState: 'idle', showToast(m) { ctx.toast = m }, autoResize() {},
+    setTimeout() { return 1 }, clearTimeout() {}, Date,
+  }
+  const start = html.indexOf('function joinVoiceText(')
+  vm.runInNewContext(`${html.slice(start, html.indexOf('function preferredVoiceMimeType(', start))}
+    globalThis.api = { startBrowserVoiceInput, stopBrowserVoiceInput, get cur() { return voiceRecognition }, get state() { return voiceInputState } };`, ctx)
+  ctx.api.startBrowserVoiceInput()
+  const first = made[0]
+  first.onresult({ results: [[{ transcript: '第一段很长的话' }]] })
+  first.onend()
+  if (made.length !== 2) throw new Error('segment end without stop must start the next segment')
+  if (ctx.api.state !== 'listening') throw new Error('button must stay listening between segments')
+  made[1].onresult({ results: [[{ transcript: '第二段' }]] })
+  equal(input.value, '我想说第一段很长的话第二段', 'segments are appended')
+  ctx.api.stopBrowserVoiceInput(ctx.api.cur, false)
+  if (made.length !== 2) throw new Error('after stop no new segment may start')
+  equal(ctx.api.state, 'idle', 'stop ends dictation')
+  console.log('voice dictation continuation: ok')
+}
