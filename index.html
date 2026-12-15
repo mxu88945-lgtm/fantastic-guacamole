@@ -558,14 +558,14 @@
   .cycle-legend i { width:11px; height:11px; border-radius:50%; display:inline-block; vertical-align:-1px; margin-right:4px; }
   .cycle-hist-row { display:flex; align-items:center; gap:8px; font-size:13px; padding:7px 0; border-top:1px solid var(--border); }
   /* 记忆库条目 */
-  .mem-row { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-panel); }
+  .mem-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-panel); }
   .mem-row.core { border-color:var(--accent); }
   .mem-row.locked { border-color:#d6a126; box-shadow:inset 0 0 0 1px rgba(214,161,38,.16); }
   .mem-row.inactive { opacity:.56; background:var(--bg-soft); }
   .mem-star { background:none; border:none; cursor:pointer; font-size:15px; line-height:1; padding:2px; flex-shrink:0; }
   .mem-lock { background:none; border:none; cursor:pointer; font-size:14px; line-height:1; padding:2px; flex-shrink:0; opacity:.45; }
   .mem-lock.active { opacity:1; }
-  .mem-text { flex:1; min-width:0; font-size:13px; line-height:1.4; cursor:text; word-break:break-word; }
+  .mem-text { flex:1 1 62%; min-width:0; font-size:13px; line-height:1.4; cursor:text; word-break:break-word; }
   .mem-status { font-size:10px; color:var(--text-dim); white-space:nowrap; }
   .mem-del { background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:13px; padding:2px 4px; flex-shrink:0; }
   .mem-del:hover { color:var(--err-text); }
@@ -2331,6 +2331,9 @@
     display: flex; align-items: center; justify-content: space-between;
     padding: 12px 14px; border-bottom: 1px solid var(--border); font-weight: 600;
   }
+  .editor-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  #editor-cancel { display: none; }
+  #editor-modal.mem-mode #editor-cancel { display: inline-block; }
   #editor-textarea {
     flex: 1; border: none; outline: none; resize: none; background: var(--bg-soft);
     color: var(--text); padding: 14px; font-size: 15px; line-height: 1.6; font-family: inherit;
@@ -3018,7 +3021,7 @@
   <div class="editor-box">
     <div class="editor-head">
       <span id="editor-title">编辑</span>
-      <button class="mini-btn" id="editor-done">✓ 完成</button>
+      <span class="editor-actions"><button class="mini-btn" id="editor-cancel" type="button">取消</button><button class="mini-btn" id="editor-done">✓ 完成</button></span>
     </div>
     <textarea id="editor-textarea" placeholder="在这里尽情写…"></textarea>
   </div>
@@ -20015,25 +20018,34 @@ function toggleMemLock(id) {
 }
 function editMemEntry(id) {
   const e = memList().find(x => x.id === id); if (!e) return;
-  const v = prompt("编辑这条记忆：", e.text);
-  if (v != null && v.trim()) {
-    if (e.locked) {
-      const projected = lockedMemoryPromptItems({ ...e, text: v.trim() });
-      if (projected.items.length !== lockedMemoryEntries().length) {
-        showToast("这会超过锁定层的 " + LOCKED_MEMORY_CHAR_BUDGET + " 字预算，请先精简");
-        return;
-      }
+  // 1.0.110：原来是系统 prompt() 单行小框，长记忆看不全；改用全屏大编辑框（多行、可取消）。
+  editorTargetId = null; editorMsgIdx = null; editorMemId = id;
+  $("editor-title").textContent = "编辑这条记忆";
+  $("editor-textarea").value = e.text;
+  $("editor-modal").classList.add("show", "mem-mode");
+  setTimeout(() => $("editor-textarea").focus(), 80);
+}
+function commitMemEntryEdit(id, value) {
+  const e = memList().find(x => x.id === id); if (!e) return true;
+  const v = String(value || "").trim();
+  if (!v || v === e.text) return true;
+  if (e.locked) {
+    const projected = lockedMemoryPromptItems({ ...e, text: v });
+    if (projected.items.length !== lockedMemoryEntries().length) {
+      showToast("这会超过锁定层的 " + LOCKED_MEMORY_CHAR_BUDGET + " 字预算，请先精简");
+      return false;
     }
-    // 改之前把旧版推进 history（最多 5 版），改错了还能找回来。
-    e.history = Array.isArray(e.history) ? e.history : [];
-    e.history.push({ text: e.text, at: e.updatedAt || e.recordedAt || Date.now() });
-    if (e.history.length > 5) e.history = e.history.slice(-5);
-    e.text = v.trim(); e.kind = inferMemoryKind(e.text); e.tags = localMemoryTags(e.text, e.kind);
-    e.authority = "user_confirmed"; e.confidence = 1; e.updatedAt = Date.now();
-    e.source = "manual-edit"; e.schemaVersion = MEMORY_ENTRY_SCHEMA_VERSION;
-    markMemSummaryStale();
-    saveSettings(); renderMemList();
   }
+  // 改之前把旧版推进 history（最多 5 版），改错了还能找回来。
+  e.history = Array.isArray(e.history) ? e.history : [];
+  e.history.push({ text: e.text, at: e.updatedAt || e.recordedAt || Date.now() });
+  if (e.history.length > 5) e.history = e.history.slice(-5);
+  e.text = v; e.kind = inferMemoryKind(e.text); e.tags = localMemoryTags(e.text, e.kind);
+  e.authority = "user_confirmed"; e.confidence = 1; e.updatedAt = Date.now();
+  e.source = "manual-edit"; e.schemaVersion = MEMORY_ENTRY_SCHEMA_VERSION;
+  markMemSummaryStale();
+  saveSettings(); renderMemList();
+  return true;
 }
 function supersedeMemoryEntries(ids, replacementId) {
   const targets = new Set(ids || []);
@@ -21049,7 +21061,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.109";
+const APP_VERSION = "1.0.110";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -24871,6 +24883,7 @@ function setupAccordion() {
 // ---------- Big pop-out editor (system prompt / memory) ----------
 let editorTargetId = null;
 let editorMsgIdx = null;   // when set, the big editor is editing a chat message's text in place
+let editorMemId = null;   // when set, the big editor is editing a memory entry (memory page)
 function openBigEditor(targetId, title) {
   editorTargetId = targetId;
   $("editor-title").textContent = title || "编辑";
@@ -24878,7 +24891,16 @@ function openBigEditor(targetId, title) {
   $("editor-modal").classList.add("show");
   setTimeout(() => $("editor-textarea").focus(), 80);
 }
+function cancelBigEditor() {
+  $("editor-modal").classList.remove("show", "mem-mode");
+  editorTargetId = null; editorMsgIdx = null; editorMemId = null;
+}
 function closeBigEditor() {
+  if (editorMemId != null) {
+    if (!commitMemEntryEdit(editorMemId, $("editor-textarea").value)) return;
+    cancelBigEditor();
+    return;
+  }
   if (editorMsgIdx != null && messages[editorMsgIdx]) {
     const target = messages[editorMsgIdx];
     const nextText = $("editor-textarea").value;
@@ -24891,7 +24913,7 @@ function closeBigEditor() {
     t.value = $("editor-textarea").value;
     t.dispatchEvent(new Event("change"));   // persist via the field's change handler
   }
-  $("editor-modal").classList.remove("show");
+  $("editor-modal").classList.remove("show", "mem-mode");
   editorTargetId = null;
   editorMsgIdx = null;
 }
@@ -25425,6 +25447,7 @@ async function init() {
   document.querySelectorAll("[data-edit]").forEach(btn =>
     btn.onclick = () => openBigEditor(btn.dataset.edit, btn.dataset.title));
   $("editor-done").onclick = closeBigEditor;
+  if ($("editor-cancel")) $("editor-cancel").onclick = cancelBigEditor;
   $("accent-color-picker").oninput = (e) => { settings.accent = e.target.value; saveSettings(); applyAccent(); };
   $("accent-color-picker").onchange = () => renderAccentSwatches();
   const bindTextStyleControl = (prefix, colorKey, opacityKey) => {

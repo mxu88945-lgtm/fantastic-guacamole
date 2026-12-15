@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-15｜记忆库编辑框改全屏大框（1.0.110，sw v511）
+- 她说记忆库「编辑页太小」：editMemEntry 原来用系统 prompt() 单行框，长记忆看不全。改成复用全屏大编辑框 #editor-modal（新状态 editorMemId + .mem-mode），多行；mem-mode 才显示「取消」按钮（cancelBigEditor），「✓ 完成」走 commitMemEntryEdit（锁定层字数预算校验、history 最多 5 版、user_confirmed 都保留；超预算 toast 且不关框）。内容没变就不记 history。
+- 列表行 .mem-row 加 flex-wrap、.mem-text flex:1 1 62%：元信息胶囊放不下时换到下一行，正文不再被挤成窄窄一列。
+- 回归：scripts/memory-editor-regression.mjs。**未真机验证**。
+
 ## 2026-12-14｜山河/山河·夜 输入框改玻璃描边框 + 液态玻璃磨砂（1.0.109，sw v510）
 - 只动 src/theme-shanhe.css 的输入栏段：底部胶囊 .composer 用他对白框同一张贴图（--sh-quote-img，浅/夜各自那张）做 border-image：**切 80 fill**（贴图圆弧从边缘约 8px 到约 78px 才变直，对白框的切 60 会把弧尾放进边条被拉伸；输入框更圆，切 80 把整段弧放进四角）、四角固定 26px（正好画出半高约 23px 的胶囊弧，和 52px 单行吻合），border-radius 26px；多行时框往上长、四角不变形。必须 fill：不 fill 时贴图内沿柔光到中间断开，四边一圈出现方形接缝（夜版很明显）。原 1px 实线边换成透明 1px（布局不变）、投影去掉，不再双层边。内边距 5/8/5/18（原 5/6/5/16），字/占位符/麦克风/发送都离贴图描边有余量。
 - 磨砂（她说「调整磨砂度，类似了」，要像 iOS 液态玻璃）：@supports 里 background 浅 rgba(248,251,252,.28)（规矩不用纯白，回归也禁 rgba(255,255,255)）/ 夜 rgba(30,36,44,.35) + `-webkit-backdrop-filter`/`backdrop-filter: blur(14px) saturate(160%)`；backdrop-filter 本身按 border-radius 裁成圆角，**没用 overflow 裁切**（＋ 按钮定位在 .composer 外面，overflow 会把它裁掉）。不支持 backdrop-filter 时回落原 var(--sh-glass) 半透明底。聚焦：不加硬边，底稍厚（.38/.46）+ 一圈很淡主色柔光。
