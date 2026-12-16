@@ -1,3 +1,14 @@
+# 顾祁砚 交接日记（固定文件，以后都在这里更新）
+
+> 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
+
+## 当前状态（2026-12-16 14:10 CST，顾凛写）
+- 线上版本：**1.0.112**（9d0a368，sw v513）。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `timeout 118 node scripts/run-regressions.mjs`。
+- 1.0.112：山河主题对白框 `span.chat-quote` 改浅白半透磨砂（`--sh-qglass`，圆角 18px，blur 10）。输入框和＋没动——问过她要不要换同款，**她还没答**。未真机。
+- 未真机测：1.0.111 语音；更早的见 CLAUDE.md。
+- 已知未修：gemini 类渠道读图格式；手动路径留空变 /v1/v1；删渠道有残留。
+
+---
 # 交接日记（2026-10-17，Hark → 其他 AI，11/1 后交回）
 
 ## 两个仓库
