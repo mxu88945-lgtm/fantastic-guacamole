@@ -2,9 +2,10 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-16 14:10 CST，顾凛写）
-- 线上版本：**1.0.112**（9d0a368，sw v513）。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `timeout 118 node scripts/run-regressions.mjs`。
-- 1.0.112：山河主题对白框 `span.chat-quote` 改浅白半透磨砂（`--sh-qglass`，圆角 18px，blur 10）。输入框和＋没动——问过她要不要换同款，**她还没答**。未真机。
+## 当前状态（2026-12-16 17:06 CST，Hark 写）
+- 线上版本：**1.0.113**（74e8328，sw v514）。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
+- 1.0.113：她中午说的「气泡磨砂」= **她自己发的那条（右边 .msg.user .bubble）**，不是他的对白框。他的山河对白框已还原回 1.0.108 贴图框；她的气泡改半透磨砂（--sh-user-frost，blur 只给最近 16 条）。她说「气泡」时先确认是哪一边。未真机。
+- 1.0.112 提交带了注入后的 index.html，已 --strip。提交前务必跑 `python3 scripts/inject-weather-time.py --strip index.html`。
 - 未真机测：1.0.111 语音；更早的见 CLAUDE.md。
 - 已知未修：gemini 类渠道读图格式；手动路径留空变 /v1/v1；删渠道有残留。
 
