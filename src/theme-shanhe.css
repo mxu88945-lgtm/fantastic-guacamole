@@ -29,6 +29,10 @@ html[data-theme-key="shanhe"] {
   --sh-btn: #00709f;
   --sh-btn-ink: #eef4f6;
   --sh-quote-img: url("./theme-shanhe-quote.webp");
+  --sh-qglass: linear-gradient(135deg, rgba(248,251,252,.46), rgba(240,246,249,.30));
+  --sh-qglass-edge: rgba(248,251,252,.78);
+  --sh-qglass-hi: rgba(248,251,252,.85);
+  --sh-qglass-shadow: rgba(31,63,77,.05);
 }
 html[data-theme-key="shanhe-dark"] {
   --wall-top: #14161b;
@@ -50,6 +54,10 @@ html[data-theme-key="shanhe-dark"] {
   --sh-btn: #84dbff;
   --sh-btn-ink: #14161b;
   --sh-quote-img: url("./theme-shanhe-dark-quote.webp");
+  --sh-qglass: linear-gradient(135deg, rgba(248,251,252,.09), rgba(248,251,252,.04));
+  --sh-qglass-edge: rgba(248,251,252,.16);
+  --sh-qglass-hi: rgba(248,251,252,.12);
+  --sh-qglass-shadow: rgba(8,10,14,.18);
 }
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) {
   --sh-serif: "Noto Serif SC", "Songti SC", "STSong", serif;
@@ -147,15 +155,12 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
   display: inline;
   margin: 0 .08em;
   padding: .2em .7em;
-  border: 1px solid transparent;
+  /* 1.0.112：她要“浅一点的磨砂玻璃”——去掉贴图灰框，换成浅白半透玻璃 + 细白边 + 顶部高光 */
+  border: 1px solid var(--sh-qglass-edge);
   border-radius: 10px;
-  background: none;
-  border-image-source: var(--sh-quote-img);
-  border-image-slice: 60 fill;
-  border-image-width: 10px;
-  border-image-outset: 0;
-  border-image-repeat: stretch;
-  box-shadow: none;
+  border-image: none;
+  background: var(--sh-qglass);
+  box-shadow: inset 0 1px 0 var(--sh-qglass-hi), 0 2px 8px var(--sh-qglass-shadow);
   color: var(--sh-primary);
   -webkit-text-fill-color: var(--sh-primary);
   font-style: normal;
@@ -175,9 +180,11 @@ html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-
   max-width: 100%;
   margin: 0;
   padding: .9em 1.4em;
-  border-image-width: 14px;
+  border-radius: 18px;
   line-height: 1.8;
   text-align: left;
+  -webkit-backdrop-filter: blur(10px) saturate(1.3);
+  backdrop-filter: blur(10px) saturate(1.3);
 }
 /* 她的对白：淡色实底小气泡，无贴图 */
 html:is([data-theme-key="shanhe"], [data-theme-key="shanhe-dark"]) body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {

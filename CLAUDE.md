@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 2026-12-16｜山河对白框改浅磨砂玻璃（1.0.112，sw v513）
+- 她要山河的对白气泡「浅一点磨砂玻璃」。span.chat-quote 去掉 border-image 贴图灰框，换 --sh-qglass 浅白半透渐变 + 细亮边 + 顶部内高光；整段对白（quote-solo）圆角 18px + backdrop blur10。深版用低透明度白。输入框/＋ 仍用贴图框没动。主题不许纯白：用 rgba(248,251,252)。**未真机验证**。
+
 ## 2026-12-15｜系统听写百来字就断（1.0.111，sw v512）
 - 她说语音转文字大概 100 字就断。原因：系统听写 continuous=false，iPhone 一停顿就自己 end。没改 continuous（iOS 上 true 会重复结果），改成「会话」：她没点停止时 onend 自动开下一段（continueBrowserVoiceSegment），每段从输入框当前文字往后接（segmentBase），按钮一直是听写中；整段最长 5 分钟（VOICE_DICTATION_MAX_MS，原 60 秒）；no-speech 不报错，连续两段没声音才当说完；接续段若 iOS 不让自动 start（not-allowed / 抛错），前面字保留，提示再点麦克风接着说。接口转写（MediaRecorder）路径没动，仍 60 秒。
 - 回归：voice-input-regression 加分段接续模拟。**未真机验证**（iOS 能否在 onend 里不靠点击重新 start）。
