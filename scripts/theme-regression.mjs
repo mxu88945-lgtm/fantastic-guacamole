@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v513";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v514";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -322,9 +322,10 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   }
   ok(shCss.includes('url("./theme-shanhe-bg.webp") center top / cover no-repeat') && shCss.includes('url("./theme-shanhe-dark-bg.webp") center top / cover no-repeat'), 'shanhe chat background is not cover-filled')
   ok(shCss.includes('html[data-theme-key="shanhe"] .sidebar {') && shCss.includes('html[data-theme-key="shanhe-dark"] .sidebar {') && shCss.includes(':is(.settings, .settings.settings-home)'), 'shanhe drawer/settings are not themed')
-  ok(shCss.includes('background: var(--sh-qglass);') && shCss.includes('--sh-qglass-edge') && !shCss.includes('center / 100% 100% no-repeat') && shCss.includes('color: var(--sh-primary);') && shCss.includes('-webkit-box-decoration-break: clone;'), 'shanhe dialogue lost its primary colour / brush texture')
+  ok(shCss.includes('--sh-user-frost') && /\.msg\.user:nth-last-child\(-n\+16\) \.bubble \{[^}]*backdrop-filter: blur\(12px\)/.test(shCss), 'shanhe: her bubble should be frosted glass, blur only on the newest 16 (1.0.113)')
+  ok(shCss.includes('border-image-source: var(--sh-quote-img);') && shCss.includes('border-image-slice: 60 fill;') && !shCss.includes('--sh-qglass') && !shCss.includes('center / 100% 100% no-repeat') && shCss.includes('color: var(--sh-primary);') && shCss.includes('-webkit-box-decoration-break: clone;'), 'shanhe dialogue lost its primary colour / brush texture')
   ok(shCss.includes('p.quote-solo > span.chat-quote {'), 'shanhe solo dialogue is not a block')
-  ok(shCss.includes('padding: .9em 1.4em;') && shCss.includes('backdrop-filter: blur(10px) saturate(1.3);') && /p\.quote-solo > span\.chat-quote \{[^}]*max-width: 100%;/.test(shCss), 'shanhe solo dialogue frame must keep fixed corners, roomy padding and full width (1.0.108)')
+  ok(shCss.includes('padding: .9em 1.4em;') && shCss.includes('border-image-width: 14px;') && /p\.quote-solo > span\.chat-quote \{[^}]*max-width: 100%;/.test(shCss), 'shanhe solo dialogue frame must keep fixed corners, roomy padding and full width (1.0.108)')
   ok(/span\.chat-quote:not\(\[data-q="corner"\]\) \{[^}]*border-image: none;/.test(shCss) && /span\.chat-quote\[data-q="corner"\] \{[^}]*border-image: none;/.test(shCss), 'her dialogue / inner voice must not inherit the glass frame')
   ok(/\.msg\.flat\.assistant \.bubble \{[^}]*width: calc\(100% \+ 20px\);[^}]*margin-left: -10px;[^}]*padding-left: 12px;/.test(shCss) && !/\.msg\.flat\.user \.bubble \{[^}]*margin-left: -10px/.test(shCss), 'shanhe assistant card must widen to ~8px from screen edges without touching her bubble')
   ok(shCss.includes('span.chat-quote:not([data-q="corner"]) {') && shCss.includes('background: var(--sh-herq);'), 'shanhe her dialogue is not a solid chip')
@@ -348,7 +349,7 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
     ok(/#plus-btn \{[^}]*border-image: var\(--sh-quote-img\) 80 fill \/ 20px \/ 0 stretch !important;[^}]*border-radius: 50% !important;/.test(comp), 'shanhe ＋ lost its small glass frame')
     ok(!/data-theme-key="(?!shanhe(-dark)?")/.test(comp), 'shanhe composer block touches other themes')
     const quoteRule = shCss.slice(shCss.indexOf('#messages .msg .bubble span.chat-quote {'), shCss.indexOf('/* 整段只有一句对白'))
-    ok(quoteRule.includes('background: var(--sh-qglass);') && !quoteRule.includes('backdrop-filter'), 'shanhe dialogue frame must stay untouched by the composer change')
+    ok(quoteRule.includes('border-image-slice: 60 fill;') && quoteRule.includes('border-image-width: 10px;') && !quoteRule.includes('backdrop-filter'), 'shanhe dialogue frame must stay untouched by the composer change')
   }
   console.log('✓ shanhe themes wired')
 }
