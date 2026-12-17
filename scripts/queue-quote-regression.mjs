@@ -25,8 +25,8 @@ function constLine(name) {
 }
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.117"', 'APP_VERSION must be 1.0.115')
-ok(sw.includes('const CACHE = "role-chat-cache-v518"'), 'sw cache must be v516')
+has('const APP_VERSION = "1.0.118"', 'APP_VERSION must be 1.0.115')
+ok(sw.includes('const CACHE = "role-chat-cache-v519"'), 'sw cache must be v516')
 
 // ---------- prompt notes: 微信模式 only ----------
 {
@@ -209,7 +209,7 @@ ok(!single.includes('messages[messages.length - 1] === assistantMsg'), '已读 p
 has('replyMessages.splice(readIndex, 1); el.remove();', '已读 removes his bubble by index')
 has('const lastUser = [...replyMessages.slice(0, readIndex)].reverse().find(m => m.role === "user");', '已读 marks her line before his bubble, not a queued one')
 has('await revealSegments(segs, assistantMsg, at >= 0 ? at : null);', 'multi-bubble split inserts at his original position')
-has('splitReply(assistantMsg.content, wechatReply || settings.multiBubble, settings.aiSticker)', '微信模式 forces [next] splitting')
+has('wechatReply || settings.multiBubble, settings.aiSticker || wechatReply)', '微信模式 forces [next] splitting (1.0.118: newlines too, [表情:] split)')
 has('el.dataset.idx = String(messages.length - 1); el.dataset.mid = assistantMsg.id;', 'streaming row has data-idx so a queued bubble appends without re-rendering')
 has('(settings.chatLayout === "flat" && !isWechatMode())', '微信模式 forces bubble layout')
 has('quoteOf: m.role === "assistant" && !isRoleplayConversation() ? m.quoteOf || null : null,', 'renderMessages passes quoteOf')
