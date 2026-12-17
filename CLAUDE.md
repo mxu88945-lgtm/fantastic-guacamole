@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## 2026-12-17｜小手机：朋友圈 + 语音条 + 小手机单独模型（1.0.117，sw v518）
+- 朋友圈：小手机顶栏右边新增一个图标（•••左边）→ 层内全屏页 #xsj-moments（z 6 在 1004 层里，跟着层走 data-kb，只有顶栏 blur，无裸 header）。顶栏相机图标 = 「让他发一条」；进页面时 xsjShouldAutoPost：他上一条 >6 小时（XSJ_MOMENT_GAP_MS）且 30 分钟内没自动试过才自动发。每条：头像、名字、文字、配图、相对时间（xsjAgo：刚刚/N分钟前/N小时前/昨天/N天前/M月D日），「··」→ 赞/评论/删除；评论区「周惟惟：…」「顾祁砚 回复 周惟惟：…」。点他的评论 = 回复他；点自己的评论 = 删除。
+- 生成：xsjCreateMoment / xsjReplyComment 走 completeOnce（新增可选第 5 参 opts.temperature，默认仍 0；朋友圈 0.9、评论 0.8），线路 = 小手机对话的 xsjRequestRoute。system 只有一条：人设（settings.systemPrompt + 他自己写的卡，≤9000 字）+ 【朋友圈】/【朋友圈评论】规则；时间、最近聊天（两边 24h 内 ≤10 行）、他最近 3 条动态都在 user 里。模型回 JSON {text,image}，xsjParseMomentReply 兼容代码块/「文字：配图：」/纯文字。
+- 配图：复用已有文生图 generateImage（settings.imageModel + imageProviderId / imageBaseUrl+imageApiKey，OpenAI 兼容 /images/generations）。动态先存先显示，再后台生图 → xsjShrinkAny（远程 url 先 fetch）缩 ≤1600px JPEG → dbPut("xsj-mimg:<id>")；任何失败 xsjMakeMomentImage 返回 ""，动态只显示文字、不弹错。没配生图就不画。
+- 存储：IndexedDB "xsj-moments" {posts, lastTry}，最多 60 条（多的连图删掉），不进 localStorage、**不进备份/云同步**。
+- 共享记忆：streamChatOnce 在小手机跨窗口块后 addTurnContext(xsjMomentsContextNote(...))：同角色最近 72h ≤3 条（含赞/评论），主聊天和小手机都带，只进本轮尾部。
+- 语音条：小手机 chatStyleNote 加 xsjVoiceNote()（偶尔用、别每条用、她说「发句语音」就用），在 system 里稳定。他写 `[语音:…]` → xsjBodyHtml 拆成语音条（xsjVoiceHtml：•)) N″，秒数 = ceil(字数/4)，1–60），点开在下方展开文字（xsjVoiceOpen 记住展开）。xsjLineText 把它变成「（语音）…」给跨窗口块。没有 TTS。
+- ⚙ 面板新增「模型」：渠道选「跟主聊天一样」（默认）或某个已有渠道 + 模型（fillMemoryModelSelect / pullProviderModels 复用，不新建渠道存储）。存在小手机对话上 conv.xsjRoute {providerId, model}；xsjApplyRoute 在 xsjOpen 切进去前把 phone.providerId/model 写成选的（或主聊天那条的），之后 send/stream/朋友圈都按对话线路走。渠道被删 → 回落主聊天。「配图生图」行写的就是全局 imageProviderId / imageModel（和 设置→文生图 同一份）。
+- 回归 scripts/xsj-moments-regression.mjs（70 项）。WebKit：/workspace/work/perf-wk/xsj117.mjs dist（截图 xsj117-voice/sheet/moments.png；headless 没中文字体显示方块）。**未真机验证**。
+
 ## 2026-12-17｜小手机 + 心声（1.0.116，sw v517）
 - 她嫌 1.0.115 主聊天「微信模式」不像微信（每条头像+名字+时间+•••，还引用她刚发的那句）。改成独立「小手机」：主页卡片 data-dashboard-action="phone" → `jyc:phone-open` → JYCPhone.open()。全屏层 #xsj-layer（z 1004，无裸 header，`html[data-kb] .xsj-layer { bottom:auto; height: var(--app-h) }`，只有顶栏/输入栏 blur）。
 - 数据：小手机 = 普通主聊天对话 conv.phone=true（每角色一条），所以 send/stream/排队/已读/重新生成/记忆提炼/人物档案/约定都复用；renderMessages / appendLastMessageFast 开头 xsjScheduleRender()，setSending → xsjSyncTyping（顶栏「对方正在输入…」，正在打的那条 inFlight 不显示），renderAttachPreview → xsjRenderAttach。privateRoleConvs、applyRole 排除 phone；开机若 currentId 是 phone 回主聊天；整包恢复不落到 phone。

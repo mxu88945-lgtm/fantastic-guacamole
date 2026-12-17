@@ -2,8 +2,9 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-17 17:30 CST，Hark 写）
-- 线上版本：**1.0.116**（sw v517）。1.0.116「小手机」：主页卡片「小手机」→ 全屏微信式聊天（同一个顾祁砚）。实现：每个角色一条普通主聊天对话 `conv.phone = true`（phoneConvFor，放在 conversations 末尾），进入时 switchConversation 到它、退出时回到进来前的主聊天（localStorage `jyc_xsj_return`）；发送/流式/插话排队/已读/重新生成/记忆提炼全用主聊天那套，#messages 照常在下面画（被层盖住），层自己按微信排版重画（index.html `xiaoshouji:start/end` 段，样式 src/xiaoshouji.css）。privateRoleConvs / applyRole 排除它（不进侧栏、主动消息、兜底）；冷启动停在它上面会回主聊天。
+## 当前状态（2026-12-17 16:40 CST，Hark 写）
+- 线上版本：**1.0.117**（sw v518）。1.0.117：小手机顶栏「朋友圈」（他自己发动态+可选配图，她赞/评论他回复；IndexedDB `xsj-moments`/`xsj-mimg:<id>`，进主聊天和小手机的本轮尾部）、他偶尔发 `[语音:…]` 语音条（点开看字，无 TTS）、⚙「模型」（conv.xsjRoute，默认跟主聊天）+「配图生图」（就是全局文生图设置）。回归 scripts/xsj-moments-regression.mjs。详见 CLAUDE.md。
+- 1.0.116（sw v517）。1.0.116「小手机」：主页卡片「小手机」→ 全屏微信式聊天（同一个顾祁砚）。实现：每个角色一条普通主聊天对话 `conv.phone = true`（phoneConvFor，放在 conversations 末尾），进入时 switchConversation 到它、退出时回到进来前的主聊天（localStorage `jyc_xsj_return`）；发送/流式/插话排队/已读/重新生成/记忆提炼全用主聊天那套，#messages 照常在下面画（被层盖住），层自己按微信排版重画（index.html `xiaoshouji:start/end` 段，样式 src/xiaoshouji.css）。privateRoleConvs / applyRole 排除它（不进侧栏、主动消息、兜底）；冷启动停在它上面会回主聊天。
   - 记忆互通：长期记忆/人物档案/约定是同一个角色的同一份，提炼器照常扫小手机这条（切窗口时会补提炼离开的那条）。另外每轮本轮背景里带对面最近 24 小时最多 20 条（每条截 120 字、带绝对时间、注明哪边最后）：主聊天带「【你们刚才在微信（小手机）上聊的】」，小手机带「【你们刚才在主聊天里聊的（不是微信）】」（xsjCrossContextNote）。只进请求副本，不存、不进压缩。
   - 微信模式只在小手机（isWechatMode = conv.phone）；主聊天 ••• 里 1.0.115 的「微信模式」开关已删，旧 conv.wechatMode 不再生效。引用收紧：她自他上次回复后只发了一条 → 不能引用；她最新那句不能引用；只能引用这一串里较早的（replyQuoteCandidates + xsjUserRunBefore）。她长按「引用」他的话 → 她那条带 quoteOf，发给模型时前面一行「引用 …：…」。
   - 心声：小手机里他每轮末尾写 `[心声:…]`，存进这一轮第一条的 `msg.innerVoice`，正文/记忆/发回模型都剥掉；有心声的那条头像右上角一个小白点，点头像弹卡片，点任何地方关。
