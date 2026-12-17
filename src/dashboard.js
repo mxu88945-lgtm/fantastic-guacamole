@@ -154,6 +154,7 @@ if (!bridge) {
     if (action === "reading") { await window.JYCReadingRoom?.ready; window.JYCReadingRoom?.open(); return; }
     if (action === "music") { await window.JYCMusic?.open?.(); return; }
     if (action === "game") { window.JYCGameRoom?.open?.(); return; }
+    if (action === "phone") { window.dispatchEvent(new CustomEvent("jyc:phone-open")); return; }   // 1.0.116 小手机
     if (action === "gifts") { window.dispatchEvent(new CustomEvent("jyc:gifts-open")); return; }
     if (action === "roleplay") {
       // Use an event as the primary hand-off so the dashboard does not depend

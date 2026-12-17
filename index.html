@@ -2974,6 +2974,7 @@
 <link rel="stylesheet" href="./src/game-room.css" />
 <link rel="stylesheet" href="./src/gifts.css" />
 <link rel="stylesheet" href="./src/watch-together.css" />
+<link rel="stylesheet" href="./src/xiaoshouji.css" />
 <!-- RP styles must stay after every owner-theme stylesheet: the theater is a fully isolated surface. -->
 <link rel="stylesheet" href="./src/rp-theater.css" />
 <link rel="stylesheet" href="./src/rp-theater-polish.css" />
@@ -3136,7 +3137,7 @@
           <button data-hact="rp-group" id="header-rp-group" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg>群聊与剧情记忆</button>
           <button data-hact="rp-notes" id="header-rp-notes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h11a2 2 0 0 1 2 2v16l-4-2-4 2-4-2-3 2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h4"/></svg>幕后手记<span class="header-menu-count" id="rp-notes-count"></span></button>
           <button data-hact="rp" id="header-rp-settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>情景与角色资料</button>
-          <button data-hact="wechat" id="header-wechat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>微信模式<span class="header-menu-switch" id="wechat-mode-state">关</span></button>
+          <!-- 1.0.116：微信模式开关已移除，换成主页「小手机」 -->
           <button data-hact="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6l2 3h8v13H4Z"/><path d="M8 12h8M8 16h5"/></svg>本对话资料<span class="header-menu-count" id="conversation-files-count">0</span></button>
           <button data-hact="self-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5Z"/><path d="M9 12h6M9 16h4"/></svg>他自己写的卡</button>
           <button data-hact="agency"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>他的小天地</button>
@@ -3174,6 +3175,12 @@
               <span class="dashboard-card-copy">
                 <strong id="dashboard-chat-title">继续聊天</strong>
               </span>
+              <span class="dashboard-arrow" aria-hidden="true">↗</span>
+            </button>
+
+            <button type="button" class="dashboard-card dashboard-phone-card" data-dashboard-action="phone">
+              <span class="dashboard-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></span>
+              <span class="dashboard-card-copy"><strong>小手机</strong><em id="dashboard-phone-meta">像微信一样和 TA 发消息</em></span>
               <span class="dashboard-arrow" aria-hidden="true">↗</span>
             </button>
 
@@ -3246,6 +3253,46 @@
       </div>
     </section>
 
+    <!-- 1.0.116 小手机：全屏层（xiaoshouji 段），不用裸 <header> -->
+    <div class="xsj-layer" id="xsj-layer" hidden role="dialog" aria-label="小手机">
+      <div class="xsj-wall" id="xsj-wall"></div>
+      <div class="xsj-top">
+        <button type="button" class="xsj-tap" data-xsj="back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="xsj-title" id="xsj-title">小手机</div>
+        <button type="button" class="xsj-tap" data-xsj="look" aria-label="小手机设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
+      </div>
+      <div class="xsj-list" id="xsj-list"></div>
+      <div class="xsj-composer">
+        <div class="xsj-quote-chip" id="xsj-quote-chip" hidden><span id="xsj-quote-text"></span><button type="button" class="xsj-tap" data-xsj="unquote" aria-label="取消引用">✕</button></div>
+        <div class="xsj-attach" id="xsj-attach" hidden></div>
+        <div class="xsj-bar">
+          <textarea id="xsj-input" rows="1" enterkeyhint="send" autocomplete="off" placeholder=""></textarea>
+          <button type="button" class="xsj-plus xsj-tap" data-xsj="plus" aria-label="发图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" class="xsj-send xsj-tap" data-xsj="send" hidden>发送</button>
+        </div>
+        <input type="file" id="xsj-file" multiple hidden />
+      </div>
+      <div class="xsj-mask" id="xsj-menu-mask" hidden></div>
+      <div class="xsj-menu" id="xsj-menu" hidden></div>
+      <div class="xsj-mask xsj-voice-mask" id="xsj-voice" hidden><div class="xsj-voice-card"><small>他没说出口的</small><p id="xsj-voice-text"></p></div></div>
+      <div class="xsj-mask xsj-sheet-mask" id="xsj-sheet-mask" hidden>
+        <div class="xsj-sheet" id="xsj-sheet">
+          <div class="xsj-sheet-head"><strong>小手机</strong><button type="button" class="xsj-tap" data-xsj="look-close">完成</button></div>
+          <div class="xsj-sheet-row"><span>我的气泡</span><input type="color" data-xsj-look="meBg" /></div>
+          <div class="xsj-sheet-row"><span>我的文字</span><input type="color" data-xsj-look="meFg" /></div>
+          <div class="xsj-sheet-row"><span>他的气泡</span><input type="color" data-xsj-look="himBg" /></div>
+          <div class="xsj-sheet-row"><span>他的文字</span><input type="color" data-xsj-look="himFg" /></div>
+          <div class="xsj-sheet-row"><span>气泡圆角</span><input type="range" min="2" max="20" step="1" data-xsj-look="radius" /></div>
+          <div class="xsj-sheet-row"><span>背景</span><div class="xsj-swatches" id="xsj-swatches"></div></div>
+          <div class="xsj-sheet-row"><span>壁纸图片</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="wall-pick">选图片</button><button type="button" class="xsj-tap" data-xsj="wall-clear">去掉</button></div></div>
+          <div class="xsj-sheet-row"><span>他的头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-ai">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-ai">用主聊天的</button></div></div>
+          <div class="xsj-sheet-row"><span>我的头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-user">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-user">用主聊天的</button></div></div>
+          <div class="xsj-sheet-row"><span></span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="look-reset">颜色恢复默认</button></div></div>
+          <p class="xsj-sheet-note">这里和主聊天是同一个他，记忆互通：小手机里说过的，回主聊天他也记得。长按气泡可以复制、引用、删除；点他头像（右上角有小点的那条）能看他没说出口的心声。</p>
+        </div>
+      </div>
+      <input type="file" id="xsj-img-file" hidden />
+    </div>
     <div class="settings game-room-panel" id="game-room-panel" hidden style="z-index:69;">
       <div class="settings-header game-room-header">
         <div class="game-room-heading">
@@ -5650,6 +5697,11 @@ async function loadState() {
     saveConversations();
   }
   if (!conversations.find(c => c.id === currentId)) currentId = conversations[0].id;
+  // 1.0.116 上次关 App 时停在小手机：开机回主聊天（小手机从主页再进）
+  if (currentConv()?.phone === true) {
+    const back = conversations.find(c => c.phone !== true && c.space !== "roleplay" && c.roleId === settings.activeRoleId) || conversations.find(c => c.phone !== true);
+    if (back) currentId = back.id;
+  }
   messages = currentConv().messages;
 
   // migrate to multi-provider profiles
@@ -5788,7 +5840,7 @@ function applyRole(id) {
   ROLE_FIELDS.forEach(f => { if (r[f] !== undefined) settings[f] = r[f]; });
   saveSettings();
   // switch into this role's own conversation list (most recent, else a fresh one)
-  const rc = conversations.filter(c => c.roleId === id && !isRoleplayConversation(c));
+  const rc = conversations.filter(c => c.roleId === id && !isRoleplayConversation(c) && c.phone !== true);
   let target = rc.filter(c => c.messages.length).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || rc[0];
   if (!target) { target = newConversation(); conversations.unshift(target); }
   currentId = target.id;
@@ -6340,7 +6392,7 @@ function activateConversationRuntime(conv) {
 // Conversations belonging to the currently active role.
 function roleConvs() { return conversations.filter(c => c.roleId === settings.activeRoleId); }
 function isRoleplayConversation(conv = currentConv()) { return conv?.space === "roleplay"; }
-function privateRoleConvs() { return roleConvs().filter(c => !isRoleplayConversation(c)); }
+function privateRoleConvs() { return roleConvs().filter(c => !isRoleplayConversation(c) && c.phone !== true); }   // 1.0.116 小手机那条不进侧栏/主动消息/兜底
 function sidebarRoleConvs() {
   return isRoleplayConversation()
     ? roleConvs().filter(isRoleplayConversation)
@@ -6352,6 +6404,7 @@ function messageText(m) {
     let t = m.role === "assistant" && typeof stripSongPickTags === "function" ? stripSongPickTags(m.content) : m.content;
     if (m.role === "assistant" && globalThis.JYCFilm?.strip) t = globalThis.JYCFilm.strip(t);
     if (m.role === "assistant" && typeof stripSelfCardTags === "function") t = stripSelfCardTags(t);
+    if (m.role === "assistant" && typeof stripInnerVoiceTags === "function") t = stripInnerVoiceTags(t);
     return t;
   }
   if (Array.isArray(m.content))
@@ -8193,6 +8246,7 @@ function roleplayRenderSignature(lookSig, m) {
   return lookSig + "|" + roleplayHashText(content + "|" + (m.rpSpeakerId || "") + "|" + (m.rpSpeakerName || ""));
 }
 function renderMessages() {
+  if (typeof xsjScheduleRender === "function") xsjScheduleRender();   // 1.0.116 小手机开着就跟着重画（rAF 合并）
   try { if (typeof refreshAgencyComposer === "function") refreshAgencyComposer(); } catch (_) {}
   rpFrameWindowSetup();
   try { window.__jycMark?.("显示对话", `${isRoleplayConversation() ? "剧场" : "聊天"} · ${messages.length} 条`); } catch (_) {}
@@ -9399,6 +9453,7 @@ function bubbleHtml(role, content, reasoning, streaming, traces, responseState, 
   if (role === "assistant" && typeof text === "string" && typeof stripSongPickTags === "function") text = stripSongPickTags(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && globalThis.JYCFilm?.strip) text = globalThis.JYCFilm.strip(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && typeof stripImageMemoTags === "function") text = stripImageMemoTags(text, !!streaming);
+  if (role === "assistant" && typeof text === "string" && typeof stripInnerVoiceTags === "function") text = stripInnerVoiceTags(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && message && message.speakerId && typeof guestStripLeadMarker === "function") text = guestStripLeadMarker(text, !!streaming);
   // 1.0.115 [引用:…] 只给应用看；主聊天里正文中漏出来的 [已读] 也藏掉
   if (role === "assistant" && typeof text === "string" && !isRoleplayConversation()) {
@@ -13005,6 +13060,13 @@ function sendContent(m) {
   if (m.role === "assistant" && typeof content === "string" && typeof stripSongPickTags === "function") content = stripSongPickTags(content);
   if (m.role === "assistant" && typeof content === "string" && typeof stripSelfCardTags === "function") content = stripSelfCardTags(content);
   if (m.role === "assistant" && typeof content === "string" && globalThis.JYCFilm?.strip) content = globalThis.JYCFilm.strip(content);
+  if (m.role === "assistant" && typeof content === "string" && typeof stripInnerVoiceTags === "function") content = stripInnerVoiceTags(content);
+  // 1.0.116 小手机里她长按「引用」了某句：发给模型时前面带一行引用
+  if (m.role === "user" && m.quoteOf && m.quoteOf.text) {
+    const lead = "「引用 " + (m.quoteOf.who || "") + "：" + m.quoteOf.text + "」";
+    if (typeof content === "string") return lead + "\n" + content;
+    if (Array.isArray(content)) return [{ type: "text", text: lead }, ...content.map(part => ({ ...part }))];
+  }
   if (m.role === "assistant" && typeof m.content === "string"
       && !m.content.trim() && m.reasoning && m.reasoning.trim()) {
     content = m.reasoning;
@@ -13037,8 +13099,9 @@ function emojiStyleNote(style) {
 // split a reply into several short bubbles ([next]) and send standalone stickers.
 // 1.0.115 微信模式（每个主聊天对话单独开关，conv.wechatMode）：开了就只发微信短消息、强制 [next] 分条和气泡布局；
 // 【已读不回】和【引用】只在微信模式里教给他。关着就是原来的小说模式。
+// 1.0.116：微信模式只在「小手机」里（conv.phone）。旧对话上的 conv.wechatMode 不再生效（主聊天回到小说模式）。
 function isWechatMode(conv = currentConv()) {
-  return !!(conv && !isRoleplayConversation(conv) && conv.wechatMode === true);
+  return !!(conv && !isRoleplayConversation(conv) && conv.phone === true);
 }
 function chatStyleNote(conv = currentConv()) {
   const parts = [];
@@ -13046,7 +13109,8 @@ function chatStyleNote(conv = currentConv()) {
   if (wechat) {
     parts.push("【微信模式·最高优先级】现在是手机微信聊天，你只发纯文字消息：每条一句、最多两句，像真人打字，口语、短句；多说时用 `[next]` 分成 1～5 条。绝对不写旁白、动作、神态、心理、环境描写，不用 *…*、（动作）、【动作】或第三人称叙述，也不用引号把自己的话包起来。想表达动作或情绪就直接说出来或用表情。");
     parts.push("【已读不回】ta 只回了「好」「嗯」「行」「明白了」这类收尾的话、你也确实没什么要补的时候，可以不回：整条只写 `[已读]`，别的什么都不写。ta 问了问题、在说心事、情绪不好、或在等你回应时，一定要好好回，不许用。别连着两次都不回。");
-    parts.push("【引用回复】ta 连着发了好几条、或你要专门回 ta 前面某一句时，可以在那条消息最前面写 `[引用:ta那句话的前几个字]` 来引用它（只写 ta 原话开头几个字，不要改写）。偶尔用，只在能让对话更清楚时用，一般不用。");
+    parts.push("【引用回复】很少用。只有 ta 自你上次回复后连着发了好几条、你要专门回其中前面较早的某一句时，才在那条消息最前面写 `[引用:ta那句话的前几个字]`（只写原话开头几个字，不改写）。ta 只发了一条，或你回的就是 ta 最新那句时，绝对不要引用。");
+    if (typeof innerVoiceNote === "function") parts.push(innerVoiceNote());
   } else if (settings.multiBubble) {
     parts.push("【聊天风格·高优先级】像手机微信真人聊天：每条通常一句、最多两句；多说时用 `[next]` 分成 1～4 条。语气口语自然。除非 ta 明确要求沉浸式角色扮演，否则禁写旁白及动作、神态、环境描写，禁用 *…* 或括号包动作。");
   }
@@ -13060,13 +13124,16 @@ const REPLY_QUOTE_PARTIAL = /\[\s*引用\s*[:：][^\]\n]*$/;
 function quoteNorm(text) {
   return String(text || "").toLowerCase().replace(/[\s，。！？、；：“”‘’"'…,.!?;:~～—\-（）()《》「」『』]/g, "");
 }
-/** 他这轮能引用的：他这条之前、她最近 10 条有字的消息（插话排队的那些他还没看到，不算）。 */
+/** 他这轮能引用的（1.0.116 收紧）：只看她自他上次回复以来连发的那一串；只有一条就不许引用，
+ *  她最新那句也不算（引用刚说的那句没意义），只留前面较早的几条（最多 10 条，排队插话的不算）。 */
 function replyQuoteCandidates(list, assistantMsg) {
-  const end = Math.max(0, (list || []).indexOf(assistantMsg));
+  list = list || [];
+  const end = Math.max(0, list.indexOf(assistantMsg));
+  const run = typeof xsjUserRunBefore === "function" ? xsjUserRunBefore(list, end) : [];
+  if (run.length < 2) return [];
   const out = [];
-  for (let i = end - 1; i >= 0 && out.length < 10; i--) {
-    const m = list[i];
-    if (!m || m.role !== "user" || m._summary || queuedReplyMessages.has(m)) continue;
+  for (const m of run.slice(1)) {
+    if (out.length >= 10) break;
     const text = typeof messageText === "function" ? messageText(m) : (typeof m.content === "string" ? m.content : "");
     if (String(text || "").trim()) out.push({ m, text: String(text) });
   }
@@ -13103,6 +13170,633 @@ function replyQuoteStripHtml(quoteOf) {
   if (!quoteOf || !quoteOf.text) return "";
   return `<span class="msg-quote-strip" data-quote-mid="${escapeHtml(quoteOf.id || "")}">${escapeHtml(quoteOf.text)}</span>`;
 }
+/* xiaoshouji:start */
+// 1.0.116 小手机：同一个角色的一条独立「微信」对话。它就是一条普通主聊天对话（conv.phone = true，
+// 每个角色一条），所以发送 / 流式 / 他回复中插话排队 / 已读 / 引用 / 记忆提炼 / 人物档案 / 约定全走主聊天那套，
+// 长期记忆是同一个角色的同一份；只是不进侧栏对话列表，用自己的全屏层按微信排版显示。
+// 两边互相带最近的对话（每轮本轮背景里一小段，带时间），不写进存储、不进压缩。
+// 回归 scripts/xiaoshouji-regression.mjs 会单独 eval 这一段里的纯函数。
+var XSJ_RENDER_WINDOW = 60;
+var XSJ_TIME_GAP_MS = 5 * 60 * 1000;
+var XSJ_CROSS_WINDOW_MS = 24 * 3600 * 1000;
+var XSJ_CROSS_MAX = 20;
+var XSJ_CROSS_CLIP = 120;
+var XSJ_CROSS_TOTAL = 2600;
+var INNER_VOICE_TAG = /[\[【]\s*心声\s*[:：]\s*([^\]】\n]*?)\s*[\]】]/g;
+var INNER_VOICE_PARTIAL = /[\[【]\s*心(?:声\s*(?:[:：][^\]】\n]*)?)?$/;
+var INNER_VOICE_MAX_CHARS = 80;
+var XSJ_WALL_COLORS = ["#ededed", "#f6f1ea", "#e7eef2", "#eef2e8", "#f3e9ee", "#1b1b1b"];
+var XSJ_LOOK_DEFAULTS = { meBg: "#95ec69", meFg: "#111111", himBg: "#ffffff", himFg: "#111111", radius: 8, wallColor: "" };
+
+function isPhoneConversation(conv) { return !!(conv && conv.phone === true && conv.space !== "roleplay"); }
+function phoneConvFor(roleId, create) {
+  const key = roleId || "";
+  const list = typeof conversations !== "undefined" && Array.isArray(conversations) ? conversations : [];
+  let conv = list.find(c => c && c.phone === true && (c.roleId || "") === key) || null;
+  if (!conv && create) {
+    conv = newConversation("private");
+    conv.phone = true; conv.title = "小手机"; conv.roleId = roleId;
+    conversations.push(conv);   // 放在最后：各处 conversations[0] 兜底不会先落到它
+    saveConversations();
+  }
+  return conv;
+}
+/** 「心声」：他这一轮没说出口的一两句。取最后一个标记，正文里一律剥掉。 */
+function extractInnerVoice(text) {
+  if (typeof text !== "string") return { text, voice: "" };
+  let voice = "";
+  const cleaned = text.replace(INNER_VOICE_TAG, (_all, v) => {
+    v = String(v || "").replace(/\s+/g, " ").trim();
+    if (v) voice = v;
+    return "";
+  }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (voice.length > INNER_VOICE_MAX_CHARS) voice = voice.slice(0, INNER_VOICE_MAX_CHARS) + "…";
+  return { text: cleaned, voice };
+}
+function stripInnerVoiceTags(text, streaming) {
+  if (typeof text !== "string" || !/[\[【]\s*心/.test(text)) return text;
+  let out = text.replace(INNER_VOICE_TAG, "");
+  if (streaming) out = out.replace(INNER_VOICE_PARTIAL, "");
+  return out;
+}
+function innerVoiceNote() {
+  return "【心声】每次回复的最后另起一行写一个 `[心声:…]`：你此刻心里没说出口的一两句（第一人称、你自己的内心独白口吻，不超过 40 字，和你发出去的话不一样，可以更软、更真）。它不会作为消息发出去，正文里别提它；整条只回 [已读] 时不写。";
+}
+/** 她自上次他回复以来连发的那一串（最新在前）；插话排队的不算。 */
+function xsjUserRunBefore(list, end) {
+  const run = [];
+  for (let i = end - 1; i >= 0; i--) {
+    const m = list[i];
+    if (!m || m._summary || m._event || m.sensorEvent || m.role === "reminder") continue;
+    if (m.role === "assistant") break;
+    if (m.role !== "user") continue;
+    if (typeof queuedReplyMessages !== "undefined" && queuedReplyMessages.has(m)) continue;
+    run.push(m);
+  }
+  return run;
+}
+function xsjPad(n) { return String(n).padStart(2, "0"); }
+/** 微信式时间分隔：今天 15:30 / 昨天 15:30 / 12月15日 15:30 / 2025年12月15日 15:30 */
+function xsjTimeLabel(ts, now = Date.now()) {
+  const d = new Date(ts), n = new Date(now);
+  const hm = xsjPad(d.getHours()) + ":" + xsjPad(d.getMinutes());
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  if (diff === 0) return hm;
+  if (diff === 1) return "昨天 " + hm;
+  if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+  return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + hm;
+}
+function xsjShowable(m, inFlight) {
+  if (!m || (m.role !== "user" && m.role !== "assistant")) return false;
+  if (m._summary || m._event || m.sensorEvent) return false;
+  if (inFlight && inFlight.has && inFlight.has(m)) return false;   // 他正在打的那条：只在顶栏显示「对方正在输入…」
+  if (typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m)) return false;
+  return true;
+}
+/** 要画的行：只取最新 limit 条；隔 5 分钟以上插一条居中时间。 */
+function xsjBuildRows(list, opts = {}) {
+  const limit = Math.max(1, Number(opts.limit) || XSJ_RENDER_WINDOW);
+  const visible = [];
+  (list || []).forEach((m, idx) => { if (xsjShowable(m, opts.inFlight)) visible.push({ m, idx }); });
+  const from = Math.max(0, visible.length - limit);
+  const rows = [];
+  let prevTs = from > 0 ? Number(visible[from - 1].m.ts) || 0 : 0;
+  for (let k = from; k < visible.length; k++) {
+    const { m, idx } = visible[k];
+    const ts = Number(m.ts) || 0;
+    if (ts && (!prevTs || ts - prevTs > XSJ_TIME_GAP_MS)) rows.push({ type: "time", ts, key: "t" + ts });
+    if (ts) prevTs = ts;
+    rows.push({ type: "msg", m, idx, key: "m" + (m.id || idx) });
+  }
+  return { rows, earlier: from };
+}
+function xsjLineText(m) {
+  let t = typeof messageText === "function" ? messageText(m) : (typeof m.content === "string" ? m.content : "");
+  t = String(t || "");
+  t = stripInnerVoiceTags(t);
+  if (typeof stripReplyQuoteTags === "function") t = stripReplyQuoteTags(t);
+  t = t.replace(/\s*\[\s*(?:next|下一条|下一句|下一段)\s*\]\s*/gi, " / ").replace(/\[\s*已读\s*\]/g, "").replace(/\s+/g, " ").trim();
+  return t.length > XSJ_CROSS_CLIP ? t.slice(0, XSJ_CROSS_CLIP) + "…" : t;
+}
+function xsjCrossRows(other, now) {
+  const since = now - XSJ_CROSS_WINDOW_MS, rows = [];
+  const list = other && Array.isArray(other.messages) ? other.messages : [];
+  for (let i = list.length - 1; i >= 0 && rows.length < XSJ_CROSS_MAX; i--) {
+    const m = list[i];
+    if (!m || (m.role !== "user" && m.role !== "assistant") || m._summary || m._event || m.sensorEvent || m.queuedReply) continue;
+    if (typeof inFlightReplyMessages !== "undefined" && inFlightReplyMessages.has(m)) continue;
+    const ts = Number(m.ts) || 0;
+    if (!ts) continue;
+    if (ts < since) break;
+    const text = xsjLineText(m);
+    if (text) rows.unshift({ m, ts, text });
+  }
+  return rows;
+}
+function xsjStamp(ts) {
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + xsjPad(d.getHours()) + ":" + xsjPad(d.getMinutes());
+}
+/**
+ * 跨窗口的那一小段：主聊天里带最近的小手机消息，小手机里带最近的主聊天消息（最近 24 小时、最多 20 条、每条截 120 字）。
+ * 只进本轮背景（请求副本），不进存储、不进压缩；没有就返回空串。
+ */
+function xsjCrossContextNote(conv, all, now = Date.now(), opts = {}) {
+  if (!conv || conv.space === "roleplay") return "";
+  const list = Array.isArray(all) ? all : [];
+  const roleKey = conv.roleId || "";
+  const sameRole = c => c && c !== conv && c.space !== "roleplay" && (c.roleId || "") === roleKey;
+  const phone = isPhoneConversation(conv);
+  let other = null;
+  if (phone) {
+    other = (opts.returnId && list.find(c => sameRole(c) && !c.phone && c.id === opts.returnId))
+      || list.filter(c => sameRole(c) && !c.phone && Array.isArray(c.messages) && c.messages.length)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+  } else {
+    other = list.find(c => sameRole(c) && c.phone === true) || null;
+  }
+  if (!other) return "";
+  let rows = xsjCrossRows(other, now);
+  if (!rows.length) return "";
+  const s = typeof settings !== "undefined" ? settings : {};
+  const she = String(s.userName || "她").trim() || "她", he = String(s.aiName || "你").trim() || "你";
+  let lines = rows.map(r => `[${xsjStamp(r.ts)}] ${r.m.role === "user" ? she : he}：${r.text}`);
+  while (lines.length > 4 && lines.join("\n").length > XSJ_CROSS_TOTAL) { lines.shift(); rows = rows.slice(1); }
+  const here = [...(conv.messages || [])].reverse().find(m => m && (m.role === "user" || m.role === "assistant") && Number(m.ts) && !m._summary);
+  const label = phone ? "【你们刚才在主聊天里聊的（不是微信）】" : "【你们刚才在微信（小手机）上聊的】";
+  const tail = "（那边最后一条是 " + xsjStamp(rows[rows.length - 1].ts)
+    + (here ? "；这边最新一条是 " + xsjStamp(here.ts) : "")
+    + "。这是你们俩自己刚说过的话，你都记得；按时间先后接着聊，别重复问她已经告诉过你的事，也不要逐条复述。）";
+  return [label, ...lines, tail].join("\n");
+}
+function xsjEsc(s) {
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+/** 一条消息里给她看的那部分（不含心声、引用标签）。 */
+function xsjBodyHtml(m) {
+  const user = m.role === "user";
+  const parts = Array.isArray(m.content) ? m.content : null;
+  let html = "";
+  if (parts) {
+    const imgs = parts.filter(p => p && p.type === "image" && (p.previewDataUrl || p.dataUrl));
+    imgs.forEach((p, i) => { html += `<img class="xsj-img" data-xsj-img="${i}" src="${xsjEsc(p.previewDataUrl || p.dataUrl)}" alt="">`; });
+    parts.forEach(p => {
+      if (!p || ["text", "sticker", "image"].includes(p.type)) return;
+      const label = p.type === "gift" ? "[礼物] " + (p.name || p.title || "")
+        : p.type === "file" ? "[文件] " + (p.name || "") : p.type === "location" ? "[位置] " + (p.name || p.address || "") : "[" + (p.type || "附件") + "]";
+      html += `<div class="xsj-bubble xsj-card">${xsjEsc(label.trim())}</div>`;
+    });
+    const stickers = parts.filter(p => p && p.type === "sticker");
+    const texts = parts.filter(p => p && p.type === "text" && String(p.text || "").trim());
+    if (stickers.length && !texts.length) {
+      html += `<div class="xsj-sticker">${stickers.map(p => typeof stickerHtml === "function" ? stickerHtml(p) : "").join("")}</div>`;
+      return html;
+    }
+    if (!texts.length) return html;
+  }
+  let inner = "";
+  if (user) {
+    const text = parts ? parts.filter(p => p && p.type === "text").map(p => p.text).join("\n") : String(m.content || "");
+    inner = xsjEsc(text.trim()).replace(/\n/g, "<br>");
+  } else {
+    const content = parts ? parts.filter(p => p && (p.type === "text" || p.type === "sticker")) : stripInnerVoiceTags(String(m.content || ""));
+    try { inner = bubbleHtml("assistant", content, "", false, [], "", { ...m, quoteOf: null }); }
+    catch (_) { inner = xsjEsc(typeof content === "string" ? content : ""); }
+  }
+  const failed = !user && (m.responseState === "error" || m.responseState === "stopped");
+  if (!String(inner).replace(/<[^>]*>/g, "").trim() && !/<img/i.test(inner)) {
+    if (failed) inner = "（没发出去，长按重新生成）"; else return html;
+  }
+  html += `<div class="xsj-bubble${failed ? " failed" : ""}">${inner}</div>`;
+  return html;
+}
+function xsjAvatarHtml(user, voice) {
+  const s = typeof settings !== "undefined" ? settings : {};
+  const custom = user ? xsjImages.user : xsjImages.ai;
+  const raw = custom || (user ? s.userAvatar : s.aiAvatar) || "";
+  const isImg = /^(data:image\/|blob:|https?:\/\/)/i.test(String(raw));
+  const name = user ? (s.userName || "我") : (s.aiName || "他");
+  const face = isImg ? `<img src="${xsjEsc(raw)}" alt="">` : xsjEsc([...(String(raw || name).trim() || "·")][0]);
+  if (!user && voice) return `<button type="button" class="xsj-av has-voice xsj-tap" data-xsj-voice="1" aria-label="看他的心声">${face}</button>`;
+  return `<span class="xsj-av" aria-hidden="true">${face}</span>`;
+}
+function xsjRowHtml(m) {
+  const user = m.role === "user";
+  const quote = m.quoteOf && m.quoteOf.text ? `<div class="xsj-quote" data-xsj-quote="${xsjEsc(m.quoteOf.id || "")}">${xsjEsc(m.quoteOf.text)}</div>` : "";
+  const read = user && m.readNoReply ? `<div class="xsj-read">已读</div>` : "";
+  return `<div class="xsj-row ${user ? "me" : "him"}" data-mid="${xsjEsc(m.id || "")}">${xsjAvatarHtml(user, !user && !!m.innerVoice)}<div class="xsj-col">${xsjBodyHtml(m)}${quote}${read}</div></div>`;
+}
+function xsjRowSig(m) {
+  const c = typeof m.content === "string" ? m.content
+    : (m.content || []).map(p => p ? p.type + ":" + (p.text || p.name || (p.previewDataUrl || p.dataUrl || "").length) : "").join("|");
+  return [m.role, c, m.readNoReply ? 1 : 0, m.quoteOf ? m.quoteOf.id + m.quoteOf.text : "", m.innerVoice || "", m.responseState || "", xsjImages.ai.length, xsjImages.user.length].join("\u0001");
+}
+
+// ---------- UI ----------
+let xsjIsOpen = false, xsjLimit = XSJ_RENDER_WINDOW, xsjRenderFrame = 0, xsjStick = true;
+let xsjQuote = null, xsjMenuMid = "", xsjMenuShownAt = 0, xsjPressTimer = 0, xsjPressFired = false, xsjImgTarget = "";
+let xsjReturnId = (() => { try { return localStorage.getItem("jyc_xsj_return") || ""; } catch (_) { return ""; } })();
+const xsjNodes = new Map();
+const xsjImages = { wall: "", ai: "", user: "" };
+let xsjImagesLoaded = false;
+function xsjEl(id) { return document.getElementById(id); }
+function xsjLook() {
+  const look = (typeof settings !== "undefined" && settings.xsjLook && typeof settings.xsjLook === "object") ? settings.xsjLook : {};
+  return look;
+}
+function xsjApplyLook() {
+  const layer = xsjEl("xsj-layer"); if (!layer) return;
+  const look = xsjLook();
+  const set = (name, v) => { if (v) layer.style.setProperty(name, v); else layer.style.removeProperty(name); };
+  set("--xsj-me-bg", look.meBg); set("--xsj-me-fg", look.meFg);
+  set("--xsj-him-bg", look.himBg); set("--xsj-him-fg", look.himFg);
+  set("--xsj-radius", Number.isFinite(Number(look.radius)) && look.radius !== "" && look.radius != null ? Math.max(2, Math.min(20, Number(look.radius))) + "px" : "");
+  set("--xsj-wall", look.wallColor);
+  const wall = xsjEl("xsj-wall");
+  if (wall) wall.style.backgroundImage = xsjImages.wall ? `url("${xsjImages.wall.replace(/"/g, "%22")}")` : "";
+  layer.classList.toggle("xsj-has-wall", !!xsjImages.wall);
+}
+async function xsjLoadImages() {
+  if (xsjImagesLoaded) return;
+  xsjImagesLoaded = true;
+  for (const [slot, key] of [["wall", "xsj-wallpaper"], ["ai", "xsj-avatar-ai"], ["user", "xsj-avatar-user"]]) {
+    try { const v = await dbGet(key); xsjImages[slot] = typeof v === "string" ? v : ""; } catch (_) { xsjImages[slot] = ""; }
+  }
+  xsjApplyLook();
+  xsjNodes.clear(); xsjScheduleRender();
+}
+function xsjScheduleRender() {
+  if (!xsjIsOpen || xsjRenderFrame) return;
+  xsjRenderFrame = requestAnimationFrame(() => { xsjRenderFrame = 0; xsjRender(); });
+}
+function xsjRender() {
+  if (!xsjIsOpen) return;
+  const list = xsjEl("xsj-list"); if (!list) return;
+  const conv = currentConv();
+  if (!isPhoneConversation(conv)) return;
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const keepFromBottom = list.scrollHeight - list.scrollTop;
+  const { rows, earlier } = xsjBuildRows(conv.messages, { limit: xsjLimit, inFlight: typeof inFlightReplyMessages !== "undefined" ? inFlightReplyMessages : null });
+  const nodes = [];
+  if (earlier > 0) {
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "xsj-more xsj-tap"; more.dataset.xsj = "more";
+    more.textContent = "加载更早的 " + Math.min(earlier, XSJ_RENDER_WINDOW) + " 条";
+    nodes.push(more);
+  }
+  const seen = new Set();
+  const now = Date.now();
+  for (const row of rows) {
+    if (row.type === "time") {
+      const t = document.createElement("div");
+      t.className = "xsj-time"; t.innerHTML = `<span>${xsjEsc(xsjTimeLabel(row.ts, now))}</span>`;
+      nodes.push(t); continue;
+    }
+    const sig = xsjRowSig(row.m);
+    let cached = xsjNodes.get(row.key);
+    if (!cached || cached.sig !== sig) {
+      const holder = document.createElement("div");
+      holder.innerHTML = xsjRowHtml(row.m);
+      cached = { sig, el: holder.firstElementChild };
+      xsjNodes.set(row.key, cached);
+    }
+    cached.el.dataset.idx = String(row.idx);
+    seen.add(row.key);
+    nodes.push(cached.el);
+  }
+  for (const key of [...xsjNodes.keys()]) if (!seen.has(key)) xsjNodes.delete(key);
+  list.replaceChildren(...nodes);
+  if (xsjStick || atBottom) { list.scrollTop = list.scrollHeight; xsjStick = false; }
+  else list.scrollTop = Math.max(0, list.scrollHeight - keepFromBottom);
+  xsjSyncTyping();
+}
+function xsjSyncTyping() {
+  const title = xsjEl("xsj-title"); if (!title || !xsjIsOpen) return;
+  const typing = typeof sendingUi !== "undefined" && sendingUi && isPhoneConversation(currentConv());
+  const name = (typeof settings !== "undefined" && settings.aiName) || "他";
+  const text = typing ? "对方正在输入…" : name;
+  if (title.textContent !== text) title.textContent = text;
+  title.classList.toggle("typing", !!typing);
+}
+function xsjSyncComposer() {
+  const box = xsjEl("xsj-input"); if (!box) return;
+  const has = !!box.value.trim() || (typeof pendingAttachments !== "undefined" && pendingAttachments.length > 0);
+  const send = document.querySelector('#xsj-layer [data-xsj="send"]'), plus = document.querySelector('#xsj-layer [data-xsj="plus"]');
+  if (send) send.hidden = !has;
+  if (plus) plus.hidden = has;
+  box.style.height = "auto";
+  box.style.height = Math.min(120, Math.max(38, box.scrollHeight)) + "px";
+}
+function xsjRenderAttach() {
+  const box = xsjEl("xsj-attach"); if (!box || !xsjIsOpen) return;
+  const items = (typeof pendingAttachments !== "undefined" ? pendingAttachments : []);
+  box.hidden = !items.length;
+  box.innerHTML = items.map((p, i) => p && p.type === "image"
+    ? `<span><img src="${xsjEsc(p.previewDataUrl || p.dataUrl)}" alt=""><button type="button" class="xsj-tap" data-xsj="unattach" data-i="${i}">✕</button></span>`
+    : `<span class="xsj-card">${xsjEsc(p && p.name || "附件")}<button type="button" class="xsj-tap" data-xsj="unattach" data-i="${i}">✕</button></span>`).join("");
+  xsjSyncComposer();
+}
+function xsjSetQuote(q) {
+  xsjQuote = q;
+  const chip = xsjEl("xsj-quote-chip"), text = xsjEl("xsj-quote-text");
+  if (chip) chip.hidden = !q;
+  if (text) text.textContent = q ? q.who + "：" + q.text : "";
+}
+/** send() 推她那条消息时调用：小手机里引用了他某句就带上 quoteOf。 */
+function xsjTakeComposerQuote() {
+  if (!xsjQuote || !isPhoneConversation(currentConv())) return {};
+  const q = xsjQuote; xsjSetQuote(null);
+  return { quoteOf: { id: q.id, text: q.text, who: q.who } };
+}
+async function xsjOpen() {
+  if (xsjIsOpen) return true;
+  const cur = currentConv();
+  const phone = phoneConvFor(settings.activeRoleId, true);
+  if (!phone) return false;
+  if (cur && !isPhoneConversation(cur)) {
+    xsjReturnId = !isRoleplayConversation(cur) ? cur.id : ((typeof latestRoleConversation === "function" && latestRoleConversation()?.id) || "");
+    try { localStorage.setItem("jyc_xsj_return", xsjReturnId); } catch (_) {}
+  }
+  if (currentId !== phone.id && !switchConversation(phone.id, false)) return false;
+  xsjIsOpen = true;
+  const layer = xsjEl("xsj-layer");
+  if (layer) layer.hidden = false;
+  document.documentElement.setAttribute("data-xsj", "");
+  xsjLimit = XSJ_RENDER_WINDOW; xsjStick = true; xsjNodes.clear();
+  const list = xsjEl("xsj-list"); if (list) list.replaceChildren();
+  xsjSetQuote(null);
+  xsjApplyLook();
+  xsjRender();
+  xsjRenderAttach();
+  void xsjLoadImages();
+  return true;
+}
+function xsjClose() {
+  if (!xsjIsOpen) return;
+  xsjIsOpen = false;
+  xsjHideOverlays();
+  const box = xsjEl("xsj-input");
+  if (box && document.activeElement === box) box.blur();
+  const layer = xsjEl("xsj-layer"); if (layer) layer.hidden = true;
+  document.documentElement.removeAttribute("data-xsj");
+  const back = conversations.find(c => c && c.id === xsjReturnId && !c.phone)
+    || (typeof latestRoleConversation === "function" ? latestRoleConversation() : null)
+    || conversations.find(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (settings.activeRoleId || ""));
+  if (back) switchConversation(back.id, false);
+  else { const nc = newConversation(); conversations.unshift(nc); switchConversation(nc.id, false); }
+  if (typeof window.__jycSyncAppH === "function") [120, 360].forEach(ms => setTimeout(window.__jycSyncAppH, ms));
+}
+function xsjSend() {
+  const box = xsjEl("xsj-input"), main = $("input");
+  if (!box || !main || !isPhoneConversation(currentConv())) return;
+  const text = box.value.trim();
+  const staged = typeof attachmentStaging !== "undefined" && attachmentStaging.length;
+  if (!text && !pendingAttachments.length && !staged) return;
+  main.value = text;
+  xsjStick = true;
+  let done = false;
+  Promise.resolve(send()).catch(e => console.warn("[xsj send]", e)).finally(() => { done = true; });
+  // send() 读完 #input 才会清空它；清了说明她这句已经进了对话，这边才清（她在等待时又打的字不动）。
+  const t0 = Date.now();
+  const tick = () => {
+    if (main.value === "") { if (box.value.trim() === text) box.value = ""; xsjSyncComposer(); return; }
+    if (done || Date.now() - t0 > 30000) return;
+    setTimeout(tick, 80);
+  };
+  tick();
+}
+function xsjHideOverlays() {
+  ["xsj-menu", "xsj-menu-mask", "xsj-voice", "xsj-sheet-mask"].forEach(id => { const el = xsjEl(id); if (el) el.hidden = true; });
+  xsjMenuMid = "";
+}
+function xsjMessageById(mid) {
+  const conv = currentConv();
+  const list = conv && Array.isArray(conv.messages) ? conv.messages : [];
+  const idx = list.findIndex(m => m && m.id === mid);
+  return idx >= 0 ? { m: list[idx], idx } : null;
+}
+function xsjIsLastTurnReply(m) {
+  const turn = typeof latestReplyTurn === "function" ? latestReplyTurn() : null;
+  return !!(turn && m && m.role === "assistant" && turn.tail.includes(m));
+}
+function xsjShowMenu(row) {
+  const mid = row && row.dataset.mid; if (!mid) return;
+  const hit = xsjMessageById(mid); if (!hit) return;
+  const menu = xsjEl("xsj-menu"), mask = xsjEl("xsj-menu-mask"), layer = xsjEl("xsj-layer");
+  if (!menu || !mask || !layer) return;
+  xsjMenuMid = mid;
+  const busy = typeof replyBusyNow === "function" && replyBusyNow();
+  const items = [["copy", "复制"], ["quote", "引用"], ["delete", "删除"]];
+  if (xsjIsLastTurnReply(hit.m) && !busy) items.push(["regen", "重新生成"]);
+  menu.innerHTML = items.map(([k, label]) => `<button type="button" class="xsj-tap" data-xsj-menu="${k}">${label}</button>`).join("");
+  mask.hidden = false; menu.hidden = false; xsjMenuShownAt = Date.now();
+  const target = row.querySelector(".xsj-bubble, .xsj-img, .xsj-sticker") || row;
+  const r = target.getBoundingClientRect(), lr = layer.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  let top = r.top - lr.top - h - 8;
+  if (top < 60) top = r.bottom - lr.top + 8;
+  let left = r.left - lr.left + r.width / 2 - w / 2;
+  left = Math.max(8, Math.min(lr.width - w - 8, left));
+  menu.style.top = top + "px"; menu.style.left = left + "px";
+}
+async function xsjMenuAction(kind) {
+  const hit = xsjMenuMid ? xsjMessageById(xsjMenuMid) : null;
+  xsjHideOverlays();
+  if (!hit) return;
+  const text = xsjLineText(hit.m);
+  if (kind === "copy") {
+    try { await navigator.clipboard.writeText(text); showToast("已复制"); }
+    catch (_) { showToast("复制失败，请再试一次"); }
+  } else if (kind === "quote") {
+    const who = hit.m.role === "user" ? (settings.userName || "我") : (settings.aiName || "他");
+    xsjSetQuote({ id: hit.m.id, text: text.length > 40 ? text.slice(0, 40) + "…" : text, who });
+    xsjEl("xsj-input")?.focus();
+  } else if (kind === "delete") {
+    deleteMessage(hit.idx);
+  } else if (kind === "regen") {
+    xsjStick = true;
+    try { await regenerate(); } catch (e) { console.warn("[xsj regen]", e); }
+  }
+}
+function xsjShowVoice(row) {
+  const hit = row && row.dataset.mid ? xsjMessageById(row.dataset.mid) : null;
+  if (!hit || !hit.m.innerVoice) return;
+  const box = xsjEl("xsj-voice"), text = xsjEl("xsj-voice-text");
+  if (!box || !text) return;
+  text.textContent = hit.m.innerVoice;
+  box.hidden = false;
+}
+function xsjOpenSheet() {
+  const mask = xsjEl("xsj-sheet-mask"); if (!mask) return;
+  const look = xsjLook();
+  const dark = document.documentElement.getAttribute("data-theme") === "dark";
+  const defaults = dark ? { meBg: "#3eb575", meFg: "#0d0d0d", himBg: "#2c2c2c", himFg: "#e8e8e8" } : XSJ_LOOK_DEFAULTS;
+  mask.querySelectorAll("[data-xsj-look]").forEach(input => {
+    const key = input.dataset.xsjLook;
+    input.value = String(look[key] != null && look[key] !== "" ? look[key] : (key === "radius" ? XSJ_LOOK_DEFAULTS.radius : defaults[key]));
+  });
+  const sw = xsjEl("xsj-swatches");
+  if (sw) sw.innerHTML = XSJ_WALL_COLORS.map(c => `<button type="button" class="xsj-tap${(look.wallColor || "") === c ? " on" : ""}" data-xsj-wall="${c}" style="background:${c}" aria-label="背景 ${c}"></button>`).join("");
+  mask.hidden = false;
+}
+function xsjSetLook(key, value) {
+  if (!settings.xsjLook || typeof settings.xsjLook !== "object") settings.xsjLook = {};
+  if (value === "" || value == null) delete settings.xsjLook[key]; else settings.xsjLook[key] = value;
+  saveSettings();
+  xsjApplyLook();
+}
+/** 图片缩到 maxSide 以内存 IndexedDB（不进 localStorage）。 */
+async function xsjShrinkImage(file, maxSide, quality) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = url; });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const out = canvas.toDataURL("image/jpeg", quality);
+    canvas.width = 1; canvas.height = 1;
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+function xsjLooksLikeImage(file) {
+  return !!file && (/^image\//.test(file.type || "") || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(file.name || ""));
+}
+async function xsjStoreImage(slot, file) {
+  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai", user: "xsj-avatar-user" };
+  if (!keys[slot]) return;
+  if (!xsjLooksLikeImage(file)) { showToast("请选一张图片"); return; }
+  try {
+    const data = await xsjShrinkImage(file, slot === "wall" ? 1600 : 256, slot === "wall" ? 0.84 : 0.88);
+    await dbPut(keys[slot], data);
+    xsjImages[slot] = data;
+    xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender();
+    showToast(slot === "wall" ? "壁纸换好了" : "头像换好了");
+  } catch (e) { console.warn("[xsj image]", e); showToast("这张图读不出来，换一张试试"); }
+}
+async function xsjClearImage(slot) {
+  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai", user: "xsj-avatar-user" };
+  try { await dbDelete(keys[slot]); } catch (_) {}
+  xsjImages[slot] = "";
+  xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender();
+}
+function xsjFlash(mid) {
+  const list = xsjEl("xsj-list"); if (!list || !mid) return;
+  let row = list.querySelector(`.xsj-row[data-mid="${CSS.escape(mid)}"]`);
+  if (!row) {
+    const conv = currentConv();
+    const idx = (conv?.messages || []).findIndex(m => m && m.id === mid);
+    if (idx < 0) return;
+    xsjLimit = Math.max(xsjLimit, conv.messages.length - idx + 10);
+    xsjRender();
+    row = list.querySelector(`.xsj-row[data-mid="${CSS.escape(mid)}"]`);
+    if (!row) return;
+  }
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  row.classList.add("xsj-flash"); setTimeout(() => row.classList.remove("xsj-flash"), 1400);
+}
+function xsjInit() {
+  const layer = xsjEl("xsj-layer");
+  if (!layer || layer._xsjReady) return;
+  layer._xsjReady = true;
+  const list = xsjEl("xsj-list"), box = xsjEl("xsj-input");
+  layer.addEventListener("click", (e) => {
+    const t = e.target;
+    const act = t.closest && t.closest("[data-xsj]")?.dataset.xsj;
+    if (t.closest && t.closest("[data-xsj-menu]")) { void xsjMenuAction(t.closest("[data-xsj-menu]").dataset.xsjMenu); return; }
+    if (t.closest && t.closest("[data-xsj-wall]")) { xsjSetLook("wallColor", t.closest("[data-xsj-wall]").dataset.xsjWall); xsjOpenSheet(); return; }
+    if (t.id === "xsj-menu-mask") { if (Date.now() - xsjMenuShownAt > 450) xsjHideOverlays(); return; }   // 长按松手那一下落在遮罩上，别马上关
+    if (t.closest && t.closest("#xsj-voice")) { xsjHideOverlays(); return; }
+    if (t.id === "xsj-sheet-mask") { xsjHideOverlays(); return; }
+    if (act === "back") { xsjClose(); return; }
+    if (act === "look") { xsjOpenSheet(); return; }
+    if (act === "look-close") { xsjHideOverlays(); return; }
+    if (act === "look-reset") { ["meBg", "meFg", "himBg", "himFg", "radius"].forEach(k => { if (settings.xsjLook) delete settings.xsjLook[k]; }); saveSettings(); xsjApplyLook(); xsjOpenSheet(); return; }
+    if (act === "send") { xsjSend(); return; }
+    if (act === "plus") { const f = xsjEl("xsj-file"); if (f) { f.value = ""; f.click(); } return; }
+    if (act === "unquote") { xsjSetQuote(null); return; }
+    if (act === "unattach") { const i = Number(t.closest("[data-xsj]").dataset.i); if (Number.isInteger(i)) { pendingAttachments.splice(i, 1); renderAttachPreview(); } return; }
+    if (act === "more") { xsjLimit += XSJ_RENDER_WINDOW; xsjRender(); return; }
+    if (act === "wall-pick" || act === "av-pick-ai" || act === "av-pick-user") {
+      xsjImgTarget = act === "wall-pick" ? "wall" : act === "av-pick-ai" ? "ai" : "user";
+      const f = xsjEl("xsj-img-file"); if (f) { f.value = ""; f.click(); } return;
+    }
+    if (act === "wall-clear") { void xsjClearImage("wall"); xsjSetLook("wallColor", ""); xsjOpenSheet(); return; }
+    if (act === "av-clear-ai") { void xsjClearImage("ai"); return; }
+    if (act === "av-clear-user") { void xsjClearImage("user"); return; }
+    if (xsjPressFired) { xsjPressFired = false; return; }
+    const voiceBtn = t.closest && t.closest("[data-xsj-voice]");
+    if (voiceBtn) { xsjShowVoice(voiceBtn.closest(".xsj-row")); return; }
+    const img = t.closest && t.closest(".xsj-img");
+    if (img) {
+      const hit = xsjMessageById(img.closest(".xsj-row")?.dataset.mid || "");
+      const imgs = hit && Array.isArray(hit.m.content) ? hit.m.content.filter(p => p && p.type === "image" && (p.dataUrl || p.previewDataUrl)) : [];
+      if (imgs.length && typeof openImageGallery === "function") openImageGallery(imgs, Number(img.dataset.xsjImg) || 0);
+      return;
+    }
+    const quote = t.closest && t.closest("[data-xsj-quote]");
+    if (quote) { xsjFlash(quote.dataset.xsjQuote); return; }
+    if (list && list.contains(t) && box && document.activeElement === box) box.blur();
+  });
+  // 长按气泡 → 小菜单（复制 / 引用 / 删除 / 重新生成）
+  const cancelPress = () => { clearTimeout(xsjPressTimer); xsjPressTimer = 0; };
+  let pressStart = null;
+  list.addEventListener("pointerdown", (e) => {
+    const target = e.target.closest && e.target.closest(".xsj-bubble, .xsj-img, .xsj-sticker");
+    if (!target) return;
+    pressStart = { x: e.clientX, y: e.clientY };
+    xsjPressFired = false;
+    cancelPress();
+    xsjPressTimer = setTimeout(() => { xsjPressTimer = 0; xsjPressFired = true; xsjShowMenu(target.closest(".xsj-row")); }, 460);
+  }, { passive: true });
+  list.addEventListener("pointermove", (e) => { if (pressStart && Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y) > 10) cancelPress(); }, { passive: true });
+  list.addEventListener("pointerup", cancelPress, { passive: true });
+  list.addEventListener("pointercancel", cancelPress, { passive: true });
+  list.addEventListener("scroll", cancelPress, { passive: true });
+  list.addEventListener("contextmenu", (e) => {
+    const target = e.target.closest && e.target.closest(".xsj-bubble, .xsj-img, .xsj-sticker");
+    if (!target) return;
+    e.preventDefault();
+    if (!xsjPressFired) xsjShowMenu(target.closest(".xsj-row"));
+  });
+  box.addEventListener("input", xsjSyncComposer);
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+    e.preventDefault(); xsjSend();
+  });
+  box.addEventListener("focus", () => {
+    // 键盘弹起：层随 --app-h 变矮；在底部就跟到底部
+    const near = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+    if (near) [120, 360, 650].forEach(ms => setTimeout(() => { list.scrollTop = list.scrollHeight; }, ms));
+  });
+  xsjEl("xsj-file").addEventListener("change", (e) => {
+    const files = [...(e.target.files || [])];
+    const images = files.filter(xsjLooksLikeImage);
+    if (files.length && !images.length) showToast("小手机里只能发图片");
+    images.forEach(file => { try { stageImageFile(file); } catch (err) { console.warn(err); } });
+  });
+  xsjEl("xsj-img-file").addEventListener("change", (e) => {
+    const file = (e.target.files || [])[0];
+    if (file && xsjImgTarget) void xsjStoreImage(xsjImgTarget, file);
+  });
+  layer.querySelectorAll("[data-xsj-look]").forEach(input => {
+    input.addEventListener("input", () => {
+      const key = input.dataset.xsjLook;
+      xsjSetLook(key, key === "radius" ? Number(input.value) : input.value);
+    });
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && xsjIsOpen) { const anyOverlay = ["xsj-menu", "xsj-voice", "xsj-sheet-mask"].some(id => xsjEl(id) && !xsjEl(id).hidden); if (anyOverlay) xsjHideOverlays(); else xsjClose(); } });
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.JYCPhone = {
+    open: () => { xsjInit(); return xsjOpen(); },
+    close: () => xsjClose(),
+    isOpen: () => xsjIsOpen,
+  };
+  window.addEventListener("jyc:phone-open", () => { window.JYCPhone.open(); });
+}
+/* xiaoshouji:end */
 // Some OpenAI-compatible models expose a temperature setting in their API shape,
 // but only accept one fixed value. Moonshot's Kimi K2 family currently requires
 // temperature=1 (including kimi-k2.7-code), so adapt the outgoing request without
@@ -14752,6 +15446,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       systemText = systemText ? systemText + "\n\n" + boundedMemory.stableText : boundedMemory.stableText;
     addTurnContext(boundedMemory.turnText);
   }
+  // 1.0.116 小手机 ↔ 主聊天：互相带最近 24 小时的一小段（带时间，只进本轮背景，不进存储/压缩）
+  if (!rpProject && !(guestTurn && typeof isGuestId === "function" && isGuestId(guestTurn.speakerId)) && typeof xsjCrossContextNote === "function") {
+    try { addTurnContext(xsjCrossContextNote(currentConv(), conversations, Date.now(), { returnId: typeof xsjReturnId !== "undefined" ? xsjReturnId : "" })); }
+    catch (error) { console.warn("[xsj] cross context skipped", error); }
+  }
   const memSaveNote = backstageMode
     ? "【剧场暂停】本轮是后台本体对话，不写入剧情记忆，也不要输出任何剧情记忆标记。"
     : isRoleplayConversation()
@@ -14857,7 +15556,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     if (filmNote) systemText = systemText ? systemText + "\n\n" + filmNote : filmNote;
   }
   // v359 他自己点歌：只在主聊天、歌单非空且开关开着时附上歌单
-  if (!rpProject && settings.songPickEnabled !== false) {
+  if (!rpProject && settings.songPickEnabled !== false && currentConv()?.phone !== true) {
     let songPickNote = "";
     try { songPickNote = window.JYCMusic?.songPickNote?.() || ""; } catch (_) { songPickNote = ""; }
     if (songPickNote) systemText = systemText ? systemText + "\n\n" + songPickNote : songPickNote;
@@ -20844,6 +21543,7 @@ function stageTextFile(file) {
 }
 function renderAttachPreview() {
   if (typeof syncSendButtonMode === "function") setTimeout(syncSendButtonMode, 0);
+  if (typeof xsjRenderAttach === "function") setTimeout(xsjRenderAttach, 0);
   const box = $("attach-preview");
   box.innerHTML = "";
   box.style.display = pendingAttachments.length ? "flex" : "none";
@@ -21172,6 +21872,7 @@ async function revealSegments(segments, baseMsg, insertAt = null) {
       if (Array.isArray(baseMsg.present)) msg.present = baseMsg.present.slice();
     }
     if (seg.quoteOf) msg.quoteOf = seg.quoteOf;
+    if (i === 0 && baseMsg.innerVoice) msg.innerVoice = baseMsg.innerVoice;   // 1.0.116 心声挂在这一轮第一条
     if (pos !== null && pos <= messages.length) { messages.splice(pos, 0, msg); pos++; }
     else messages.push(msg);
     lastMsg = msg;
@@ -21212,7 +21913,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.115";
+const APP_VERSION = "1.0.116";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -21343,7 +22044,7 @@ function importBackup(file) {
     if (!settings.providers.find(p => p.id === settings.activeProviderId))
       settings.activeProviderId = settings.providers[0].id;
     mirrorActiveToFlat();
-    currentId = conversations[0].id;
+    currentId = (conversations.find(c => c.phone !== true) || conversations[0]).id;
     messages = currentConv().messages;
     conversations.forEach(conv => {
       if (!settings.providers.find(p => p.id === conv.providerId)) conv.providerId = settings.activeProviderId;
@@ -21628,6 +22329,7 @@ async function send(opts) {
     ...(guestPresentNow.length ? { present: guestPresentNow } : {}),
     ...(agencyGate.appeal ? { pauseAppeal: true } : {}), ...(opts && opts.roomAskId ? { roomAskId: opts.roomAskId } : {}),
     ...(rpReplyMemberIds.length ? { rpReplyMemberIds } : {}),
+    ...(!directParts && typeof xsjTakeComposerQuote === "function" ? xsjTakeComposerQuote() : {}),
     ...(!text && rpReplyMemberIds.length && !pendingAttachments.length ? { rpMentionOnly: true } : {}) });
   if (!directParts) {
     pendingAttachments = []; renderAttachPreview();
@@ -22746,7 +23448,7 @@ async function generateReply() {
   if (roleplayGroupRun || abortController || replyBooting) return;
   const conv = currentConv();
   // v393 客人：主聊天有在场客人时每人单独请求；没有客人时照旧。
-  if (conv && !isRoleplayConversation(conv) && typeof guestGroupActive === "function" && guestGroupActive(selfCardRoleFor(conv), conv)) return generateGuestGroupReply(conv);
+  if (conv && !isRoleplayConversation(conv) && conv.phone !== true && typeof guestGroupActive === "function" && guestGroupActive(selfCardRoleFor(conv), conv)) return generateGuestGroupReply(conv);
   if (!isRoleplayConversation(conv) || !conv.rpProject?.groupEnabled) return generateSingleReply(null, null, null, { queueable });
   const project = normalizedRoleplayProject(conv.rpProject, conv);
   const latestUser = [...messages].reverse().find(message => message.role === "user" && !message._summary);
@@ -22904,6 +23606,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (typeof stripSelfCardTags === "function") assistantMsg.content = stripSelfCardTags(assistantMsg.content, true).trim();
     if (typeof stripSongPickTags === "function") assistantMsg.content = stripSongPickTags(assistantMsg.content, true).trim();
     if (typeof stripImageMemoTags === "function") assistantMsg.content = stripImageMemoTags(assistantMsg.content, true).trim();
+    if (typeof stripInnerVoiceTags === "function") assistantMsg.content = stripInnerVoiceTags(assistantMsg.content, true).trim();
     assistantMsg.content = stripRoleplaySpeakerMarker(assistantMsg.content);
     if (!replyProject && !guestTurn && typeof stripReplyQuoteTags === "function") assistantMsg.content = stripReplyQuoteTags(assistantMsg.content, false).trim();
   };
@@ -23114,7 +23817,14 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       const memoPart = memoResult.memo ? imageMemoTarget(replyMessages.slice(0, Math.max(0, replyMessages.indexOf(assistantMsg)))) : null;
       if (memoPart) { memoPart.memo = memoResult.memo; saveConversations(); }
     }
-    const songPickTitle = !independent && !replyProject && !backstageMode && settings.songPickEnabled !== false ? songPickResult.title : "";
+    const songPickTitle = !independent && !replyProject && !backstageMode && settings.songPickEnabled !== false && !(replyConv && replyConv.phone === true) ? songPickResult.title : "";
+    // 1.0.116 心声：只在小手机里存（这一轮第一条消息的 innerVoice），别处只剥掉标记
+    if (typeof extractInnerVoice === "function") {
+      const voiceResult = extractInnerVoice(assistantMsg.content);
+      assistantMsg.content = voiceResult.text;
+      if (typeof assistantMsg.reasoning === "string") assistantMsg.reasoning = stripInnerVoiceTags(assistantMsg.reasoning);
+      if (voiceResult.voice && !replyProject && !guestTurn && !speaker && isPhoneConversation(replyConv)) assistantMsg.innerVoice = voiceResult.voice;
+    }
     // v379 他的小天地：读 [暂停]/[继续]/[隐私室]/[分享]/[状态]，正文一律剥掉；只有主聊天才真的改状态
     if (typeof applyAgencyReply === "function") assistantMsg.content = applyAgencyReply(assistantMsg.content, replyConv, !independent && !replyProject && !backstageMode);
     if (typeof assistantMsg.reasoning === "string" && typeof stripAgencyTags === "function") assistantMsg.reasoning = stripAgencyTags(assistantMsg.reasoning);
@@ -23409,6 +24119,7 @@ function switchReplyVariant(direction) {
 function appendLastMessageFast() {
   try {
     const box = $("messages"), i = messages.length - 1;
+    if (typeof xsjScheduleRender === "function") xsjScheduleRender();
     if (i < 1 || !box.querySelector(`:scope > [data-idx="${i - 1}"]`)) return false;
     box.querySelectorAll('.msg-act[aria-label="重新生成回复"], .msg-act.rp-continue-act').forEach(b => b.remove());
     const m = messages[i];
@@ -23482,6 +24193,7 @@ function syncSendButtonMode() {
 function setSending(on) {
   sendingUi = !!on;
   syncSendButtonMode();
+  if (typeof xsjSyncTyping === "function") xsjSyncTyping();   // 1.0.116 小手机顶栏「对方正在输入…」
 }
 
 // ---------- Theme ----------
@@ -27851,7 +28563,7 @@ if ("serviceWorker" in navigator) {
   document.addEventListener("focusin", (e) => {
     const el = e.target;
     if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement)) return;
-    if (!el.closest || !el.closest(".settings-inner")) return;
+    if (!el.closest || !(el.closest(".settings-inner") || el.closest(".xsj-sheet"))) return;
     clearTimeout(timer);
     const reveal = () => { if (document.activeElement === el) el.scrollIntoView({ block: "center", behavior: "smooth" }); };
     timer = setTimeout(reveal, 320);
@@ -27863,7 +28575,7 @@ if ("serviceWorker" in navigator) {
 /* iOS PWA "needs two taps" fix for send / regenerate / message actions:
    fire on a clean touch tap (pointerup) and swallow the late native click. */
 (function () {
-  const SEL = "#send-btn, .msg-act, .song-pick-chip, .self-card-chip, #self-card-open, #self-card-close, .album-lock-tile, #agency-open, #agency-close, #agency-status-bar, .agency-room-ask, .agency-room-title, .self-card-expand, .self-card-restore, #plus-menu button[data-act=\"location\"], #plus-menu button[data-act=\"assist\"], #guest-close, #guest-panel button, #global-prompt-add";
+  const SEL = "#send-btn, .xsj-tap, .msg-act, .song-pick-chip, .self-card-chip, #self-card-open, #self-card-close, .album-lock-tile, #agency-open, #agency-close, #agency-status-bar, .agency-room-ask, .agency-room-title, .self-card-expand, .self-card-restore, #plus-menu button[data-act=\"location\"], #plus-menu button[data-act=\"assist\"], #guest-close, #guest-panel button, #global-prompt-add";
   let start = null, suppressEl = null, suppressUntil = 0, synth = false, tapX = 0, tapY = 0;
   const hit = (e) => e.target && e.target.closest ? e.target.closest(SEL) : null;
   document.addEventListener("pointerdown", (e) => {

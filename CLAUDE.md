@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## 2026-12-17｜小手机 + 心声（1.0.116，sw v517）
+- 她嫌 1.0.115 主聊天「微信模式」不像微信（每条头像+名字+时间+•••，还引用她刚发的那句）。改成独立「小手机」：主页卡片 data-dashboard-action="phone" → `jyc:phone-open` → JYCPhone.open()。全屏层 #xsj-layer（z 1004，无裸 header，`html[data-kb] .xsj-layer { bottom:auto; height: var(--app-h) }`，只有顶栏/输入栏 blur）。
+- 数据：小手机 = 普通主聊天对话 conv.phone=true（每角色一条），所以 send/stream/排队/已读/重新生成/记忆提炼/人物档案/约定都复用；renderMessages / appendLastMessageFast 开头 xsjScheduleRender()，setSending → xsjSyncTyping（顶栏「对方正在输入…」，正在打的那条 inFlight 不显示），renderAttachPreview → xsjRenderAttach。privateRoleConvs、applyRole 排除 phone；开机若 currentId 是 phone 回主聊天；整包恢复不落到 phone。
+- 排版：他左她右，每条都有头像、没有名字和逐条时间，>5 分钟才插居中时间；只画最新 60 条 +「加载更早」；节点按 id+签名复用。长按（460ms，contextmenu 也行）→ 复制/引用/删除/重新生成（只他最后一轮）。她「已读」灰字在她气泡下；引用框在气泡下，点了跳过去。输入框有字/有图才出「发送」，否则「＋」选图（file input 无 accept，代码里过滤，走 stageImageFile）；发送时把字塞进 #input 调 send()，等 #input 被清空才清小手机输入框；不收键盘。
+- 提示词：isWechatMode = conv.phone（旧 wechatMode 失效，••• 里开关删了）；【引用回复】改成「很少用，只发一条/回最新那句绝对不引用」，代码 replyQuoteCandidates 只取她自他上次回复以来那一串、去掉最新一条、不足两条为空；innerVoiceNote() 只在小手机。songPick 提示和客人在小手机关。
+- 记忆互通：streamChatOnce 在记忆块之后 addTurnContext(xsjCrossContextNote(...))：对面最近 24h、≤20 条、每条 ≤120 字、总长 ~2600，带「M月D日 HH:MM 谁：…」和「那边最后一条/这边最新一条」时间；不进存储/压缩/system。
+- 心声：generateSingleReply 在点歌之后 extractInnerVoice（取最后一个 [心声:]/【心声：】，≤80 字），只在小手机且本人回复时存 assistantMsg.innerVoice；revealSegments 挂到第一段。bubbleHtml（含流式半截）、messageText、sendContent、cleanPartialReply 都 stripInnerVoiceTags。头像 .has-voice 小白点，点了 #xsj-voice 卡片。
+- 自定义 ⚙：settings.xsjLook {meBg, meFg, himBg, himFg, radius, wallColor}；壁纸 ≤1600px、头像 256px JPEG 存 IndexedDB（dbPut）。
+- 回归 scripts/xiaoshouji-regression.mjs（59 项）；queue-quote-regression 随改（wechatMode→phone、开关已删）。WebKit：/workspace/work/perf-wk/xsj.mjs dist（WebKit 启动时那条 "The operation is insecure" 是测试桩环境里的，和本次无关）。**未真机验证**。
+
 ## 2026-12-17｜他回复中也能发 + 引用回复 + 微信模式（1.0.115，sw v516）
 - 只动主聊天（剧场/幕后/客人轮/一起看/重新生成/传感器都不变）。send() 发起的回复才可被插话：generateReply 读 queueableReplyStart → generateSingleReply(…, { queueable })，建 mainReplyRun {convId, messages, assistantMsg, queued}。
 - 她在他回复中发：send() 照常处理附件/清输入框/appendLastMessageFast（流式那一行现在有 data-idx，所以不整片重绘、不打断流），消息标 queuedReply 并进 WeakSet queuedReplyMessages；buildApiHistoryWindow 跳过它们（工具回合重建请求也不漏）。不发新请求。

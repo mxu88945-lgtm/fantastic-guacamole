@@ -2,8 +2,14 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-17 16:30 CST，Hark 写）
-- 线上版本：**1.0.115**（sw v516）。1.0.115（只主聊天）：①他回复中她也能发——她的话立刻出气泡、标 queuedReply，这一轮请求不带（buildApiHistoryWindow 跳过 queuedReplyMessages），他说完（没中止/没出错）自动再回一轮；他的分条按位置插回原处，她插的话留在下面。输入框有字时发送键是「发送」，空着是「停止」。②他可在一条开头写 `[引用:她那句前几个字]`，匹配她最近 10 条 → assistant 消息存 quoteOf {id,text}，气泡顶上一条小引用条（点了跳到她那句）。③每个对话一个「微信模式」开关：顶栏 ••• → 微信模式（开/关，存 conv.wechatMode，默认关）。开：只发短消息、强制 [next] 分条和气泡布局，【已读不回】和【引用回复】提示只在这时注入；关：小说模式，提示不注入，漏出来的 [引用:]/[已读] 照样剥掉。回归 scripts/queue-quote-regression.mjs，WebKit 实跑脚本 /workspace/work/perf-wk/gq-queue.mjs。未真机。
+## 当前状态（2026-12-17 17:30 CST，Hark 写）
+- 线上版本：**1.0.116**（sw v517）。1.0.116「小手机」：主页卡片「小手机」→ 全屏微信式聊天（同一个顾祁砚）。实现：每个角色一条普通主聊天对话 `conv.phone = true`（phoneConvFor，放在 conversations 末尾），进入时 switchConversation 到它、退出时回到进来前的主聊天（localStorage `jyc_xsj_return`）；发送/流式/插话排队/已读/重新生成/记忆提炼全用主聊天那套，#messages 照常在下面画（被层盖住），层自己按微信排版重画（index.html `xiaoshouji:start/end` 段，样式 src/xiaoshouji.css）。privateRoleConvs / applyRole 排除它（不进侧栏、主动消息、兜底）；冷启动停在它上面会回主聊天。
+  - 记忆互通：长期记忆/人物档案/约定是同一个角色的同一份，提炼器照常扫小手机这条（切窗口时会补提炼离开的那条）。另外每轮本轮背景里带对面最近 24 小时最多 20 条（每条截 120 字、带绝对时间、注明哪边最后）：主聊天带「【你们刚才在微信（小手机）上聊的】」，小手机带「【你们刚才在主聊天里聊的（不是微信）】」（xsjCrossContextNote）。只进请求副本，不存、不进压缩。
+  - 微信模式只在小手机（isWechatMode = conv.phone）；主聊天 ••• 里 1.0.115 的「微信模式」开关已删，旧 conv.wechatMode 不再生效。引用收紧：她自他上次回复后只发了一条 → 不能引用；她最新那句不能引用；只能引用这一串里较早的（replyQuoteCandidates + xsjUserRunBefore）。她长按「引用」他的话 → 她那条带 quoteOf，发给模型时前面一行「引用 …：…」。
+  - 心声：小手机里他每轮末尾写 `[心声:…]`，存进这一轮第一条的 `msg.innerVoice`，正文/记忆/发回模型都剥掉；有心声的那条头像右上角一个小白点，点头像弹卡片，点任何地方关。
+  - 自定义（⚙）：她/他气泡色、文字色、圆角（settings.xsjLook），6 个纯色背景，壁纸图和两边头像存 IndexedDB（xsj-wallpaper / xsj-avatar-ai / xsj-avatar-user）。客人、点歌提示在小手机里关；剧场/电影卡本来就不在主聊天。
+  - 回归 scripts/xiaoshouji-regression.mjs；WebKit 实跑 /workspace/work/perf-wk/xsj.mjs（截图 xiaoshouji.png / -menu / -sheet）。**未真机**。已知：在小手机里他还在打字时点返回会中断这一轮（同主聊天切窗口）。
+- 1.0.115（只主聊天）：他回复中她也能发（queuedReply）+ `[引用:…]`；微信模式开关 1.0.116 起移到小手机。回归 scripts/queue-quote-regression.mjs。
 - 1.0.114：已读不回（readNoReply），1.0.115 起提示只在微信模式里。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
 - 1.0.113：她中午说的「气泡磨砂」= **她自己发的那条（右边 .msg.user .bubble）**，不是他的对白框。他的山河对白框已还原回 1.0.108 贴图框；她的气泡改半透磨砂（--sh-user-frost，blur 只给最近 16 条）。她说「气泡」时先确认是哪一边。未真机。
 - 1.0.112 提交带了注入后的 index.html，已 --strip。提交前务必跑 `python3 scripts/inject-weather-time.py --strip index.html`。

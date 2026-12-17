@@ -25,8 +25,8 @@ function constLine(name) {
 }
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.115"', 'APP_VERSION must be 1.0.115')
-ok(sw.includes('const CACHE = "role-chat-cache-v516"'), 'sw cache must be v516')
+has('const APP_VERSION = "1.0.116"', 'APP_VERSION must be 1.0.115')
+ok(sw.includes('const CACHE = "role-chat-cache-v517"'), 'sw cache must be v516')
 
 // ---------- prompt notes: 微信模式 only ----------
 {
@@ -34,21 +34,22 @@ ok(sw.includes('const CACHE = "role-chat-cache-v516"'), 'sw cache must be v516')
   vm.runInContext(`
     function isRoleplayConversation(c) { return c?.space === "roleplay"; }
     function currentConv() { return conv; }
+    function innerVoiceNote() { return "【心声】"; }
     ${fn('isWechatMode')}
     ${fn('chatStyleNote')}
   `, ctx)
-  ctx.conv = { id: 'a', wechatMode: true }
+  ctx.conv = { id: 'a', phone: true }
   let note = vm.runInContext('chatStyleNote()', ctx)
   ok(note.includes('【微信模式') && note.includes('[next]') && note.includes('不写旁白') && note.includes('*…*'), 'wechat note must forbid narration and teach [next]')
   ok(note.includes('【已读不回】') && note.includes('[已读]'), 'wechat mode keeps the 1.0.114 已读 note')
   ok(note.includes('【引用回复】') && note.includes('[引用:'), 'wechat mode teaches the quote tag')
-  ctx.conv = { id: 'b' }
+  ctx.conv = { id: 'b', wechatMode: true }   // 1.0.116：旧的 wechatMode 开关不再生效
   note = vm.runInContext('chatStyleNote()', ctx)
   ok(!note.includes('已读') && !note.includes('引用') && !note.includes('微信模式'), 'novel mode must not inject 已读/引用 notes')
   ctx.settings.multiBubble = true
   note = vm.runInContext('chatStyleNote()', ctx)
   ok(note.includes('【聊天风格·高优先级】') && !note.includes('已读') && !note.includes('引用'), 'novel mode with global multiBubble keeps the old style note only')
-  ctx.conv = { id: 'r', space: 'roleplay', wechatMode: true }
+  ctx.conv = { id: 'r', space: 'roleplay', phone: true }
   ok(vm.runInContext('isWechatMode()', ctx) === false, 'roleplay conversations never count as wechat mode')
 }
 
@@ -63,6 +64,7 @@ ok(sw.includes('const CACHE = "role-chat-cache-v516"'), 'sw cache must be v516')
     ${constLine('REPLY_QUOTE_TAG')}
     ${constLine('REPLY_QUOTE_PARTIAL')}
     ${fn('quoteNorm')}
+    ${fn('xsjUserRunBefore')}
     ${fn('replyQuoteCandidates')}
     ${fn('matchReplyQuote')}
     ${fn('extractReplyQuote')}
@@ -214,10 +216,9 @@ has('quoteOf: m.role === "assistant" && !isRoleplayConversation() ? m.quoteOf ||
 has('return stickerParts + thinkHtml + quoteHtml + textHtml;', 'bubble renders the quote strip above his text')
 has('text = stripReplyQuoteTags(text, !!streaming);', 'streaming display hides the quote tag')
 has('else if ((abortController || replyBooting) && canQueueDuringReply() && composerHasContent()) send();', 'send button sends while he replies when the composer has content')
-has('<button data-hact="wechat" id="header-wechat">', '微信模式 toggle lives in the header ••• menu')
-has('else if (a === "wechat") toggleWechatMode();', 'header menu wires the toggle')
-const toggle = fn('toggleWechatMode')
-ok(toggle.includes('conv.wechatMode = !conv.wechatMode;') && toggle.includes('saveConversations();') && toggle.includes('isRoleplayConversation(conv)'), 'toggle is per conversation, persisted, main chat only')
+// 1.0.116：主聊天 ••• 里的微信模式开关移除（小手机替代）；旧代码路径留着但不再生效
+ok(!html.includes('<button data-hact="wechat" id="header-wechat">'), '微信模式 toggle is removed from the header ••• menu')
+has('conv.phone === true', 'wechat mode now means the 小手机 conversation')
 ok(!/\.msg-quote-strip[^}]*backdrop-filter/.test(html), 'quote strip must not add per-message backdrop-filter (iOS)')
 
 console.log(`queue/quote/wechat regression: ${checks} checks passed`)
