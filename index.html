@@ -1290,6 +1290,7 @@
   .msg .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .msg .name { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
   .msg .msg-time { margin-left: 7px; font-size: 11px; opacity: .7; }
+  .msg.user .msg-read-mark { align-self: flex-end; margin: 3px 6px 0 auto; font-size: 11px; line-height: 1.2; color: var(--muted, #8a8a8a); opacity: .75; text-align: right; width: 100%; }
   /* WeChat-style: assistant left, user right */
   .msg.user { flex-direction: row-reverse; }
   .msg.user .body { align-items: flex-end; }
@@ -8247,6 +8248,7 @@ function renderMessages() {
       filmId: m.role === "assistant" && isRoleplayConversation() ? (m.id || "") : undefined,
       plotImages: m.role === "assistant" && Array.isArray(m.plotImages) ? m.plotImages : undefined,
       selfCardEdit: m.role === "assistant" && !isRoleplayConversation() ? m.selfCardEdit : "",
+      readNoReply: m.role === "user" && !!m.readNoReply,
     });
     el.dataset.idx = i;
     if (m.id) el.dataset.mid = m.id;
@@ -9733,6 +9735,8 @@ function makeMsgEl(role, content, opts) {
     collapseMsgActionBar(bar, messageIndex);
     container.appendChild(bar);
   }
+  // 1.0.114 已读不回：他看过、觉得不用回时，她那条下面只留一个小小的「已读」
+  if (role === "user" && opts.readNoReply) el.insertAdjacentHTML("beforeend", '<div class="msg-read-mark">已读</div>');
   return el;
 }
 // v385：消息底部照惟境——平时只露 •••（加 ▶ 和时间），点开才出一排文字按钮；再点 ••• 或点别处收起。
@@ -13001,6 +13005,7 @@ function chatStyleNote() {
   if (settings.multiBubble) {
     parts.push("【聊天风格·高优先级】像手机微信真人聊天：每条通常一句、最多两句；多说时用 `[next]` 分成 1～4 条。语气口语自然。除非 ta 明确要求沉浸式角色扮演，否则禁写旁白及动作、神态、环境描写，禁用 *…* 或括号包动作。");
   }
+  parts.push("【已读不回】ta 只回了「好」「嗯」「行」「明白了」这类收尾的话、你也确实没什么要补的时候，可以不回：整条只写 `[已读]`，别的什么都不写。ta 问了问题、在说心事、情绪不好、或在等你回应时，一定要好好回，不许用。别连着两次都不回。");
   if (settings.aiSticker) {
     parts.push("【主动表情】只有在情绪上自然想到时，才单独发 `[表情包:情绪]`；不设固定频率，不要嵌在句中，发出后也不要解释图片内容。");
   }
@@ -21108,7 +21113,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.113";
+const APP_VERSION = "1.0.114";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -23075,6 +23080,17 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
         if (giftResult.text) assistantMsg.content.push({ type: "text", text: giftResult.text });
         window.dispatchEvent(new CustomEvent("jyc:gifts-updated"));
       }
+      readSkip: {
+      // 1.0.114 已读不回：整条只有 [已读] 时不出气泡，只给她那条标「已读」
+      if (!replyProject && !backstageMode && !guestTurn && typeof assistantMsg.content === "string"
+        && /^\s*\[\s*已读\s*\]\s*$/.test(assistantMsg.content) && messages[messages.length - 1] === assistantMsg) {
+        messages.pop(); el.remove();
+        const lastUser = [...messages].reverse().find(m => m.role === "user");
+        if (lastUser) lastUser.readNoReply = true;
+        saveConversations(); renderMessages();
+        replied = true;
+        break readSkip;
+      }
       // Texting like a real person: split the finished reply into multiple bubbles
       // and standalone stickers, then reveal them one at a time.
       const segs = !giftResult?.gift && !isRoleplayConversation() && (settings.multiBubble || settings.aiSticker)
@@ -23121,6 +23137,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       remRes.reminders.forEach(r => addReminderMessage(r.text, r.mins));
       if (remRes.reminders.length) startReminderTimer();
       replied = true;
+      }
     }
     }
     if (guestTurn && !guestSpeaking && replied) {

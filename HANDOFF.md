@@ -3,7 +3,7 @@
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
 ## 当前状态（2026-12-16 17:06 CST，Hark 写）
-- 线上版本：**1.0.113**（74e8328，sw v514）。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
+- 线上版本：**1.0.114**（sw v515）。1.0.114：已读不回——主聊天里她只说「好」「嗯」时他可回 `[已读]`，不出气泡，她那条下面标「已读」（readNoReply）。。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
 - 1.0.113：她中午说的「气泡磨砂」= **她自己发的那条（右边 .msg.user .bubble）**，不是他的对白框。他的山河对白框已还原回 1.0.108 贴图框；她的气泡改半透磨砂（--sh-user-frost，blur 只给最近 16 条）。她说「气泡」时先确认是哪一边。未真机。
 - 1.0.112 提交带了注入后的 index.html，已 --strip。提交前务必跑 `python3 scripts/inject-weather-time.py --strip index.html`。
 - 未真机测：1.0.111 语音；更早的见 CLAUDE.md。
