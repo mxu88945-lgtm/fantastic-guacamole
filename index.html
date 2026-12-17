@@ -1290,6 +1290,12 @@
   .msg .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .msg .name { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
   .msg .msg-time { margin-left: 7px; font-size: 11px; opacity: .7; }
+  /* 1.0.115 他引用她的某句：气泡顶上一条小引用（无 blur） */
+  .msg-quote-strip { display: block; width: fit-content; width: -webkit-fit-content; margin: 0 0 6px; box-sizing: border-box; padding: 3px 8px; border-left: 2px solid var(--accent, #999); border-radius: 4px;
+    background: rgba(127,127,127,.10); color: var(--text-dim, #888); font-size: 12px; line-height: 1.45; cursor: pointer;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .header-menu-switch { margin-left: auto; font-size: 11px; color: var(--text-dim); padding: 1px 7px; border-radius: 999px; background: var(--item-active); }
+  .header-menu-switch.on { color: var(--accent); }
   .msg.user .msg-read-mark { align-self: flex-end; margin: 3px 6px 0 auto; font-size: 11px; line-height: 1.2; color: var(--muted, #8a8a8a); opacity: .75; text-align: right; width: 100%; }
   /* WeChat-style: assistant left, user right */
   .msg.user { flex-direction: row-reverse; }
@@ -3130,6 +3136,7 @@
           <button data-hact="rp-group" id="header-rp-group" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M17 5a3 3 0 0 1 0 6M18 15a5 5 0 0 1 3 5"/></svg>群聊与剧情记忆</button>
           <button data-hact="rp-notes" id="header-rp-notes" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h11a2 2 0 0 1 2 2v16l-4-2-4 2-4-2-3 2V5a2 2 0 0 1 2-2Z"/><path d="M9 8h6M9 12h4"/></svg>幕后手记<span class="header-menu-count" id="rp-notes-count"></span></button>
           <button data-hact="rp" id="header-rp-settings" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>情景与角色资料</button>
+          <button data-hact="wechat" id="header-wechat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4Z"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg>微信模式<span class="header-menu-switch" id="wechat-mode-state">关</span></button>
           <button data-hact="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6l2 3h8v13H4Z"/><path d="M8 12h8M8 16h5"/></svg>本对话资料<span class="header-menu-count" id="conversation-files-count">0</span></button>
           <button data-hact="self-card"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5Z"/><path d="M9 12h6M9 16h4"/></svg>他自己写的卡</button>
           <button data-hact="agency"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>他的小天地</button>
@@ -5321,6 +5328,10 @@ let pendingSearchContext = "";   // [搜索:…] results to inject into the next
 // content 是空的、reasoning 里是第一轮的思考——sendContent 会把思考当正文，请求就以一条 assistant 结尾（prefill），
 // 转 Gemini 的中转回 HTTP 400。请求历史里永远不带它。
 const inFlightReplyMessages = new WeakSet();
+// 1.0.115 他回复中她也能发：她插的话进 messages（标 queuedReply），这一轮请求里不带，他说完再自动接一轮回她。
+const queuedReplyMessages = new WeakSet();
+let mainReplyRun = null;          // { convId, messages, assistantMsg, queued: [] } —— 只给主聊天本人回复（send 发起的）
+let queueableReplyStart = false;  // send() 发起的回复才允许插话（重新生成/一起看/传感器等不允许）
 let pendingReadingContext = "";  // ephemeral current-page context for the shared reading room
 // 1.0.73 一起看：pendingWatchTurn = 这一轮挂在请求末尾的视频/帧 + 说明（只在请求副本）；pendingWatchContext = 看完后那轮回复的本轮背景。
 let pendingWatchTurn = null;
@@ -7368,6 +7379,22 @@ function renameConversation(id, ev) {
   saveConversations();
   renderConvList(); updateConvTitle();
 }
+// 1.0.115 微信模式：顶栏 ••• 里一键开关，存在这个对话自己身上（conv.wechatMode），默认关
+function refreshWechatModeEntry() {
+  const conv = currentConv(), btn = $("header-wechat"), state = $("wechat-mode-state");
+  if (btn) btn.hidden = !conv || isRoleplayConversation(conv);
+  if (state) { const on = isWechatMode(conv); state.textContent = on ? "开" : "关"; state.classList.toggle("on", on); }
+}
+function toggleWechatMode() {
+  const conv = currentConv();
+  if (!conv || isRoleplayConversation(conv)) return;
+  conv.wechatMode = !conv.wechatMode;
+  conv.updatedAt = Date.now();
+  saveConversations();
+  refreshWechatModeEntry();
+  renderMessages();
+  showToast(conv.wechatMode ? "微信模式已开：他只发短消息，会分条、会已读、会引用" : "微信模式已关：回到小说模式");
+}
 function updateConvTitle() {
   const ct = $("conv-title"); if (ct) ct.textContent = (currentConv() && currentConv().title) || "新对话";
 }
@@ -8249,6 +8276,7 @@ function renderMessages() {
       plotImages: m.role === "assistant" && Array.isArray(m.plotImages) ? m.plotImages : undefined,
       selfCardEdit: m.role === "assistant" && !isRoleplayConversation() ? m.selfCardEdit : "",
       readNoReply: m.role === "user" && !!m.readNoReply,
+      quoteOf: m.role === "assistant" && !isRoleplayConversation() ? m.quoteOf || null : null,
     });
     el.dataset.idx = i;
     if (m.id) el.dataset.mid = m.id;
@@ -9372,6 +9400,11 @@ function bubbleHtml(role, content, reasoning, streaming, traces, responseState, 
   if (role === "assistant" && typeof text === "string" && globalThis.JYCFilm?.strip) text = globalThis.JYCFilm.strip(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && typeof stripImageMemoTags === "function") text = stripImageMemoTags(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && message && message.speakerId && typeof guestStripLeadMarker === "function") text = guestStripLeadMarker(text, !!streaming);
+  // 1.0.115 [引用:…] 只给应用看；主聊天里正文中漏出来的 [已读] 也藏掉
+  if (role === "assistant" && typeof text === "string" && !isRoleplayConversation()) {
+    text = stripReplyQuoteTags(text, !!streaming);
+    if (/\S/.test(text.replace(/\[\s*已读\s*\]/g, ""))) text = text.replace(/\[\s*已读\s*\]/g, "");
+  }
   let thinkHtml = "", answer = text;
   if (role === "assistant") {
     const split = extractAssistantReasoning(text || "", streaming);
@@ -9424,7 +9457,8 @@ function bubbleHtml(role, content, reasoning, streaming, traces, responseState, 
     // v354 人物档案标记同样只给应用看
     textHtml = textHtml.replace(/(?:\[|【)\s*人物\s*[:：][^\]】]*(?:\]|】)/g, "");
   }
-  return stickerParts + thinkHtml + textHtml;
+  const quoteHtml = role === "assistant" && message && message.quoteOf && !isRoleplayConversation() ? replyQuoteStripHtml(message.quoteOf) : "";
+  return stickerParts + thinkHtml + quoteHtml + textHtml;
 }
 // 雾蓝长笺：用户自己的消息也像惟镜那样，把对白拆成单独的胶囊，叙述文字留在外面。
 function userQuoteCapsules() {
@@ -9521,7 +9555,7 @@ function makeMsgEl(role, content, opts) {
   // must never rebuild RP messages with a different DOM structure.
   const sceneArchive = { "scene-vinyl": "vinyl", "scene-mobile": "mobile", "scene-letter": "letter", "scene-mistnote": "mistnote", "scene-nightglow": "nightglow", "scene-pudding": "pudding" }[currentConv()?.rpProject?.rpTheme];
   const archiveTheme = !isRoleplayConversation() && ["vinyl", "mobile", "letter", "mistnote", "nightglow", "pudding", "greynote", "frostnote"].includes(settings.themeName) ? settings.themeName : (isRoleplayConversation() ? sceneArchive || "" : "");
-  const flat = isRoleplayConversation() || settings.chatLayout === "flat" || !!archiveTheme;
+  const flat = isRoleplayConversation() || (settings.chatLayout === "flat" && !isWechatMode()) || !!archiveTheme;   // 1.0.115 微信模式强制气泡
   const el = document.createElement("div");
   const stickerOnly = Array.isArray(content) && content.length > 0 && content.every(p => p.type === "sticker");
   const richRoleplay = role === "assistant" && isRoleplayConversation() && typeof content === "string" && looksLikeRoleplayRichHtml(roleplayRegexDisplay(content, opts));
@@ -11649,6 +11683,7 @@ function buildApiHistoryWindow() {
   const usable = messages.filter(m => {
     if (!m || m.role === "reminder" || m._compactedBy || m._summary || isNoReplyPlaceholder(m)) return false;
     if (typeof inFlightReplyMessages !== "undefined" && inFlightReplyMessages.has(m)) return false;   // 1.0.68：正在生成的这条不进请求
+    if (typeof queuedReplyMessages !== "undefined" && queuedReplyMessages.has(m)) return false;   // 1.0.115：他回复中她插话的那几条，留给下一轮
     const c = sendContent(m);
     return (typeof c === "string" && c.trim()) || Array.isArray(c);
   });
@@ -13000,16 +13035,73 @@ function emojiStyleNote(style) {
 }
 // System-prompt note teaching the model to text like a real person:
 // split a reply into several short bubbles ([next]) and send standalone stickers.
-function chatStyleNote() {
+// 1.0.115 微信模式（每个主聊天对话单独开关，conv.wechatMode）：开了就只发微信短消息、强制 [next] 分条和气泡布局；
+// 【已读不回】和【引用】只在微信模式里教给他。关着就是原来的小说模式。
+function isWechatMode(conv = currentConv()) {
+  return !!(conv && !isRoleplayConversation(conv) && conv.wechatMode === true);
+}
+function chatStyleNote(conv = currentConv()) {
   const parts = [];
-  if (settings.multiBubble) {
+  const wechat = isWechatMode(conv);
+  if (wechat) {
+    parts.push("【微信模式·最高优先级】现在是手机微信聊天，你只发纯文字消息：每条一句、最多两句，像真人打字，口语、短句；多说时用 `[next]` 分成 1～5 条。绝对不写旁白、动作、神态、心理、环境描写，不用 *…*、（动作）、【动作】或第三人称叙述，也不用引号把自己的话包起来。想表达动作或情绪就直接说出来或用表情。");
+    parts.push("【已读不回】ta 只回了「好」「嗯」「行」「明白了」这类收尾的话、你也确实没什么要补的时候，可以不回：整条只写 `[已读]`，别的什么都不写。ta 问了问题、在说心事、情绪不好、或在等你回应时，一定要好好回，不许用。别连着两次都不回。");
+    parts.push("【引用回复】ta 连着发了好几条、或你要专门回 ta 前面某一句时，可以在那条消息最前面写 `[引用:ta那句话的前几个字]` 来引用它（只写 ta 原话开头几个字，不要改写）。偶尔用，只在能让对话更清楚时用，一般不用。");
+  } else if (settings.multiBubble) {
     parts.push("【聊天风格·高优先级】像手机微信真人聊天：每条通常一句、最多两句；多说时用 `[next]` 分成 1～4 条。语气口语自然。除非 ta 明确要求沉浸式角色扮演，否则禁写旁白及动作、神态、环境描写，禁用 *…* 或括号包动作。");
   }
-  parts.push("【已读不回】ta 只回了「好」「嗯」「行」「明白了」这类收尾的话、你也确实没什么要补的时候，可以不回：整条只写 `[已读]`，别的什么都不写。ta 问了问题、在说心事、情绪不好、或在等你回应时，一定要好好回，不许用。别连着两次都不回。");
   if (settings.aiSticker) {
     parts.push("【主动表情】只有在情绪上自然想到时，才单独发 `[表情包:情绪]`；不设固定频率，不要嵌在句中，发出后也不要解释图片内容。");
   }
   return parts.join("\n");
+}
+const REPLY_QUOTE_TAG = /\[\s*引用\s*[:：]\s*([^\]\n]*?)\s*\]/g;
+const REPLY_QUOTE_PARTIAL = /\[\s*引用\s*[:：][^\]\n]*$/;
+function quoteNorm(text) {
+  return String(text || "").toLowerCase().replace(/[\s，。！？、；：“”‘’"'…,.!?;:~～—\-（）()《》「」『』]/g, "");
+}
+/** 他这轮能引用的：他这条之前、她最近 10 条有字的消息（插话排队的那些他还没看到，不算）。 */
+function replyQuoteCandidates(list, assistantMsg) {
+  const end = Math.max(0, (list || []).indexOf(assistantMsg));
+  const out = [];
+  for (let i = end - 1; i >= 0 && out.length < 10; i--) {
+    const m = list[i];
+    if (!m || m.role !== "user" || m._summary || queuedReplyMessages.has(m)) continue;
+    const text = typeof messageText === "function" ? messageText(m) : (typeof m.content === "string" ? m.content : "");
+    if (String(text || "").trim()) out.push({ m, text: String(text) });
+  }
+  return out;
+}
+function matchReplyQuote(key, pool) {
+  const k = quoteNorm(key);
+  if (!k || !Array.isArray(pool) || !pool.length) return null;
+  let hit = pool.find(c => quoteNorm(c.text).startsWith(k))
+    || pool.find(c => quoteNorm(c.text).includes(k))
+    || (k.length >= 4 ? pool.find(c => { const t = quoteNorm(c.text); return t.length >= 2 && k.startsWith(t); }) : null);
+  if (!hit) return null;
+  const flat = hit.text.replace(/\s+/g, " ").trim();
+  if (!hit.m.id) hit.m.id = uid();
+  return { id: hit.m.id, text: flat.length > 40 ? flat.slice(0, 40) + "…" : flat };
+}
+/** 剥掉 [引用:…]（不管开没开微信模式都剥）；pool 给了才去配她的原话。 */
+function extractReplyQuote(text, pool) {
+  if (typeof text !== "string") return { text, quoteOf: null };
+  let quoteOf = null;
+  const cleaned = text.replace(REPLY_QUOTE_TAG, (_all, key) => {
+    if (!quoteOf && pool) quoteOf = matchReplyQuote(key, pool);
+    return "";
+  }).replace(/^[ \t]+/, "").trim();
+  return { text: cleaned, quoteOf };
+}
+function stripReplyQuoteTags(text, streaming) {
+  if (typeof text !== "string") return text;
+  let out = text.replace(REPLY_QUOTE_TAG, "");
+  if (streaming) out = out.replace(REPLY_QUOTE_PARTIAL, "");
+  return out;
+}
+function replyQuoteStripHtml(quoteOf) {
+  if (!quoteOf || !quoteOf.text) return "";
+  return `<span class="msg-quote-strip" data-quote-mid="${escapeHtml(quoteOf.id || "")}">${escapeHtml(quoteOf.text)}</span>`;
 }
 // Some OpenAI-compatible models expose a temperature setting in their API shape,
 // but only accept one fixed value. Moonshot's Kimi K2 family currently requires
@@ -20751,6 +20843,7 @@ function stageTextFile(file) {
   return p;
 }
 function renderAttachPreview() {
+  if (typeof syncSendButtonMode === "function") setTimeout(syncSendButtonMode, 0);
   const box = $("attach-preview");
   box.innerHTML = "";
   box.style.display = pendingAttachments.length ? "flex" : "none";
@@ -21047,13 +21140,16 @@ function revealDelay(seg) {
   return Math.min(1500, 320 + ((seg.text || "").length) * 28);
 }
 // Reveal multi-bubble / sticker segments one at a time, with a typing indicator between.
-async function revealSegments(segments, baseMsg) {
+async function revealSegments(segments, baseMsg, insertAt = null) {
+  // 1.0.115 insertAt：他这条后面排着她插的话时，分条插回他原来的位置，不压到她下面
+  let pos = Number.isInteger(insertAt) ? insertAt : null, lastMsg = null;
   for (let i = 0; i < segments.length; i++) {
     if (abortController && abortController.signal.aborted) break;
     const seg = segments[i];
     const tEl = makeMsgEl("assistant", "");
     tEl.querySelector(".bubble").innerHTML = TYPING_HTML;
-    $("messages").appendChild(tEl);
+    const anchor = pos !== null && pos < messages.length ? $("messages").querySelector(`:scope > [data-idx="${pos}"]`) : null;
+    if (anchor) $("messages").insertBefore(tEl, anchor); else $("messages").appendChild(tEl);
     if (stickBottom) scrollToBottom();
     await sleep(revealDelay(seg));
     tEl.remove();
@@ -21075,7 +21171,10 @@ async function revealSegments(segments, baseMsg) {
       if (baseMsg.speakerName) msg.speakerName = baseMsg.speakerName;
       if (Array.isArray(baseMsg.present)) msg.present = baseMsg.present.slice();
     }
-    messages.push(msg);
+    if (seg.quoteOf) msg.quoteOf = seg.quoteOf;
+    if (pos !== null && pos <= messages.length) { messages.splice(pos, 0, msg); pos++; }
+    else messages.push(msg);
+    lastMsg = msg;
     renderMessages();
     if (stickBottom) scrollToBottom();
     if (seg.kind === "sticker" && settings.aiGenSticker && settings.imageModel && !msg.content[0].dataUrl) {
@@ -21083,19 +21182,19 @@ async function revealSegments(segments, baseMsg) {
     }
   }
   if (baseMsg.tokens) {
-    const last = messages[messages.length - 1];
+    const last = lastMsg || messages[messages.length - 1];
     if (last && last.role === "assistant") last.tokens = baseMsg.tokens;
   }
   if (baseMsg.timing) {
-    const last = messages[messages.length - 1];
+    const last = lastMsg || messages[messages.length - 1];
     if (last && last.role === "assistant") last.timing = baseMsg.timing;
   }
   if (baseMsg.historyRecall) {
-    const last = messages[messages.length - 1];
+    const last = lastMsg || messages[messages.length - 1];
     if (last && last.role === "assistant") last.historyRecall = baseMsg.historyRecall;
   }
   if (baseMsg.promptAudit) {
-    const last = messages[messages.length - 1];
+    const last = lastMsg || messages[messages.length - 1];
     if (last && last.role === "assistant") last.promptAudit = baseMsg.promptAudit;
   }
 }
@@ -21113,7 +21212,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.114";
+const APP_VERSION = "1.0.115";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -21460,8 +21559,15 @@ function bedsideNudgeVisible() { const conv = currentConv(); return !!(settings.
 let bedsideNudgeHideTimer = null;
 function triggerBedsideNudge() { if (!bedsideNudgeVisible()) return; const role = selfCardRoleFor(currentConv()) || activeRole(); const body = settings.agencyBodyEnabled === true ? agencyCurrentBody(role?.agencyBody) : null; const note = chooseBedsideNudge(bedsideNotes(role), body); const conv = currentConv(); conv.bedsideNudgePending = note.text; conv.updatedAt = Date.now(); saveConversations(); const el = $("bedside-nudge-note"); if (!el) return; el.textContent = note.text; el.hidden = false; clearTimeout(bedsideNudgeHideTimer); bedsideNudgeHideTimer = setTimeout(() => { el.hidden = true; }, 4200); }
 function refreshBedsideNudgeButton() { const btn = $("bedside-nudge-btn"); if (btn) btn.hidden = !bedsideNudgeVisible(); }
+/** 1.0.115：主聊天里他正在回（send 发起的那轮）时，她的新消息可以先发出去排队。 */
+function canQueueDuringReply(opts) {
+  if (!mainReplyRun || roleplayGroupRun || isRoleplayConversation()) return false;
+  if (opts && opts.roomAskId) return false;
+  return currentId === mainReplyRun.convId && messages === mainReplyRun.messages;
+}
+function replyBusyNow() { return !!(abortController || roleplayGroupRun || replyBooting || mainReplyRun); }
 async function send(opts) {
-  if (abortController || roleplayGroupRun || replyBooting) return;
+  if ((abortController || roleplayGroupRun || replyBooting) && !(typeof canQueueDuringReply === "function" && canQueueDuringReply(opts))) return;
   const input = $("input");
   const directParts = opts && Array.isArray(opts.parts) && opts.parts.length ? opts.parts : null;
   const rawText = directParts ? "" : input.value.trim();
@@ -21547,7 +21653,19 @@ async function send(opts) {
   markSeen();
   if (silent) return;   // 旁白模式：只记录，不触发 AI 回复
   if (rp?.groupEnabled && !rpReplyMemberIds.length) return;
+  // 1.0.115 他还在回：这条先排队（这一轮请求里不带），他说完自动再回一轮
+  if (typeof replyBusyNow === "function" && replyBusyNow()) {
+    const queuedMsg = messages[messages.length - 1];
+    if (canQueueDuringReply(opts) && queuedMsg && queuedMsg.role === "user") {
+      queuedMsg.queuedReply = true;
+      queuedReplyMessages.add(queuedMsg);
+      mainReplyRun.queued.push(queuedMsg);
+      saveConversations();
+    }
+    return;
+  }
   try {
+    if (typeof queueableReplyStart !== "undefined") queueableReplyStart = !rp;
     await generateReply();
   } catch (e) {
     console.error("[send→generateReply error]", e);
@@ -22623,11 +22741,13 @@ function onAppActive() {
 let replyBooting = false;
 let roleplayGroupRun = null;
 async function generateReply() {
+  const queueable = typeof queueableReplyStart !== "undefined" && queueableReplyStart;
+  if (queueable) queueableReplyStart = false;
   if (roleplayGroupRun || abortController || replyBooting) return;
   const conv = currentConv();
   // v393 客人：主聊天有在场客人时每人单独请求；没有客人时照旧。
   if (conv && !isRoleplayConversation(conv) && typeof guestGroupActive === "function" && guestGroupActive(selfCardRoleFor(conv), conv)) return generateGuestGroupReply(conv);
-  if (!isRoleplayConversation(conv) || !conv.rpProject?.groupEnabled) return generateSingleReply();
+  if (!isRoleplayConversation(conv) || !conv.rpProject?.groupEnabled) return generateSingleReply(null, null, null, { queueable });
   const project = normalizedRoleplayProject(conv.rpProject, conv);
   const latestUser = [...messages].reverse().find(message => message.role === "user" && !message._summary);
   const latestUserText = latestUser ? messageText(latestUser) : "";
@@ -22655,7 +22775,7 @@ async function generateReply() {
     if (!run.cancelled && currentId === run.conversationId) void maybeAutoExtractRoleplayMemories(conv);
   }
 }
-async function generateSingleReply(speaker = null, requestSettings = null, guestTurn = null) {
+async function generateSingleReply(speaker = null, requestSettings = null, guestTurn = null, runOpts = null) {
   const guestSpeaking = !!(guestTurn && isGuestId(guestTurn.speakerId));
   if (abortController || replyBooting) return;
   const replyConv = currentConv();
@@ -22699,7 +22819,13 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   if (!replyProject && !guestTurn && !speaker) globalThis.__jycRelayReplyId = assistantMsg.id;
   messages.push(assistantMsg);
   if (typeof inFlightReplyMessages !== "undefined") inFlightReplyMessages.add(assistantMsg);   // 1.0.68：工具回合重建请求时不把自己（空正文 + 第一轮思考）带进去
+  // 1.0.115 只有 send() 发起的主聊天本人回复可以被插话（不含剧场/幕后/客人/一起看）
+  const replyRun = runOpts && runOpts.queueable && !replyProject && !guestTurn && !speaker && !roleplayGroupRun
+    && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)
+    ? { convId: replyConversationId, messages: replyMessages, assistantMsg, queued: [] } : null;
+  if (replyRun) mainReplyRun = replyRun;
   const el = makeMsgEl("assistant", "", assistantMsg);
+  if (el.dataset) { el.dataset.idx = String(messages.length - 1); el.dataset.mid = assistantMsg.id; }   // 1.0.115：插话时 appendLastMessageFast 要找到这一行，不能整片重绘打断流式
   $("messages").appendChild(el);
   const bubble = el.querySelector(".bubble");
   bubble.innerHTML = TYPING_HTML;
@@ -22712,6 +22838,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   if (roleplayGroupRun?.cancelled || currentId !== replyConversationId || chatNavigationRevision !== replyRevision) {
     const index = replyMessages.indexOf(assistantMsg);
     if (index >= 0) replyMessages.splice(index, 1);
+    if (replyRun) releaseQueuedReplies(replyRun, false);
     el.remove(); setSending(false); return false;
   }
   let paintFrame = null;
@@ -22778,9 +22905,10 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (typeof stripSongPickTags === "function") assistantMsg.content = stripSongPickTags(assistantMsg.content, true).trim();
     if (typeof stripImageMemoTags === "function") assistantMsg.content = stripImageMemoTags(assistantMsg.content, true).trim();
     assistantMsg.content = stripRoleplaySpeakerMarker(assistantMsg.content);
+    if (!replyProject && !guestTurn && typeof stripReplyQuoteTags === "function") assistantMsg.content = stripReplyQuoteTags(assistantMsg.content, false).trim();
   };
 
-  let replied = false;
+  let replied = false, replyAborted = false;
   try {
     // Active-tool loop: if the model writes [搜索:X] (old chats), [联网:X] (web),
     // or [相册:X] (the active role's private album), run it, feed the
@@ -23082,10 +23210,13 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       }
       readSkip: {
       // 1.0.114 已读不回：整条只有 [已读] 时不出气泡，只给她那条标「已读」
+      // 1.0.115：提示只在微信模式里教；非微信模式万一整条只回 [已读] 也照此处理，免得留个空气泡。
+      // 他这条后面可能排着她插的话，所以按位置删，不再 pop；标「已读」的是他这条之前她最后那句。
+      const readIndex = replyMessages.indexOf(assistantMsg);
       if (!replyProject && !backstageMode && !guestTurn && typeof assistantMsg.content === "string"
-        && /^\s*\[\s*已读\s*\]\s*$/.test(assistantMsg.content) && messages[messages.length - 1] === assistantMsg) {
-        messages.pop(); el.remove();
-        const lastUser = [...messages].reverse().find(m => m.role === "user");
+        && /^\s*\[\s*已读\s*\]\s*$/.test(typeof stripReplyQuoteTags === "function" ? stripReplyQuoteTags(assistantMsg.content, false) : assistantMsg.content) && readIndex >= 0) {
+        replyMessages.splice(readIndex, 1); el.remove();
+        const lastUser = [...replyMessages.slice(0, readIndex)].reverse().find(m => m.role === "user");
         if (lastUser) lastUser.readNoReply = true;
         saveConversations(); renderMessages();
         replied = true;
@@ -23093,14 +23224,36 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       }
       // Texting like a real person: split the finished reply into multiple bubbles
       // and standalone stickers, then reveal them one at a time.
-      const segs = !giftResult?.gift && !isRoleplayConversation() && (settings.multiBubble || settings.aiSticker)
-        ? splitReply(assistantMsg.content, settings.multiBubble, settings.aiSticker) : null;
+      // 1.0.115 微信模式：不管全局「多气泡」开没开，都按 [next] 分条
+      const wechatReply = !replyProject && !backstageMode && !guestTurn && typeof isWechatMode === "function" && isWechatMode(replyConv);
+      const quoteMain = !replyProject && !backstageMode && !guestTurn && typeof extractReplyQuote === "function";
+      const quotePool = wechatReply ? replyQuoteCandidates(replyMessages, assistantMsg) : null;
+      let segs = !giftResult?.gift && !isRoleplayConversation() && (wechatReply || settings.multiBubble || settings.aiSticker)
+        ? splitReply(assistantMsg.content, wechatReply || settings.multiBubble, settings.aiSticker) : null;
+      // 1.0.115 引用：每一条气泡各自剥 [引用:…]，微信模式里才配她的原话
+      if (segs && quoteMain) {
+        segs = segs.map(seg => {
+          if (seg.kind !== "text") return seg;
+          const q = extractReplyQuote(seg.text, quotePool);
+          return q.quoteOf ? { ...seg, text: q.text, quoteOf: q.quoteOf } : { ...seg, text: q.text };
+        }).filter(seg => seg.kind !== "text" || seg.text);
+        if (!segs.length) segs = null;
+      }
       const multi = segs && (segs.length > 1 || (segs.length === 1 && segs[0].kind === "sticker"));
       if (multi) {
-        messages.pop(); el.remove();          // drop the single temp bubble
-        await revealSegments(segs, assistantMsg);
+        const at = replyMessages.indexOf(assistantMsg);   // 1.0.115：按位置删临时气泡，分条插回原位（她插的话留在下面）
+        if (at >= 0) replyMessages.splice(at, 1);
+        el.remove();          // drop the single temp bubble
+        await revealSegments(segs, assistantMsg, at >= 0 ? at : null);
       } else {
-        if (segs && segs.length === 1 && segs[0].kind === "text") assistantMsg.content = segs[0].text;
+        if (segs && segs.length === 1 && segs[0].kind === "text") {
+          assistantMsg.content = segs[0].text;
+          if (segs[0].quoteOf) assistantMsg.quoteOf = segs[0].quoteOf;
+        } else if (quoteMain && typeof assistantMsg.content === "string") {
+          const q = extractReplyQuote(assistantMsg.content, quotePool);
+          assistantMsg.content = q.text;
+          if (q.quoteOf) assistantMsg.quoteOf = q.quoteOf;
+        }
         bubble.innerHTML = bubbleHtml("assistant", assistantMsg.content, assistantMsg.reasoning, false,
           assistantMsg.traces, assistantMsg.responseState, assistantMsg);
         // 1.0.36 剧场美化卡：写完后把卡挂到这条消息底部，并自动放卡里点的歌
@@ -23124,7 +23277,8 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
           : assistantMsg;
         if (pickTarget) {
           pickTarget.songPick = songPickTitle;
-          if (messages[messages.length - 1] === pickTarget) void autoPlaySongPick(pickTarget);
+          const pickAt = messages.indexOf(pickTarget);
+          if (pickAt >= 0 && messages.slice(pickAt + 1).every(m => m && m.role === "user" && m.queuedReply)) void autoPlaySongPick(pickTarget);
         }
       }
       if (selfCardEdit && typeof applySelfCardReplyEdit === "function") {
@@ -23178,6 +23332,8 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   } finally {
     // A queued streaming frame must never overwrite a completed/stopped reply.
     if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+    replyAborted = !!(abortController && abortController.signal && abortController.signal.aborted);
+    if (replyRun && mainReplyRun === replyRun) mainReplyRun = null;
     setSending(!!roleplayGroupRun);
     abortController = null;
     if (typeof inFlightReplyMessages !== "undefined") inFlightReplyMessages.delete(assistantMsg);
@@ -23205,7 +23361,28 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (!roleplayGroupRun) void maybeAutoExtractMainChatMemories(replyConv);
   }
   if (replied && typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(SEMANTIC_AFTER_REPLY_DELAY_MS);
+  // 1.0.115 他这轮说完了：她中间插的话还没人回，就自动再回一轮（中止/出错不接，排队的话变回普通历史）
+  if (replyRun) releaseQueuedReplies(replyRun, replied && !replyAborted);
   return replied;
+}
+function releaseQueuedReplies(run, followUp) {
+  if (mainReplyRun === run) mainReplyRun = null;
+  const pending = (run.queued || []).filter(m => run.messages.includes(m));
+  for (const m of run.queued || []) { queuedReplyMessages.delete(m); delete m.queuedReply; }
+  run.queued = [];
+  if (!pending.length) return;
+  saveConversations();
+  if (!followUp || currentId !== run.convId || messages !== run.messages) return;
+  // 只接一轮；这一轮里她再插话，下一轮结束时同样再接
+  setTimeout(async () => {
+    if (abortController || replyBooting || roleplayGroupRun || mainReplyRun) return;
+    if (currentId !== run.convId || messages !== run.messages) return;
+    const last = [...messages].reverse().find(m => m && m.role !== "reminder");
+    if (!last || last.role !== "user") return;
+    try { queueableReplyStart = true; await generateReply(); }
+    catch (e) { console.error("[queued follow-up error]", e); }
+    finally { queueableReplyStart = false; if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat(); }
+  }, 120);
 }
 
 function switchReplyVariant(direction) {
@@ -23283,15 +23460,28 @@ async function regenerate() {
   saveConversations(); renderMessages();
 }
 
+const SEND_BTN_STOP_HTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
+const SEND_BTN_SEND_HTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
+let sendingUi = false;
+function composerHasContent() {
+  const input = $("input");
+  return !!((input && input.value.trim()) || (typeof pendingAttachments !== "undefined" && pendingAttachments.length));
+}
+// 1.0.115：他在回时，输入框有字/有附件 → 按钮是「发送」（排队）；空着 → 「停止」
+function sendButtonQueues() { return sendingUi && !roleplayGroupRun && canQueueDuringReply() && composerHasContent(); }
+function syncSendButtonMode() {
+  const btn = $("send-btn"); if (!btn) return;
+  const stop = sendingUi && !sendButtonQueues();
+  const mode = stop ? "stop" : "send";
+  if (btn.dataset.mode === mode) return;
+  btn.dataset.mode = mode;
+  btn.classList.toggle("stop", stop);
+  btn.title = stop ? "停止" : "发送";
+  btn.innerHTML = stop ? SEND_BTN_STOP_HTML : SEND_BTN_SEND_HTML;
+}
 function setSending(on) {
-  const btn = $("send-btn");
-  if (on) {
-    btn.classList.add("stop"); btn.title = "停止";
-    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
-  } else {
-    btn.classList.remove("stop"); btn.title = "发送";
-    btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>';
-  }
+  sendingUi = !!on;
+  syncSendButtonMode();
 }
 
 // ---------- Theme ----------
@@ -25465,6 +25655,7 @@ async function init() {
       return;
     }
     if (typeof refreshGuestEntry === "function") refreshGuestEntry();
+    refreshWechatModeEntry();
     $("header-menu").classList.toggle("show");
   };
   $("header-menu").querySelectorAll("button").forEach(btn => {
@@ -25479,6 +25670,7 @@ async function init() {
       else if (a === "self-card") openSelfCardPanel("");
       else if (a === "agency") openAgencyPanel();
       else if (a === "guests") openGuestPanel();
+      else if (a === "wechat") toggleWechatMode();
       else if (a === "music") window.JYCMusic?.open?.();
       else if (a === "model") openModelConfig();
       else if (a === "rename") renameConversation(currentId);
@@ -25488,6 +25680,11 @@ async function init() {
     };
   });
   document.addEventListener("click", () => $("header-menu").classList.remove("show"));
+  // 1.0.115 点他气泡上的引用条，跳到她那句
+  $("messages").addEventListener("click", (event) => {
+    const strip = event.target && event.target.closest ? event.target.closest(".msg-quote-strip[data-quote-mid]") : null;
+    if (strip && strip.dataset.quoteMid && typeof flashMessage === "function") flashMessage(strip.dataset.quoteMid);
+  });
   $("conversation-files-close").onclick = closeConversationProjectFiles;
   $("conversation-files-panel").onclick = (event) => {
     if (event.target === $("conversation-files-panel")) closeConversationProjectFiles();
@@ -25543,8 +25740,10 @@ async function init() {
   refreshBedsideNudgeButton();
   $("send-btn").onclick = () => {
     if (roleplayGroupRun) { roleplayGroupRun.cancelled = true; if (abortController) abortController.abort(); }
+    else if ((abortController || replyBooting) && canQueueDuringReply() && composerHasContent()) send();   // 1.0.115 他在回也能发
     else if (abortController) abortController.abort(); else send();
   };
+  $("input").addEventListener("input", syncSendButtonMode);
   // On iPhone PWA, handling the second tap at pointer-down avoids WebKit
   // swallowing the delayed click while its speech recognizer owns the mic.
   $("voice-input-btn").addEventListener("pointerdown", (event) => {

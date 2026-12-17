@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## 2026-12-17｜他回复中也能发 + 引用回复 + 微信模式（1.0.115，sw v516）
+- 只动主聊天（剧场/幕后/客人轮/一起看/重新生成/传感器都不变）。send() 发起的回复才可被插话：generateReply 读 queueableReplyStart → generateSingleReply(…, { queueable })，建 mainReplyRun {convId, messages, assistantMsg, queued}。
+- 她在他回复中发：send() 照常处理附件/清输入框/appendLastMessageFast（流式那一行现在有 data-idx，所以不整片重绘、不打断流），消息标 queuedReply 并进 WeakSet queuedReplyMessages；buildApiHistoryWindow 跳过它们（工具回合重建请求也不漏）。不发新请求。
+- 他说完：releaseQueuedReplies 清标记；成功且没中止 → 120ms 后再 generateReply 一轮（只一轮；这一轮里再插话就再接一轮）；中止/出错 → 不接，排队的话变普通历史（她再发一条就会一起回）。切走对话也不接。
+- 不再假设他那条在最后：已读路径按 index 删、标「已读」的是他这条之前她最后那句；多气泡 revealSegments(segs, base, insertAt) 插回原位，tokens/timing 等挂到最后一段；点歌自动播放判断「后面只剩排队的她」。
+- 引用：splitReply 后每段 extractReplyQuote 剥 `[引用:…]`；微信模式才在 replyQuoteCandidates（他这条之前、她最近 10 条有字的，不含排队的）里前缀→包含→整句匹配，存 quoteOf {id, text≤40}。bubbleHtml 流式时也藏标签（含半截），渲染 .msg-quote-strip（无 blur），点击 flashMessage。
+- 微信模式：conv.wechatMode（isWechatMode），顶栏 ••• 菜单「微信模式 开/关」一键切。开：chatStyleNote 换成更严的【微信模式】+【已读不回】+【引用回复】，强制 [next] 分条（不看 settings.multiBubble），makeMsgEl 不走 flat（chatLayout=flat 也出气泡；档案类主题 archiveTheme 仍按主题排版）。关：和以前一样，只有全局多气泡开着才有旧【聊天风格】提示，已读/引用提示不注入。整条只回 [已读] 时两种模式都按已读处理（免得空气泡）。
+- 发送键：他回复中输入框有字/有附件 → 发送图标（排队发），空着 → 停止。
+- 回归 scripts/queue-quote-regression.mjs（58 项）；guests/rp-theater 两处签名断言随改。WebKit 实跑（/workspace/work/perf-wk/gq-queue.mjs，假流式）：插话不进第一轮请求、进第二轮，顺序对，两条引用条，重载后保留。**未真机验证**。
+
 ## 2026-12-16｜山河：他的对白框还原，磨砂改到她的气泡（1.0.113，sw v514）
 - 她中午说的「气泡磨砂一点」指的是**她自己的气泡**，1.0.112 却改了他的对白框（贴图边没了）。他的对白框整段还原回 1.0.108（border-image 切 60 fill，句中 10px、整段 14px，无 blur），删掉 --sh-qglass 变量。
 - 她的气泡（.msg.user .bubble）：@supports 里改半透底 --sh-user-frost（浅 rgba(211,222,227,.48) / 夜 rgba(36,48,57,.46)）+ 1px 亮边 + 顶部内高光；blur(12px) saturate(1.25) 只给最近 16 条。不支持时仍是原实底 --sh-user。

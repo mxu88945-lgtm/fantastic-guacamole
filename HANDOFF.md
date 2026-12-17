@@ -2,8 +2,9 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-16 17:06 CST，Hark 写）
-- 线上版本：**1.0.114**（sw v515）。1.0.114：已读不回——主聊天里她只说「好」「嗯」时他可回 `[已读]`，不出气泡，她那条下面标「已读」（readNoReply）。。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
+## 当前状态（2026-12-17 16:30 CST，Hark 写）
+- 线上版本：**1.0.115**（sw v516）。1.0.115（只主聊天）：①他回复中她也能发——她的话立刻出气泡、标 queuedReply，这一轮请求不带（buildApiHistoryWindow 跳过 queuedReplyMessages），他说完（没中止/没出错）自动再回一轮；他的分条按位置插回原处，她插的话留在下面。输入框有字时发送键是「发送」，空着是「停止」。②他可在一条开头写 `[引用:她那句前几个字]`，匹配她最近 10 条 → assistant 消息存 quoteOf {id,text}，气泡顶上一条小引用条（点了跳到她那句）。③每个对话一个「微信模式」开关：顶栏 ••• → 微信模式（开/关，存 conv.wechatMode，默认关）。开：只发短消息、强制 [next] 分条和气泡布局，【已读不回】和【引用回复】提示只在这时注入；关：小说模式，提示不注入，漏出来的 [引用:]/[已读] 照样剥掉。回归 scripts/queue-quote-regression.mjs，WebKit 实跑脚本 /workspace/work/perf-wk/gq-queue.mjs。未真机。
+- 1.0.114：已读不回（readNoReply），1.0.115 起提示只在微信模式里。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
 - 1.0.113：她中午说的「气泡磨砂」= **她自己发的那条（右边 .msg.user .bubble）**，不是他的对白框。他的山河对白框已还原回 1.0.108 贴图框；她的气泡改半透磨砂（--sh-user-frost，blur 只给最近 16 条）。她说「气泡」时先确认是哪一边。未真机。
 - 1.0.112 提交带了注入后的 index.html，已 --strip。提交前务必跑 `python3 scripts/inject-weather-time.py --strip index.html`。
 - 未真机测：1.0.111 语音；更早的见 CLAUDE.md。
