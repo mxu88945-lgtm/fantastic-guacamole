@@ -17,8 +17,8 @@ function fn(name) {
 }
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
-ok(html.includes('const APP_VERSION = "1.0.118"'), 'APP_VERSION 1.0.118')
-ok(sw.includes('const CACHE = "role-chat-cache-v519"'), 'sw cache v519')
+ok(html.includes('const APP_VERSION = "1.0.119"'), 'APP_VERSION 1.0.118')
+ok(sw.includes('const CACHE = "role-chat-cache-v520"'), 'sw cache v519')
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })
@@ -168,7 +168,7 @@ ok(/\.xsj-call-bg \{[^}]*filter: blur/.test(css) && !/\.xsj-call[^{]*\{[^}]*back
   ok(fn('xsjLaterClear').includes('pushCancel(xsjLaterPushId(conv))'), 'answered early → scheduled push cancelled')
   const check = fn('xsjLaterCheck')
   ok(check.includes('if (!xsjIsOpen || currentConv() !== conv) return;') && check.includes('await generateReply()'), 'fires only inside 小手机; otherwise on next open')
-  ok(fn('xsjOpen').includes('setTimeout(() => void xsjLaterCheck(), 700)'), 'opening 小手机 after the due time replies right away')
+  ok(fn('xsjOpenChat').includes('setTimeout(() => void xsjLaterCheck(), 700)'), 'opening the 小手机 chat after the due time replies right away (1.0.119: per friend)')
   has('if (xsjLaterFiring && xsjLaterFiring.convId === currentConv().id) addTurnContext(xsjLaterTurnNote(xsjLaterFiring));', 'later note goes into the per-turn tail')
 }
 
@@ -188,7 +188,7 @@ ok(!/id="xsj-f-/.test(html), 'form fields have no duplicate ids')
 
 // ---------- 键盘空白：小手机开着时下面不再画 ----------
 ok(css.includes('html[data-xsj] #chat, html[data-xsj] .composer-wrap, html[data-xsj] #sprite-stage, html[data-xsj] #desk-pet { display: none !important; }'), 'main chat / composer / sprite hidden under 小手机')
-ok(/function renderMessages\(\) \{[\s\S]{0,700}xsjIsOpen && typeof isPhoneConversation === "function" && isPhoneConversation\(currentConv\(\)\)\) \{\s*const hiddenBox = \$\("messages"\); if \(hiddenBox && hiddenBox\.childElementCount\) hiddenBox\.replaceChildren\(\);/.test(html), 'renderMessages does not draw a second copy while 小手机 is open')
+ok(/function renderMessages\(\) \{[\s\S]{0,800}typeof xsjIsOpen !== "undefined" && xsjIsOpen\) \{\s*const hiddenBox = \$\("messages"\); if \(hiddenBox && hiddenBox\.childElementCount\) hiddenBox\.replaceChildren\(\);/.test(html), 'renderMessages does not draw a second copy while 小手机 is open')
 ok(fn('xsjOpen').includes('hiddenBox.replaceChildren()'), 'opening 小手机 unloads the hidden #messages')
 ok(html.includes('loading="lazy" decoding="async"'), 'moments / favourite images decode lazily')
 

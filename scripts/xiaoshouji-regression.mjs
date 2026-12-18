@@ -21,8 +21,8 @@ ok(blockStart > 0 && blockEnd > blockStart, 'xiaoshouji block markers present')
 const block = html.slice(blockStart, blockEnd)
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.118"', 'APP_VERSION must be 1.0.116')
-ok(sw.includes('const CACHE = "role-chat-cache-v519"'), 'sw cache must be v517')
+has('const APP_VERSION = "1.0.119"', 'APP_VERSION must be 1.0.116')
+ok(sw.includes('const CACHE = "role-chat-cache-v520"'), 'sw cache must be v517')
 
 function makeCtx(extra = {}) {
   const ctx = vm.createContext({ console, Date, Math, JSON, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' }, ...extra })
@@ -184,7 +184,7 @@ const layerStart = html.indexOf('<div class="xsj-layer" id="xsj-layer"'), layerE
 const layer = html.slice(layerStart, layerEnd)
 ok(layerStart > 0 && !/<header[\s>]/.test(layer), 'no bare <header> inside the 小手机 layer')
 ok(!/<input[^>]*type="file"[^>]*accept/.test(layer), 'file inputs have no accept (filter in code)')
-ok(layer.includes('data-xsj="back"') && layer.includes('data-xsj="look"') && layer.includes('id="xsj-voice"'), 'back, ⚙ sheet and 心声 card present')
+ok(layer.includes('data-xsj="back"') && layer.includes('id="xsj-sheet-mask"') && html.includes('data-xsj="look"><span>外观设置</span>') && layer.includes('id="xsj-voice"'), 'back, ⚙ sheet (1.0.119: 我 → 外观设置) and 心声 card present')
 ok(css.includes('html[data-kb] .xsj-layer { bottom: auto; height: var(--app-h, 100%); }'), 'layer follows the keyboard like other full-screen sheets')
 ok(!/\.xsj-(row|bubble|col|quote|img)[^{]*\{[^}]*backdrop-filter/.test(css), 'no per-message backdrop-filter')
 ok(/\.xsj-top \{[^}]*backdrop-filter/.test(css) && /\.xsj-composer \{[^}]*backdrop-filter/.test(css), 'blur only on header and composer')

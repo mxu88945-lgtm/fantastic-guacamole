@@ -3256,12 +3256,26 @@
     <!-- 1.0.116 小手机：全屏层（xiaoshouji 段），不用裸 <header> -->
     <div class="xsj-layer" id="xsj-layer" hidden role="dialog" aria-label="小手机">
       <div class="xsj-wall" id="xsj-wall"></div>
+      <div class="xsj-home" id="xsj-home" hidden>
+        <div class="xsj-top xsj-h-top">
+          <button type="button" class="xsj-tap" data-xsj="exit" aria-label="退出小手机"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <div class="xsj-title" id="xsj-h-title">微信</div>
+          <div class="xsj-top-r"><button type="button" class="xsj-tap" data-xsj="h-add" id="xsj-h-add" aria-label="添加朋友"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></button></div>
+        </div>
+        <div class="xsj-h-search" id="xsj-h-search-wrap"><input type="search" id="xsj-h-search" placeholder="搜索" autocomplete="off" enterkeyhint="search" /></div>
+        <div class="xsj-h-body" id="xsj-h-body"></div>
+        <div class="xsj-tabs" id="xsj-tabs">
+          <button type="button" class="xsj-tab xsj-tap on" data-xsj-tab="chats"><span class="xsj-tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 4C7 4 3 7.4 3 11.6c0 2.3 1.2 4.3 3.1 5.7L5.5 20l3.2-1.6c1 .3 2.1.5 3.3.5 5 0 9-3.4 9-7.6S17 4 12 4z"/></svg><i class="xsj-badge" id="xsj-tab-badge" hidden></i></span><small>微信</small></button>
+          <button type="button" class="xsj-tab xsj-tap" data-xsj-tab="contacts"><span class="xsj-tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="8" r="3.6"/><path d="M3.5 19.5c.6-3.4 3.3-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M17 8h4M17 11.5h4M18.5 15h2.5"/></svg><i class="xsj-dot" id="xsj-tab-dot" hidden></i></span><small>通讯录</small></button>
+          <button type="button" class="xsj-tab xsj-tap" data-xsj-tab="discover"><span class="xsj-tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg><i class="xsj-dot" id="xsj-tab-mdot" hidden></i></span><small>发现</small></button>
+          <button type="button" class="xsj-tab xsj-tap" data-xsj-tab="me"><span class="xsj-tab-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.9-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg></span><small>我</small></button>
+        </div>
+      </div>
       <div class="xsj-top">
         <button type="button" class="xsj-tap" data-xsj="back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="xsj-title" id="xsj-title">小手机</div>
         <div class="xsj-top-r">
-        <button type="button" class="xsj-tap" data-xsj="moments" aria-label="朋友圈"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 15.5 10M20.5 12h-7M16.2 19.4 12.6 13M7.8 19.4l3.6-6.4M3.5 12h7M7.8 4.6l3.6 6.4"/></svg></button>
-        <button type="button" class="xsj-tap" data-xsj="look" aria-label="小手机设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
+        <button type="button" class="xsj-tap" data-xsj="chat-info" aria-label="聊天信息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg></button>
         </div>
       </div>
       <div class="xsj-list" id="xsj-list"></div>
@@ -3287,8 +3301,8 @@
       <div class="xsj-moments" id="xsj-moments" hidden>
         <div class="xsj-top xsj-m-top">
           <button type="button" class="xsj-tap" data-xsj="m-back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-          <div class="xsj-title">朋友圈</div>
-          <div class="xsj-top-r"><button type="button" class="xsj-tap" data-xsj="m-post" aria-label="让他发一条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg></button></div>
+          <div class="xsj-title" id="xsj-m-title">朋友圈</div>
+          <div class="xsj-top-r"><button type="button" class="xsj-tap" data-xsj="m-post" aria-label="让好友发一条"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.5-2h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.4"/></svg></button></div>
         </div>
         <div class="xsj-m-list" id="xsj-m-list"></div>
         <div class="xsj-m-pop" id="xsj-m-pop" hidden></div>
@@ -3298,6 +3312,29 @@
         </div>
       </div>
       <!-- 1.0.118 按住说话提示 / 小表单（红包、转账、位置、名片、收藏）/ 视频通话 -->
+      <div class="xsj-page" id="xsj-card" hidden>
+        <div class="xsj-top"><button type="button" class="xsj-tap" data-xsj="page-back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="xsj-title"></div><div class="xsj-top-r"></div></div>
+        <div class="xsj-page-body">
+          <div class="xsj-card-head" id="xsj-card-head"></div>
+          <div class="xsj-cells">
+            <button type="button" class="xsj-cell xsj-tap" data-xsj="card-moments"><span>朋友圈</span><em id="xsj-card-mo"></em></button>
+          </div>
+          <div class="xsj-cells" id="xsj-card-friend-cells">
+            <div class="xsj-cell xsj-route-row"><span>模型</span><div class="xsj-sheet-btns"><select id="xsj-route-provider" aria-label="这个好友用的渠道"></select><select id="xsj-route-model" aria-label="这个好友用的模型" hidden></select><button type="button" class="xsj-tap" data-xsj="route-fetch">获取模型</button></div></div>
+            <div class="xsj-cell"><span>小手机头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-ai">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-ai">用主聊天的</button></div></div>
+          </div>
+          <p class="xsj-sheet-note xsj-card-note">「模型」不选 = 跟主聊天一样；选了就只有这个好友在小手机里（聊天、朋友圈、评论、好友申请）用它，按好友分开存。</p>
+          <button type="button" class="xsj-card-go xsj-tap" id="xsj-card-go" data-xsj="card-go">发消息</button>
+        </div>
+      </div>
+      <div class="xsj-page" id="xsj-friends" hidden>
+        <div class="xsj-top"><button type="button" class="xsj-tap" data-xsj="page-back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="xsj-title">新的朋友</div><div class="xsj-top-r"></div></div>
+        <div class="xsj-page-body" id="xsj-friends-body"></div>
+      </div>
+      <div class="xsj-page" id="xsj-favs" hidden>
+        <div class="xsj-top"><button type="button" class="xsj-tap" data-xsj="page-back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><div class="xsj-title">表情收藏</div><div class="xsj-top-r"></div></div>
+        <div class="xsj-page-body"><div class="xsj-emoji-grid xsj-fav-page-grid" id="xsj-fav-page-grid"></div></div>
+      </div>
       <div class="xsj-hold-tip" id="xsj-hold-tip" hidden><div><p></p></div></div>
       <div class="xsj-mask xsj-sheet-mask" id="xsj-form-mask" hidden>
         <div class="xsj-sheet xsj-form">
@@ -3318,9 +3355,8 @@
       <div class="xsj-mask xsj-voice-mask" id="xsj-voice" hidden><div class="xsj-voice-card"><small>他没说出口的</small><p id="xsj-voice-text"></p></div></div>
       <div class="xsj-mask xsj-sheet-mask" id="xsj-sheet-mask" hidden>
         <div class="xsj-sheet" id="xsj-sheet">
-          <div class="xsj-sheet-head"><strong>小手机</strong><button type="button" class="xsj-tap" data-xsj="look-close">完成</button></div>
-          <div class="xsj-sheet-row xsj-route-row"><span>模型</span><div class="xsj-sheet-btns"><select id="xsj-route-provider" aria-label="小手机用的渠道"></select><select id="xsj-route-model" aria-label="小手机用的模型" hidden></select><button type="button" class="xsj-tap" data-xsj="route-fetch">获取模型</button></div></div>
-          <div class="xsj-sheet-row xsj-route-row"><span>配图生图</span><div class="xsj-sheet-btns"><select id="xsj-img-provider" aria-label="生图渠道"></select><input id="xsj-img-model" list="xsj-img-models" placeholder="生图模型，如 gpt-image-1" autocomplete="off" /><datalist id="xsj-img-models"></datalist><button type="button" class="xsj-tap" data-xsj="img-fetch">获取模型</button></div></div>
+          <div class="xsj-sheet-head"><strong>外观设置</strong><button type="button" class="xsj-tap" data-xsj="look-close">完成</button></div>
+          <div class="xsj-sheet-row xsj-route-row"><span>朋友圈配图</span><div class="xsj-sheet-btns"><select id="xsj-img-provider" aria-label="生图渠道"></select><input id="xsj-img-model" list="xsj-img-models" placeholder="生图模型，如 gpt-image-1" autocomplete="off" /><datalist id="xsj-img-models"></datalist><button type="button" class="xsj-tap" data-xsj="img-fetch">获取模型</button></div></div>
           <div class="xsj-sheet-row"><span>我的气泡</span><input type="color" data-xsj-look="meBg" /></div>
           <div class="xsj-sheet-row"><span>我的文字</span><input type="color" data-xsj-look="meFg" /></div>
           <div class="xsj-sheet-row"><span>他的气泡</span><input type="color" data-xsj-look="himBg" /></div>
@@ -3328,10 +3364,9 @@
           <div class="xsj-sheet-row"><span>气泡圆角</span><input type="range" min="2" max="20" step="1" data-xsj-look="radius" /></div>
           <div class="xsj-sheet-row"><span>背景</span><div class="xsj-swatches" id="xsj-swatches"></div></div>
           <div class="xsj-sheet-row"><span>壁纸图片</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="wall-pick">选图片</button><button type="button" class="xsj-tap" data-xsj="wall-clear">去掉</button></div></div>
-          <div class="xsj-sheet-row"><span>他的头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-ai">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-ai">用主聊天的</button></div></div>
           <div class="xsj-sheet-row"><span>我的头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-user">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-user">用主聊天的</button></div></div>
           <div class="xsj-sheet-row"><span></span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="look-reset">颜色恢复默认</button></div></div>
-          <p class="xsj-sheet-note">这里和主聊天是同一个他，记忆互通：小手机里说过的，回主聊天他也记得。长按气泡可以复制、引用、删除；点他头像（右上角有小点的那条）能看他没说出口的心声。「模型」默认跟主聊天一样，选了渠道就只有小手机（含朋友圈）用它。「配图生图」是朋友圈配图用的，和 设置→模型与服务→文生图 是同一份（OpenAI 兼容 /images/generations）；没配或生成失败就只发文字。</p>
+          <p class="xsj-sheet-note">气泡颜色、背景、壁纸和我的头像对所有好友的聊天都生效；好友的头像和模型在 通讯录 → 点好友 → 名片 里单独改。「朋友圈配图」和 设置→模型与服务→文生图 是同一份（OpenAI 兼容 /images/generations）；没配或生成失败就只发文字。</p>
         </div>
       </div>
       <input type="file" id="xsj-img-file" hidden />
@@ -5742,7 +5777,10 @@ async function loadState() {
   if (!conversations.find(c => c.id === currentId)) currentId = conversations[0].id;
   // 1.0.116 上次关 App 时停在小手机：开机回主聊天（小手机从主页再进）
   if (currentConv()?.phone === true) {
-    const back = conversations.find(c => c.phone !== true && c.space !== "roleplay" && c.roleId === settings.activeRoleId) || conversations.find(c => c.phone !== true);
+    // 1.0.119 多角色：回进小手机前的那条主聊天（可能是另一个角色的），开机下面会把角色切回它
+    let xsjBack = ""; try { xsjBack = localStorage.getItem("jyc_xsj_return") || ""; } catch (_) {}
+    const back = conversations.find(c => c.id === xsjBack && c.phone !== true && c.space !== "roleplay")
+      || conversations.find(c => c.phone !== true && c.space !== "roleplay" && c.roleId === settings.activeRoleId) || conversations.find(c => c.phone !== true);
     if (back) currentId = back.id;
   }
   messages = currentConv().messages;
@@ -8291,7 +8329,8 @@ function roleplayRenderSignature(lookSig, m) {
 function renderMessages() {
   if (typeof xsjScheduleRender === "function") xsjScheduleRender();   // 1.0.116 小手机开着就跟着重画（rAF 合并）
   // 1.0.118 小手机开着时主聊天 #messages 不再画第二份（被层盖住，只占内存）；关小手机时 switchConversation 会重画主聊天
-  if (typeof xsjIsOpen !== "undefined" && xsjIsOpen && typeof isPhoneConversation === "function" && isPhoneConversation(currentConv())) {
+  // 1.0.119 多角色：小手机首页（当前对话还是主聊天）、任何好友的小手机聊天，一律不画
+  if (typeof xsjIsOpen !== "undefined" && xsjIsOpen) {
     const hiddenBox = $("messages"); if (hiddenBox && hiddenBox.childElementCount) hiddenBox.replaceChildren();
     renderedConversationId = "";
     return;
@@ -13607,28 +13646,70 @@ function xsjParseCommentReply(raw, aiName) {
   if (name) s = s.replace(new RegExp("^\\s*" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*(?:回复\\s*[^:：]{1,12})?\\s*[:：]"), "");
   return xsjCleanLine(s, 80);
 }
+// 1.0.119 朋友圈大家共用：评论/点赞的人 = "user"（她）或某个角色 id；1.0.117 旧数据里的 "ai" = 这条动态的作者。
+function xsjMoWho(c, post) {
+  const w = c && c.who;
+  return w === "user" ? "user" : (!w || w === "ai") ? String((post && post.roleId) || "") : String(w);
+}
+function xsjMoWhoTo(c, post) {
+  const w = c && c.replyToWho;
+  return !w ? "" : w === "user" ? "user" : w === "ai" ? String((post && post.roleId) || "") : String(w);
+}
+/** names = { she, he, roles: {roleId: 名字} }；没有角色表（旧调用）时角色都叫 he。 */
+function xsjMoName(id, names) {
+  if (id === "user") return names.she;
+  const roles = names.roles;
+  if (roles && Object.keys(roles).length) return roles[id] || "TA";
+  return names.he || "TA";
+}
+function xsjMoNames() {
+  const s = typeof settings !== "undefined" ? settings : {};
+  const roles = {};
+  (Array.isArray(s.roles) ? s.roles : []).forEach(r => {
+    if (r && r.id) roles[r.id] = String((r.id === s.activeRoleId ? s.aiName : r.aiName) || r.name || "TA").trim() || "TA";
+  });
+  return { she: String(s.userName || "她").trim() || "她", he: String(s.aiName || "他").trim() || "他", roles };
+}
 function xsjMomentLine(post, names, opts = {}) {
-  const she = names.she, he = names.he;
-  const head = (opts.stamp ? "[" + xsjStamp(post.ts) + "] " : "") + post.text + (post.imgPrompt ? "（配图：" + xsjCleanLine(post.imgPrompt, 40) + "）" : "");
+  const self = opts.selfId || (opts.selfName ? String(post.roleId || "") : "");
+  const label = id => (self && id === self) ? (opts.selfName || "你") : xsjMoName(id, names);
+  const head = (opts.stamp ? "[" + xsjStamp(post.ts) + "] " : "") + (opts.showAuthor ? label(String(post.roleId || "")) + " 发：" : "")
+    + post.text + (post.imgPrompt ? "（配图：" + xsjCleanLine(post.imgPrompt, 40) + "）" : "");
   const social = [];
-  if (Array.isArray(post.likes) && post.likes.includes("user")) social.push(she + "点了赞");
+  const likes = (Array.isArray(post.likes) ? post.likes : []).map(id => label(String(id)));
+  if (likes.length) social.push(likes.join("、") + "点了赞");
   for (const c of (post.comments || []).slice(-8)) {
     if (!c || !c.text) continue;
-    if (c.who === "ai") social.push((opts.selfName || he) + (c.replyToWho === "user" ? "回复" + she : "") + "：" + xsjCleanLine(c.text, 60));
-    else social.push(she + (c.replyToWho === "ai" ? "回复" + (opts.selfName || he) : "") + "：" + xsjCleanLine(c.text, 60));
+    const to = xsjMoWhoTo(c, post);
+    social.push(label(xsjMoWho(c, post)) + (to ? "回复" + label(to) : "") + "：" + xsjCleanLine(c.text, 60));
   }
   return social.length ? head + "\n  评论区：" + social.join(" / ") : head;
 }
-/** 共享记忆：主聊天和小手机每轮尾部带他最近 3 天的朋友圈（≤3 条，含评论）。不进 system、不进存储。 */
-function xsjMomentsContextNote(posts, roleId, now = Date.now()) {
-  const s = typeof settings !== "undefined" ? settings : {};
-  const names = { she: String(s.userName || "她").trim() || "她", he: String(s.aiName || "你").trim() || "你" };
-  const recent = xsjRolePosts(posts, roleId).filter(p => now - (Number(p.ts) || 0) < XSJ_MOMENT_CTX_MS && p.text).slice(0, 3).reverse();
-  if (!recent.length) return "";
-  let lines = recent.map(p => xsjMomentLine(p, names, { stamp: true, selfName: "你" }));
+/** 这个角色在别人动态下有没有参与（评论过、被回复、点过赞）。 */
+function xsjMoInvolves(post, roleId) {
+  if (!post || !roleId) return false;
+  if ((post.likes || []).includes(roleId)) return true;
+  return (post.comments || []).some(c => c && (xsjMoWho(c, post) === roleId || xsjMoWhoTo(c, post) === roleId));
+}
+/**
+ * 共享记忆：主聊天和小手机每轮尾部带这个角色最近 3 天自己的朋友圈（≤3 条，含评论区），
+ * 再带 TA 在别人动态下的互动（≤2 条）。别的角色和 TA 无关的动态不带。不进 system、不进存储。
+ */
+function xsjMomentsContextNote(posts, roleId, now = Date.now(), names) {
+  names = names || xsjMoNames();
+  const fresh = p => p && p.text && now - (Number(p.ts) || 0) < XSJ_MOMENT_CTX_MS;
+  const own = xsjRolePosts(posts, roleId).filter(fresh).slice(0, 3).reverse();
+  const key = roleId || "";
+  const others = (Array.isArray(posts) ? posts : []).filter(p => fresh(p) && (p.roleId || "") !== key && xsjMoInvolves(p, key))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 2).reverse();
+  if (!own.length && !others.length) return "";
+  let lines = own.map(p => xsjMomentLine(p, names, { stamp: true, selfId: key, selfName: "你" }));
   while (lines.length > 1 && lines.join("\n").length > 1500) lines.shift();
-  return ["【你最近发的朋友圈（你自己发的，" + names.she + "能看到）】", ...lines,
-    "（这是你自己的动态和评论区，你都记得；她提起时自然接上，不要逐条复述。）"].join("\n");
+  const out = [];
+  if (lines.length) out.push("【你最近发的朋友圈（你自己发的，" + names.she + "能看到）】", ...lines);
+  if (others.length) out.push("【你在朋友们动态下的互动】", ...others.map(p => xsjMomentLine(p, names, { stamp: true, selfId: key, selfName: "你", showAuthor: true })));
+  out.push("（这是你自己的动态和评论区，你都记得；她提起时自然接上，不要逐条复述。）");
+  return out.join("\n");
 }
 function xsjMomentRules(he, she) {
   return "【朋友圈】你现在用自己的微信发一条朋友圈动态，像真人随手发的：一两句、不超过 60 字，口语，可以是此刻在做什么、看到了什么、一点心情；可以含蓄地和" + she + "有关，但别 @ 她、别写成发给她的长情话，不写旁白动作，不加话题标签，不要和你最近发过的重复。"
@@ -13647,16 +13728,43 @@ function xsjMomentPrompt(persona, names, recentLines, posts, now = Date.now()) {
   ].filter(Boolean).join("\n\n");
   return { system, user };
 }
-function xsjCommentPrompt(persona, names, post, comment, recentLines) {
-  const rules = "【朋友圈评论】" + names.she + "在你的朋友圈下面评论了。你在评论区回她一句：口语、短（不超过 40 字），像微信朋友圈里的回复，不写旁白动作，不用 [next]，不带名字前缀。只输出回复内容本身。";
+/** 评论区里回一句。opts.selfId = 回复的这个角色（不给 = 动态作者本人，1.0.117 的用法）。 */
+function xsjCommentPrompt(persona, names, post, comment, recentLines, opts = {}) {
+  const self = opts.selfId || String(post.roleId || "");
+  const authorIsSelf = self === String(post.roleId || "");
+  const lineNames = { ...names, roles: { ...(names.roles || {}) } };
+  const label = id => id === self ? "你" : xsjMoName(id, lineNames);
+  const commenter = xsjMoWho(comment, post), to = xsjMoWhoTo(comment, post);
+  const cName = commenter === "user" ? names.she : xsjMoName(commenter, names);
+  const where = authorIsSelf ? "你的朋友圈" : xsjMoName(String(post.roleId || ""), names) + "的朋友圈";
+  const rules = "【朋友圈评论】" + cName + "在" + where + "下面" + (to === self || (!to && authorIsSelf) ? "回复了你" : "评论了")
+    + "。你在评论区回" + cName + "一句：口语、短（不超过 40 字），像微信朋友圈里的回复，不写旁白动作，不用 [next]，不带名字前缀。只输出回复内容本身。";
   const system = [String(persona || "").trim(), rules].filter(Boolean).join("\n\n");
   const user = [
-    "【你这条动态】" + xsjMomentLine({ ...post, comments: (post.comments || []).filter(c => c !== comment) }, names, { selfName: "你" }),
+    (authorIsSelf ? "【你这条动态】" : "【" + xsjMoName(String(post.roleId || ""), names) + "的这条动态】")
+      + xsjMomentLine({ ...post, comments: (post.comments || []).filter(c => c !== comment) }, lineNames, { selfId: self, selfName: "你" }),
     recentLines && recentLines.length ? "【你们最近聊的】\n" + recentLines.slice(-6).join("\n") : "",
-    "【她刚评论】" + names.she + "：" + comment.text,
-    "回复她。",
+    "【" + (commenter === "user" ? "她" : cName) + "刚评论】" + cName + (to && to !== commenter ? "回复" + label(to) : "") + "：" + comment.text,
+    "回复" + (commenter === "user" ? "她" : cName) + "。",
   ].filter(Boolean).join("\n\n");
   return { system, user };
+}
+/** 1.0.119 好友在别人的动态下面评论一句；模型可以回「跳过」。 */
+function xsjPeerCommentPrompt(persona, names, post) {
+  const author = xsjMoName(String(post.roleId || ""), names);
+  const rules = "【朋友圈】你刷到了" + author + "发的朋友圈。像朋友那样在下面评论一句：不超过 30 字，口语，可以调侃、关心或接话；按你的人设和你跟" + author
+    + "的关系来（不熟就客气点）。不写旁白动作，不带名字前缀，只输出评论本身；实在不想评论就只输出「跳过」。";
+  const system = [String(persona || "").trim(), rules].filter(Boolean).join("\n\n");
+  const user = "【" + author + "的动态】" + xsjMomentLine(post, names, { showAuthor: false }) + "\n\n写你的评论。";
+  return { system, user };
+}
+async function xsjPeerComment(deps) {
+  const names = deps.names || xsjMoNames();
+  const p = xsjPeerCommentPrompt(deps.persona, names, deps.post);
+  const raw = await deps.complete(p.system, p.user, 200);
+  const text = xsjParseCommentReply(raw, names.roles && names.roles[deps.selfId]);
+  if (!text || /^(跳过|不评论|无)[。.!！]*$/.test(text)) return null;
+  return { id: deps.id || ("mc" + Date.now().toString(36)), who: deps.selfId, text, ts: deps.now || Date.now(), replyTo: null, replyToWho: "" };
 }
 /** 生成一条动态（只文字部分）。deps.complete(system, user, maxTokens) → 文本。没文字就抛错。 */
 async function xsjCreateMoment(deps) {
@@ -13671,11 +13779,11 @@ async function xsjCreateMoment(deps) {
 /** 他回她的评论，返回他那条评论（回复格式：顾祁砚 回复 她：…）。 */
 async function xsjReplyComment(deps) {
   const names = deps.names || { she: "她", he: "他" };
-  const p = xsjCommentPrompt(deps.persona, names, deps.post, deps.comment, deps.recentLines || []);
+  const p = xsjCommentPrompt(deps.persona, names, deps.post, deps.comment, deps.recentLines || [], { selfId: deps.selfId || "" });
   const raw = await deps.complete(p.system, p.user, 300);
   const text = xsjParseCommentReply(raw, names.he);
-  if (!text) throw new Error("他没回出内容");
-  return { id: deps.id || ("mc" + Date.now().toString(36)), who: "ai", text, ts: deps.now || Date.now(), replyTo: deps.comment.id, replyToWho: "user" };
+  if (!text) throw new Error("没回出内容");
+  return { id: deps.id || ("mc" + Date.now().toString(36)), who: deps.selfId || "ai", text, ts: deps.now || Date.now(), replyTo: deps.comment.id, replyToWho: xsjMoWho(deps.comment, deps.post) || "user" };
 }
 /** 配图：生图 → 缩图。任何一步失败都返回 ""（动态照发、只显示文字），从不抛错。 */
 async function xsjMakeMomentImage(prompt, gen, shrink) {
@@ -13691,20 +13799,21 @@ async function xsjMakeMomentImage(prompt, gen, shrink) {
   }
 }
 function xsjMomentHtml(post, ctx = {}) {
-  const s = typeof settings !== "undefined" ? settings : {};
-  const she = s.userName || "我", he = s.aiName || "他";
+  const names = ctx.names || xsjMoNames();
+  const author = String(post.roleId || "");
   const now = ctx.now || Date.now();
   const img = post.img === "ok" && ctx.imgSrc ? `<img class="xsj-m-img" data-xsj-mimg="${xsjEsc(post.id)}" src="${xsjEsc(ctx.imgSrc)}" alt="" loading="lazy" decoding="async">`
     : post.img === "pending" ? `<div class="xsj-m-pending">配图生成中…</div>` : "";
-  const liked = Array.isArray(post.likes) && post.likes.includes("user");
+  const likes = (Array.isArray(post.likes) ? post.likes : []).map(id => xsjMoName(String(id), names));
   const comments = (post.comments || []).map(c => {
-    const who = c.who === "ai" ? he : she;
-    const to = c.who === "ai" && c.replyToWho === "user" ? ` 回复 <b>${xsjEsc(she)}</b>` : c.who !== "ai" && c.replyToWho === "ai" ? ` 回复 <b>${xsjEsc(he)}</b>` : "";
-    return `<div class="xsj-m-c xsj-tap" data-xsj-mc="${xsjEsc(c.id)}" data-who="${c.who === "ai" ? "ai" : "user"}"><b>${xsjEsc(who)}</b>${to}：${xsjEsc(c.text)}</div>`;
-  }).join("") + (ctx.replying ? `<div class="xsj-m-c dim">${xsjEsc(he)} 正在回复…</div>` : "");
-  const social = liked || comments ? `<div class="xsj-m-social">${liked ? `<div class="xsj-m-likes">♡ ${xsjEsc(she)}</div>` : ""}${comments}</div>` : "";
-  return `<div class="xsj-m-post" data-pid="${xsjEsc(post.id)}">${xsjAvatarHtml(false, false)}<div class="xsj-m-body">`
-    + `<div class="xsj-m-name">${xsjEsc(he)}</div><div class="xsj-m-text">${xsjEsc(post.text)}</div>${img}`
+    const who = xsjMoWho(c, post), to = xsjMoWhoTo(c, post);
+    const toHtml = to && to !== who ? ` 回复 <b>${xsjEsc(xsjMoName(to, names))}</b>` : "";
+    return `<div class="xsj-m-c xsj-tap" data-xsj-mc="${xsjEsc(c.id)}" data-who="${xsjEsc(who)}"><b>${xsjEsc(xsjMoName(who, names))}</b>${toHtml}：${xsjEsc(c.text)}</div>`;
+  }).join("") + (ctx.replying ? `<div class="xsj-m-c dim">${xsjEsc(typeof ctx.replying === "string" ? ctx.replying : xsjMoName(author, names))} 正在回复…</div>` : "");
+  const social = likes.length || comments ? `<div class="xsj-m-social">${likes.length ? `<div class="xsj-m-likes">♡ ${xsjEsc(likes.join("，"))}</div>` : ""}${comments}</div>` : "";
+  const av = typeof ctx.avatar === "function" ? ctx.avatar(author) : xsjAvatarHtml(false, false);
+  return `<div class="xsj-m-post" data-pid="${xsjEsc(post.id)}">${av}<div class="xsj-m-body">`
+    + `<div class="xsj-m-name">${xsjEsc(xsjMoName(author, names))}</div><div class="xsj-m-text">${xsjEsc(post.text)}</div>${img}`
     + `<div class="xsj-m-meta"><span>${xsjEsc(xsjAgo(post.ts, now))}</span><button type="button" class="xsj-m-more xsj-tap" data-xsj-mp="${xsjEsc(post.id)}" aria-label="赞和评论">··</button></div>`
     + social + `</div></div>`;
 }
@@ -13854,12 +13963,166 @@ function xsjLaterTurnNote(info) {
 function xsjLaterNote() {
   return "【晚点再回】大多数时候正常回。只有符合你的人设和此刻情境（在忙、在开会、在开车、想晾她一下）时，偶尔可以整条只写 `[稍后:N分钟]`（N 为 1～120），再加 `[已读]` 或 `[未读]`（她那边显示已读或不显示），可以再附一个 [心声:…] 写你当时在干嘛，别的什么都不写；到点会自动叫你回她。别频繁用；她在问问题、情绪不好、着急时不要用。";
 }
+// ---------- 1.0.119 小手机首页（微信/通讯录/发现/我）+ 多角色好友 + 共用朋友圈节流（纯函数，回归会 eval） ----------
+var XSJ_MO_AUTO_POSTERS = 2;                  // 一次进朋友圈最多让 2 个好友自动发
+var XSJ_MO_AUTO_BUDGET = 3;                   // 一次进朋友圈自动请求（发帖 + 好友互评）总共最多 3 次
+var XSJ_PEER_GAP_MS = 3 * 3600 * 1000;        // 好友之间互评：两次之间至少隔 3 小时
+var XSJ_PEER_DAY_MAX = 4;                     // 好友之间互评：一天最多 4 次请求
+var XSJ_PEER_POST_MS = 24 * 3600 * 1000;      // 只评 24 小时内的动态
+var XSJ_AUTO_SPACING_MS = 1200;               // 自动请求一个接一个，中间停一下，从不并发
+function xsjIsFriend(role) { return !!role && role.xsjFriend === "friend"; }
+/** 第一次用 1.0.119：她现有的角色全都已经是好友（顾祁砚不会掉出列表）。以后新建的角色要加好友。 */
+function xsjMigrateFriends(s) {
+  if (!s || s.xsjFriendsV1) return false;
+  (Array.isArray(s.roles) ? s.roles : []).forEach(r => { if (r && !r.xsjFriend) r.xsjFriend = "friend"; });
+  s.xsjFriendsV1 = true;
+  return true;
+}
+/** 未读：他在她上次看过之后发的条数。旧对话没有 xsjSeenAt → 0（升级不冒一堆红点）。 */
+function xsjUnread(conv) {
+  if (!conv || !conv.xsjSeenAt) return 0;
+  return (conv.messages || []).filter(m => m && m.role === "assistant" && !m._summary && !m._event && (Number(m.ts) || 0) > conv.xsjSeenAt
+    && !(typeof isNoReplyPlaceholder === "function" && isNoReplyPlaceholder(m))).length;
+}
+/** 会话列表里那一行的最后一句。 */
+function xsjPreview(m) {
+  if (!m) return "";
+  const card = xsjCardOf(m);
+  if (card) return ({ redpacket: "[微信红包]", transfer: "[转账]", location: "[位置]", contact: "[个人名片]", fav: "[收藏]", music: "[音乐]", call: "[视频通话]" })[card.kind] || "[卡片]";
+  const parts = Array.isArray(m.content) ? m.content : null;
+  if (parts) {
+    const text = parts.filter(p => p && p.type === "text" && String(p.text || "").trim()).map(p => p.text).join(" ");
+    if (!text.trim()) {
+      if (parts.some(p => p && p.type === "image")) return "[图片]";
+      if (parts.some(p => p && p.type === "sticker")) return "[动画表情]";
+      if (parts.some(p => p && p.type === "gift")) return "[礼物]";
+      if (parts.some(p => p && p.type === "file")) return "[文件]";
+    }
+  }
+  if (m.role === "user" && m.voiceMsg) return "[语音]";
+  let t = xsjLineText(m);
+  if (m.role === "assistant" && /^（语音）/.test(t)) t = "[语音]";
+  t = t.replace(/[\[【]\s*表情\s*[:：][^\]】]*[\]】]/g, "[动画表情]");
+  return t;
+}
+function xsjLastShowable(conv) {
+  const list = conv && Array.isArray(conv.messages) ? conv.messages : [];
+  for (let i = list.length - 1; i >= 0; i--) if (xsjShowable(list[i], typeof inFlightReplyMessages !== "undefined" ? inFlightReplyMessages : null)) return list[i];
+  return null;
+}
+/** 会话列表：每个好友一行（有聊过的按最后一条时间排，没聊过的排后面）。 */
+function xsjChatRows(roles, convs, opts = {}) {
+  const q = String(opts.query || "").trim().toLowerCase();
+  const rows = (Array.isArray(roles) ? roles : []).filter(xsjIsFriend).map(r => {
+    const conv = (Array.isArray(convs) ? convs : []).find(c => c && c.phone === true && (c.roleId || "") === r.id) || null;
+    const last = xsjLastShowable(conv);
+    const name = String((opts.names && opts.names[r.id]) || r.aiName || r.name || "TA");
+    return { roleId: r.id, name, conv, last, ts: last ? Number(last.ts) || 0 : 0, text: last ? xsjPreview(last) : "", unread: xsjUnread(conv) };
+  });
+  const hit = q ? rows.filter(r => r.name.toLowerCase().includes(q) || r.text.toLowerCase().includes(q)) : rows;
+  return hit.sort((a, b) => (b.ts - a.ts) || a.name.localeCompare(b.name, "zh"));
+}
+/** 会话列表时间：今天 HH:MM / 昨天 / 星期X（一周内）/ M月D日 / YYYY/M/D */
+function xsjListTime(ts, now = Date.now()) {
+  if (!ts) return "";
+  const d = new Date(ts), n = new Date(now);
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  if (diff <= 0) return xsjPad(d.getHours()) + ":" + xsjPad(d.getMinutes());
+  if (diff === 1) return "昨天";
+  if (diff < 7) return "星期" + "日一二三四五六"[d.getDay()];
+  if (d.getFullYear() === n.getFullYear()) return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+  return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
+}
+/** 好友申请：角色按自己的人设决定通不通过。 */
+function xsjFriendPrompt(persona, names, text, now = Date.now()) {
+  const rules = "【好友申请】" + names.she + "在微信上申请加你为好友。按你的人设、你和她的关系、她写的验证消息，决定通过还是婉拒（一般会通过，除非按人设你此刻真的不会加她）。"
+    + "只输出一行 JSON：{\"accept\":true,\"reply\":\"…\"}。accept=true 时 reply 是通过后你发给她的第一句微信；false 时 reply 是你婉拒时回她的一句。reply 口语、不超过 40 字，不写旁白动作。";
+  const system = [String(persona || "").trim(), rules].filter(Boolean).join("\n\n");
+  const d = new Date(now);
+  const user = "【现在】" + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + xsjPad(d.getHours()) + ":" + xsjPad(d.getMinutes())
+    + "\n\n【验证消息】" + names.she + "：" + (String(text || "").trim() || "（没写验证消息）") + "\n\n只输出 JSON。";
+  return { system, user };
+}
+function xsjParseFriendReply(raw) {
+  let s = String(raw || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
+  let accept = null, reply = "";
+  const m = s.match(/\{[\s\S]*\}/);
+  if (m) {
+    try {
+      const o = JSON.parse(m[0]);
+      if (typeof o.accept === "boolean") accept = o.accept;
+      else if (o.accept != null) accept = !/^(false|no|0|否|拒绝|婉拒)$/i.test(String(o.accept).trim());
+      reply = String(o.reply || o.text || "");
+    } catch (_) {}
+  }
+  if (accept == null) {
+    accept = !/(婉拒|拒绝|不通过|不加|accept"?\s*:\s*false)/i.test(s);
+    if (!reply) reply = m ? "" : s;
+  }
+  return { accept, reply: xsjCleanLine(reply, 60) };
+}
+async function xsjAskFriend(deps) {
+  const p = xsjFriendPrompt(deps.persona, deps.names, deps.text, deps.now || Date.now());
+  const raw = await deps.complete(p.system, p.user, 300);
+  if (!String(raw || "").trim()) throw new Error("没有回应");
+  const out = xsjParseFriendReply(raw);
+  if (!out.reply) out.reply = out.accept ? "我通过了你的朋友验证请求，现在我们可以开始聊天了" : "抱歉，暂时不加了。";
+  return out;
+}
+/** 这次进朋友圈让谁自动发：只看好友；>6 小时没发、30 分钟内没失败过；最久没发的先发；最多 max 个。 */
+function xsjPickAutoPosters(posts, friendIds, now = Date.now(), lastTry = {}, max = XSJ_MO_AUTO_POSTERS) {
+  const last = id => (xsjRolePosts(posts, id)[0] || {}).ts || 0;
+  return (Array.isArray(friendIds) ? friendIds : [])
+    .filter(id => xsjShouldAutoPost(posts, id, now, Number(lastTry && lastTry[id]) || 0))
+    .sort((a, b) => last(a) - last(b)).slice(0, Math.max(0, max));
+}
+function xsjDayKey(now = Date.now()) { const d = new Date(now); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+/**
+ * 好友互评（不花她发起的请求，所以卡得很死）：至少两个好友；距上次互评 ≥3 小时；当天互评请求 <4；
+ * 只挑 24 小时内、还没有任何好友评论过的那条最新动态，由一个还没评论过的好友来评。没有 → null。
+ */
+function xsjPickPeer(posts, friendIds, now = Date.now(), social = {}) {
+  const ids = Array.isArray(friendIds) ? friendIds : [];
+  if (ids.length < 2) return null;
+  social = social || {};
+  if (social.lastPeer && now - social.lastPeer < XSJ_PEER_GAP_MS) return null;
+  if (social.day === xsjDayKey(now) && (Number(social.dayCount) || 0) >= XSJ_PEER_DAY_MAX) return null;
+  const cand = (Array.isArray(posts) ? posts : []).filter(p => p && p.text && ids.includes(p.roleId) && now - (Number(p.ts) || 0) < XSJ_PEER_POST_MS
+    && !(p.comments || []).some(c => { const w = xsjMoWho(c, p); return w !== "user" && w !== p.roleId; }))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  for (const post of cand) {
+    const others = ids.filter(id => id !== post.roleId);
+    if (!others.length) continue;
+    let h = 0; for (const ch of String(post.id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { pid: post.id, commenter: others[h % others.length] };
+  }
+  return null;
+}
+/** 好友点赞不调模型（不花钱）：按动态 id 固定挑大约一半的其他好友。 */
+function xsjPeerLikes(postId, authorId, friendIds) {
+  return (Array.isArray(friendIds) ? friendIds : []).filter(id => {
+    if (id === authorId) return false;
+    let h = 7; for (const ch of String(postId || "") + "|" + id) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
+    return h % 2 === 0;
+  });
+}
+/** 她评论后谁来回：回复了某个好友的评论 → 那个好友；否则 → 动态作者。只回一句，不会再引出别人。 */
+function xsjCommentResponder(post, replyTo, friendIds) {
+  const ids = Array.isArray(friendIds) ? friendIds : [];
+  const target = replyTo ? (post.comments || []).find(c => c && c.id === replyTo) : null;
+  const who = target ? xsjMoWho(target, post) : "";
+  if (who && who !== "user" && ids.includes(who)) return who;
+  return ids.includes(post.roleId) ? post.roleId : "";
+}
+
 // ---------- UI ----------
 let xsjIsOpen = false, xsjLimit = XSJ_RENDER_WINDOW, xsjRenderFrame = 0, xsjStick = true;
 let xsjQuote = null, xsjMenuMid = "", xsjMenuShownAt = 0, xsjPressTimer = 0, xsjPressFired = false, xsjImgTarget = "";
 let xsjReturnId = (() => { try { return localStorage.getItem("jyc_xsj_return") || ""; } catch (_) { return ""; } })();
 const xsjNodes = new Map();
-const xsjImages = { wall: "", ai: "", user: "" };
+const xsjImages = { wall: "", ai: "", user: "", roles: {} };   // 1.0.119 roles：每个好友自己的小手机头像（IndexedDB xsj-avatar-ai:<roleId>）
+let xsjView = "home", xsjTab = "chats", xsjSearch = "", xsjCardRoleId = "", xsjCardFrom = "", xsjImgRole = "";
 let xsjImagesLoaded = false;
 function xsjEl(id) { return document.getElementById(id); }
 function xsjLook() {
@@ -13881,21 +14144,37 @@ function xsjApplyLook() {
 async function xsjLoadImages() {
   if (xsjImagesLoaded) return;
   xsjImagesLoaded = true;
-  for (const [slot, key] of [["wall", "xsj-wallpaper"], ["ai", "xsj-avatar-ai"], ["user", "xsj-avatar-user"]]) {
+  for (const [slot, key] of [["wall", "xsj-wallpaper"], ["user", "xsj-avatar-user"]]) {
     try { const v = await dbGet(key); xsjImages[slot] = typeof v === "string" ? v : ""; } catch (_) { xsjImages[slot] = ""; }
   }
+  // 1.0.119 他的头像按角色分开存；1.0.116–118 那一张（xsj-avatar-ai）归给原来用小手机的那个角色
+  try {
+    const legacy = await dbGet("xsj-avatar-ai");
+    if (typeof legacy === "string" && legacy) {
+      const owner = conversations.filter(c => c && c.phone === true).sort((a, b) => (b.messages || []).length - (a.messages || []).length)[0]?.roleId || settings.activeRoleId || "";
+      if (owner && !(await dbGet("xsj-avatar-ai:" + owner))) await dbPut("xsj-avatar-ai:" + owner, legacy);
+      await dbDelete("xsj-avatar-ai");
+    }
+  } catch (e) { console.warn("[xsj avatar migrate]", e); }
+  for (const r of (settings.roles || [])) {
+    if (!r || !r.id) continue;
+    try { const v = await dbGet("xsj-avatar-ai:" + r.id); if (typeof v === "string" && v) xsjImages.roles[r.id] = v; } catch (_) {}
+  }
+  xsjSyncRoleImage();
   xsjApplyLook();
   xsjNodes.clear(); xsjScheduleRender();
 }
+function xsjSyncRoleImage() { xsjImages.ai = xsjImages.roles[settings.activeRoleId || ""] || ""; }
 function xsjScheduleRender() {
   if (!xsjIsOpen || xsjRenderFrame) return;
-  xsjRenderFrame = requestAnimationFrame(() => { xsjRenderFrame = 0; xsjRender(); });
+  xsjRenderFrame = requestAnimationFrame(() => { xsjRenderFrame = 0; if (xsjView === "home") xsjHomeRender(); else xsjRender(); });
 }
 function xsjRender() {
-  if (!xsjIsOpen) return;
+  if (!xsjIsOpen || xsjView !== "chat") return;
   const list = xsjEl("xsj-list"); if (!list) return;
   const conv = currentConv();
   if (!isPhoneConversation(conv)) return;
+  conv.xsjSeenAt = Date.now();   // 1.0.119 首页未读红点：在聊天里看着就算已读
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   const keepFromBottom = list.scrollHeight - list.scrollTop;
   const { rows, earlier } = xsjBuildRows(conv.messages, { limit: xsjLimit, inFlight: typeof inFlightReplyMessages !== "undefined" ? inFlightReplyMessages : null,
@@ -13936,6 +14215,7 @@ function xsjRender() {
   xsjSyncTyping();
 }
 function xsjSyncTyping() {
+  if (xsjIsOpen && xsjView === "home") { xsjScheduleRender(); return; }   // 首页那一行显示「对方正在输入…」
   const title = xsjEl("xsj-title"); if (!title || !xsjIsOpen) return;
   const typing = typeof sendingUi !== "undefined" && sendingUi && isPhoneConversation(currentConv());
   const name = (typeof settings !== "undefined" && settings.aiName) || "他";
@@ -13974,51 +14254,121 @@ function xsjTakeComposerQuote() {
   const q = xsjQuote; xsjSetQuote(null);
   return { quoteOf: { id: q.id, text: q.text, who: q.who } };
 }
+/** 1.0.119 进小手机：先到首页（微信 / 通讯录 / 发现 / 我），不切对话；点会话才进那个好友的小手机聊天。 */
 async function xsjOpen() {
   if (xsjIsOpen) return true;
+  if (xsjMigrateFriends(settings)) saveSettings();
   const cur = currentConv();
-  const phone = phoneConvFor(settings.activeRoleId, true);
-  if (!phone) return false;
   if (cur && !isPhoneConversation(cur)) {
     xsjReturnId = !isRoleplayConversation(cur) ? cur.id : ((typeof latestRoleConversation === "function" && latestRoleConversation()?.id) || "");
     try { localStorage.setItem("jyc_xsj_return", xsjReturnId); } catch (_) {}
   }
-  xsjApplyRoute(phone);   // 1.0.117 小手机单独线路（没选就跟主聊天）
-  if (currentId !== phone.id && !switchConversation(phone.id, false)) return false;
-  if (typeof activateConversationRuntime === "function") activateConversationRuntime(phone);
   xsjIsOpen = true;
-  { const hiddenBox = $("messages"); if (hiddenBox) hiddenBox.replaceChildren(); renderedConversationId = ""; }   // 1.0.118 卸掉下面那份（图片/卡片）
+  { const hiddenBox = $("messages"); if (hiddenBox) hiddenBox.replaceChildren(); renderedConversationId = ""; }   // 1.0.118 卸掉下面那份（图片/卡片），首页时也一样
   const layer = xsjEl("xsj-layer");
   if (layer) layer.hidden = false;
   document.documentElement.setAttribute("data-xsj", "");
+  xsjApplyLook();
+  void xsjLoadImages();
+  void xsjMomentsEnsure().then(() => xsjScheduleRender());
+  void xsjFavEnsure();
+  xsjShowHome("chats");
+  return true;
+}
+/**
+ * 换成另一个好友（角色）而不跳到 TA 的主聊天：人设、名字、头像、记忆都切成 TA 的，
+ * 这样小手机里回她的就是 TA 本人（记忆提炼、人物档案、约定也都记在 TA 名下）。
+ */
+function xsjUseRole(roleId) {
+  const r = (settings.roles || []).find(x => x && x.id === roleId);
+  if (!r) return false;
+  if (settings.activeRoleId !== roleId) {
+    if (abortController) abortController.abort();
+    mirrorActiveRole();
+    settings.activeRoleId = roleId;
+    ROLE_FIELDS.forEach(f => { if (r[f] !== undefined) settings[f] = r[f]; });
+    saveSettings();
+    try { syncSettingsToUI(); updateBrand(); renderConvList(); } catch (e) { console.warn("[xsj role]", e); }
+    try { if (typeof updateMailboxBadge === "function") updateMailboxBadge(); } catch (_) {}
+    window.dispatchEvent(new CustomEvent("jyc:role-changed", { detail: { roleId } }));
+  }
+  xsjSyncRoleImage();
+  return true;
+}
+/** 点会话 → 进这个好友的小手机聊天。 */
+function xsjOpenChat(roleId) {
+  const role = (settings.roles || []).find(r => r && r.id === roleId);
+  if (!role) return false;
+  if (!xsjIsFriend(role)) { xsjOpenCard(roleId, "home"); return false; }
+  const cur = currentConv();
+  const existing = phoneConvFor(roleId, false);
+  if (typeof replyBusyNow === "function" && replyBusyNow() && cur && (!existing || cur.id !== existing.id)) {
+    showToast((settings.aiName || "TA") + " 还在回消息，等 TA 说完再进别的聊天", 2600);
+    return false;
+  }
+  xsjUseRole(roleId);
+  const phone = phoneConvFor(roleId, true);
+  if (!phone) return false;
+  xsjApplyRoute(phone);   // 1.0.117 小手机单独线路（按好友存，没选就跟主聊天）
+  if (currentId !== phone.id && !switchConversation(phone.id, false)) return false;
+  if (typeof activateConversationRuntime === "function") activateConversationRuntime(phone);
+  { const hiddenBox = $("messages"); if (hiddenBox) hiddenBox.replaceChildren(); renderedConversationId = ""; }   // 1.0.118 下面那份不画
+  xsjView = "chat";
+  xsjHidePages();
+  const home = xsjEl("xsj-home"); if (home) home.hidden = true;
   xsjLimit = XSJ_RENDER_WINDOW; xsjStick = true; xsjNodes.clear();
   const list = xsjEl("xsj-list"); if (list) list.replaceChildren();
   xsjSetQuote(null);
-  xsjApplyLook();
   xsjRender();
   xsjRenderAttach();
-  void xsjLoadImages();
   xsjSyncMode(); xsjShowPanel("");
-  void xsjFavEnsure();
   setTimeout(() => void xsjLaterCheck(), 700);   // 1.0.118 晚点再回：过点了就立刻补回
   return true;
 }
-function xsjClose() {
-  if (!xsjIsOpen) return;
-  xsjIsOpen = false;
+/** 聊天 → 回首页（不切对话，他还在回的话照样回完，首页那一行会冒红点）。 */
+function xsjBackHome() {
   if (xsjCall.active) xsjCallEnd();
   xsjPanel = ""; ["xsj-emoji-panel", "xsj-plus-panel", "xsj-form-mask"].forEach(id => { const el = xsjEl(id); if (el) el.hidden = true; });
-  xsjMomentsClose();
   xsjHideOverlays();
   const box = xsjEl("xsj-input");
   if (box && document.activeElement === box) box.blur();
+  const conv = currentConv();
+  if (isPhoneConversation(conv)) {
+    // 他还在打字时她就退回首页：正在生成的那条算未读（那条的 ts 在开始生成时就定了）
+    let seen = Date.now();
+    for (const m of conv.messages || []) if (m && m.role === "assistant" && inFlightReplyMessages.has(m) && Number(m.ts)) seen = Math.min(seen, Number(m.ts) - 1);
+    conv.xsjSeenAt = seen; saveConversations();
+  }
+  xsjShowHome(xsjTab || "chats");
+}
+function xsjClose() {
+  if (!xsjIsOpen) return;
+  if (xsjCall.active) xsjCallEnd();
+  const conv = currentConv();
+  if (isPhoneConversation(conv)) conv.xsjSeenAt = Date.now();
+  xsjIsOpen = false;
+  xsjView = "home";
+  xsjPanel = ""; ["xsj-emoji-panel", "xsj-plus-panel", "xsj-form-mask"].forEach(id => { const el = xsjEl(id); if (el) el.hidden = true; });
+  xsjMomentsClose();
+  xsjHidePages();
+  xsjHideOverlays();
+  const box = xsjEl("xsj-input");
+  if (box && document.activeElement === box) box.blur();
+  const search = xsjEl("xsj-h-search");
+  if (search && document.activeElement === search) search.blur();
   const layer = xsjEl("xsj-layer"); if (layer) layer.hidden = true;
   document.documentElement.removeAttribute("data-xsj");
-  const back = conversations.find(c => c && c.id === xsjReturnId && !c.phone)
-    || (typeof latestRoleConversation === "function" ? latestRoleConversation() : null)
+  // 回到进来前的主聊天，并把角色换回那条对话的角色
+  let back = conversations.find(c => c && c.id === xsjReturnId && !c.phone);
+  if (back && back.roleId && back.roleId !== settings.activeRoleId) xsjUseRole(back.roleId);
+  back = back || (typeof latestRoleConversation === "function" ? latestRoleConversation() : null)
     || conversations.find(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (settings.activeRoleId || ""));
-  if (back) switchConversation(back.id, false);
+  if (back && currentId === back.id) {
+    renderedConversationId = "";
+    try { renderMessages(); updateConvTitle(); renderConvList(); jumpToBottom(); } catch (e) { console.warn("[xsj close]", e); }
+  } else if (back) switchConversation(back.id, false);
   else { const nc = newConversation(); conversations.unshift(nc); switchConversation(nc.id, false); }
+  saveConversations();
   if (typeof window.__jycSyncAppH === "function") [120, 360].forEach(ms => setTimeout(window.__jycSyncAppH, ms));
 }
 function xsjSend() {
@@ -14142,22 +14492,24 @@ function xsjLooksLikeImage(file) {
   return !!file && (/^image\//.test(file.type || "") || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(file.name || ""));
 }
 async function xsjStoreImage(slot, file) {
-  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai", user: "xsj-avatar-user" };
+  const roleId = xsjImgRole || settings.activeRoleId || "";
+  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai:" + roleId, user: "xsj-avatar-user" };   // 1.0.119 好友头像按角色存
   if (!keys[slot]) return;
   if (!xsjLooksLikeImage(file)) { showToast("请选一张图片"); return; }
   try {
     const data = await xsjShrinkImage(file, slot === "wall" ? 1600 : 256, slot === "wall" ? 0.84 : 0.88);
     await dbPut(keys[slot], data);
-    xsjImages[slot] = data;
-    xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender();
+    if (slot === "ai") { xsjImages.roles[roleId] = data; xsjSyncRoleImage(); } else xsjImages[slot] = data;
+    xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender(); xsjRefreshFriendViews();
     showToast(slot === "wall" ? "壁纸换好了" : "头像换好了");
   } catch (e) { console.warn("[xsj image]", e); showToast("这张图读不出来，换一张试试"); }
 }
 async function xsjClearImage(slot) {
-  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai", user: "xsj-avatar-user" };
+  const roleId = xsjImgRole || settings.activeRoleId || "";
+  const keys = { wall: "xsj-wallpaper", ai: "xsj-avatar-ai:" + roleId, user: "xsj-avatar-user" };
   try { await dbDelete(keys[slot]); } catch (_) {}
-  xsjImages[slot] = "";
-  xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender();
+  if (slot === "ai") { delete xsjImages.roles[roleId]; xsjSyncRoleImage(); } else xsjImages[slot] = "";
+  xsjApplyLook(); xsjNodes.clear(); xsjScheduleRender(); xsjRefreshFriendViews();
 }
 function xsjFlash(mid) {
   const list = xsjEl("xsj-list"); if (!list || !mid) return;
@@ -14183,14 +14535,33 @@ function xsjInit() {
     const t = e.target;
     if (t.closest && t.closest("#xsj-moments")) { xsjMomentsClick(t); return; }   // 1.0.117 朋友圈
     const act = t.closest && t.closest("[data-xsj]")?.dataset.xsj;
+    // 1.0.119 首页 / 名片 / 新的朋友 / 表情收藏
+    const tab = t.closest && t.closest("[data-xsj-tab]");
+    if (tab) { xsjSearch = ""; const sb = xsjEl("xsj-h-search"); if (sb) { sb.value = ""; if (document.activeElement === sb) sb.blur(); } xsjShowHome(tab.dataset.xsjTab); return; }
+    const chatRow = t.closest && t.closest("[data-xsj-chat]");
+    if (chatRow) { const sb = xsjEl("xsj-h-search"); if (sb && document.activeElement === sb) sb.blur(); xsjOpenChat(chatRow.dataset.xsjChat); return; }
+    const cardRow = t.closest && t.closest("[data-xsj-card]");
+    if (cardRow) { xsjOpenCard(cardRow.dataset.xsjCard, cardRow.dataset.from || "home"); return; }
+    const addFriend = t.closest && t.closest("[data-xsj-addfriend]");
+    if (addFriend) { xsjOpenFriendForm(addFriend.dataset.xsjAddfriend); return; }
+    const favEdit = t.closest && t.closest("[data-xsj-favedit]");
+    if (favEdit) { void xsjFavEdit(favEdit.dataset.xsjFavedit); return; }
+    if (act === "exit") { xsjClose(); return; }
+    if (act === "h-add" || act === "h-friends") { xsjOpenFriends(); return; }
+    if (act === "h-favs") { xsjOpenFavPage(); return; }
+    if (act === "h-help") { xsjOpenHelp(); return; }
+    if (act === "page-back") { xsjPageBack(t.closest(".xsj-page")); return; }
+    if (act === "chat-info") { xsjOpenCard(settings.activeRoleId, "chat"); return; }
+    if (act === "card-go") { xsjCardGo(); return; }
+    if (act === "card-moments") { void xsjMomentsOpen(xsjCardRoleId); return; }
     if (t.closest && t.closest("[data-xsj-menu]")) { void xsjMenuAction(t.closest("[data-xsj-menu]").dataset.xsjMenu); return; }
     if (t.closest && t.closest("[data-xsj-wall]")) { xsjSetLook("wallColor", t.closest("[data-xsj-wall]").dataset.xsjWall); xsjOpenSheet(); return; }
     if (t.id === "xsj-menu-mask") { if (Date.now() - xsjMenuShownAt > 450) xsjHideOverlays(); return; }   // 长按松手那一下落在遮罩上，别马上关
     if (t.closest && t.closest("#xsj-voice")) { xsjHideOverlays(); return; }
     if (t.id === "xsj-sheet-mask") { xsjHideOverlays(); return; }
-    if (act === "back") { xsjClose(); return; }
+    if (act === "back") { xsjBackHome(); return; }   // 1.0.119 聊天 → 首页
     if (act === "look") { xsjOpenSheet(); return; }
-    if (act === "moments") { void xsjMomentsOpen(); return; }
+    if (act === "moments") { void xsjMomentsOpen(""); return; }
     // 1.0.118 输入栏 / 面板 / 卡片 / 通话
     if (act === "mode") { xsjToggleVoiceMode(); return; }
     if (act === "emoji") { xsjShowPanel("emoji"); return; }
@@ -14218,10 +14589,11 @@ function xsjInit() {
     if (act === "more") { xsjLimit += XSJ_RENDER_WINDOW; xsjRender(); return; }
     if (act === "wall-pick" || act === "av-pick-ai" || act === "av-pick-user") {
       xsjImgTarget = act === "wall-pick" ? "wall" : act === "av-pick-ai" ? "ai" : "user";
+      xsjImgRole = xsjCardRoleId || settings.activeRoleId || "";
       const f = xsjEl("xsj-img-file"); if (f) { f.value = ""; f.click(); } return;
     }
     if (act === "wall-clear") { void xsjClearImage("wall"); xsjSetLook("wallColor", ""); xsjOpenSheet(); return; }
-    if (act === "av-clear-ai") { void xsjClearImage("ai"); return; }
+    if (act === "av-clear-ai") { xsjImgRole = xsjCardRoleId || settings.activeRoleId || ""; void xsjClearImage("ai"); return; }
     if (act === "av-clear-user") { void xsjClearImage("user"); return; }
     if (xsjPressFired) { xsjPressFired = false; return; }
     const vmsg = t.closest && t.closest("[data-xsj-vkey]");
@@ -14262,6 +14634,7 @@ function xsjInit() {
     if (!xsjPressFired) xsjShowMenu(target.closest(".xsj-row"));
   });
   box.addEventListener("input", xsjSyncComposer);
+  xsjEl("xsj-h-search")?.addEventListener("input", (e) => { xsjSearch = e.target.value || ""; xsjHomeRender(); });
   box.addEventListener("focus", () => { if (xsjPanel) xsjShowPanel(""); });
   // 1.0.118 按住说话
   const holdBtn = xsjEl("xsj-hold");
@@ -14314,11 +14687,12 @@ function xsjInit() {
       xsjSetLook(key, key === "radius" ? Number(input.value) : input.value);
     });
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && xsjIsOpen) { const anyOverlay = ["xsj-menu", "xsj-voice", "xsj-sheet-mask"].some(id => xsjEl(id) && !xsjEl(id).hidden); if (anyOverlay) xsjHideOverlays(); else if (xsjEl("xsj-form-mask") && !xsjEl("xsj-form-mask").hidden) xsjEl("xsj-form-mask").hidden = true; else if (xsjCall.active) xsjCallEnd(); else if (xsjPanel) xsjShowPanel(""); else if (xsjMo.open) xsjMomentsClose(); else xsjClose(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && xsjIsOpen) { const anyOverlay = ["xsj-menu", "xsj-voice", "xsj-sheet-mask"].some(id => xsjEl(id) && !xsjEl(id).hidden); if (anyOverlay) xsjHideOverlays(); else if (xsjEl("xsj-form-mask") && !xsjEl("xsj-form-mask").hidden) xsjEl("xsj-form-mask").hidden = true; else if (xsjCall.active) xsjCallEnd(); else if (xsjPanel) xsjShowPanel(""); else if (xsjMo.open) xsjMomentsClose(); else { const pg = [...document.querySelectorAll("#xsj-layer .xsj-page")].find(el => !el.hidden); if (pg) xsjPageBack(pg); else if (xsjView === "chat") xsjBackHome(); else xsjClose(); } } });
 }
 // ---------- 1.0.117 UI：小手机单独线路 / 朋友圈 / 语音条 ----------
 function xsjMainConvFor(phone) {
-  return conversations.find(c => c && c.id === xsjReturnId && !c.phone && !isRoleplayConversation(c))
+  const key = (phone && phone.roleId) || "";
+  return conversations.find(c => c && c.id === xsjReturnId && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === key)
     || conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === ((phone && phone.roleId) || ""))
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
 }
@@ -14338,7 +14712,7 @@ function xsjRequestRoute(conv) {
 }
 function xsjFillRouteControls() {
   const ps = xsjEl("xsj-route-provider"), ms = xsjEl("xsj-route-model");
-  const phone = phoneConvFor(settings.activeRoleId, false);
+  const phone = phoneConvFor(xsjCardRoleId || settings.activeRoleId, false);   // 1.0.119 名片里按好友选
   if (ps) {
     ps.innerHTML = "";
     const f = document.createElement("option"); f.value = ""; f.textContent = "跟主聊天一样"; ps.appendChild(f);
@@ -14362,7 +14736,7 @@ function xsjFillRouteControls() {
   if (im && document.activeElement !== im) im.value = settings.imageModel || "";
 }
 function xsjSetRoute(providerId, model) {
-  const phone = phoneConvFor(settings.activeRoleId, true);
+  const phone = phoneConvFor(xsjCardRoleId || settings.activeRoleId, true);
   if (!phone) return;
   if (providerId) phone.xsjRoute = { providerId, model: model || "" };
   else delete phone.xsjRoute;
@@ -14370,6 +14744,7 @@ function xsjSetRoute(providerId, model) {
   if (currentConv() === phone && typeof activateConversationRuntime === "function") activateConversationRuntime(phone);
   saveConversations();
   xsjFillRouteControls();
+  showToast(providerId ? xsjRoleName(phone.roleId) + " 在小手机里用这个模型" : xsjRoleName(phone.roleId) + " 跟主聊天用同一个模型");
 }
 async function xsjFetchRouteModels(kind) {
   const id = kind === "image" ? (auxProviderProfile("image")?.id || "") : (xsjEl("xsj-route-provider")?.value || "");
@@ -14384,13 +14759,18 @@ async function xsjFetchRouteModels(kind) {
 }
 
 // ----- 朋友圈 -----
-const xsjMo = { loaded: false, loading: null, posts: [], lastTry: {}, open: false, busy: false, replying: new Set(), imgs: new Map(), target: null, popPid: "" };
+const xsjMo = { loaded: false, loading: null, posts: [], lastTry: {}, open: false, busy: false, replying: new Map(), imgs: new Map(), target: null, popPid: "",
+  filterRole: "", social: { lastPeer: 0, day: "", dayCount: 0 }, seenAt: 0, autoRunning: false };   // 1.0.119 大家共用 + 互评节流
 function xsjMomentsEnsure() {
   if (xsjMo.loaded) return Promise.resolve(xsjMo.posts);
   if (!xsjMo.loading) xsjMo.loading = (async () => {
     try {
       const v = await dbGet("xsj-moments");
-      if (v && typeof v === "object") { xsjMo.posts = Array.isArray(v.posts) ? v.posts : []; xsjMo.lastTry = v.lastTry && typeof v.lastTry === "object" ? v.lastTry : {}; }
+      if (v && typeof v === "object") {
+        xsjMo.posts = Array.isArray(v.posts) ? v.posts : []; xsjMo.lastTry = v.lastTry && typeof v.lastTry === "object" ? v.lastTry : {};
+        if (v.social && typeof v.social === "object") xsjMo.social = { lastPeer: Number(v.social.lastPeer) || 0, day: String(v.social.day || ""), dayCount: Number(v.social.dayCount) || 0 };
+        xsjMo.seenAt = Number(v.seenAt) || Date.now();
+      }
     } catch (_) {}
     xsjMo.posts.forEach(p => { if (p && p.img === "pending") p.img = ""; });   // 上次没生成完的图不再等
     xsjMo.loaded = true;
@@ -14403,29 +14783,44 @@ async function xsjMomentsSave() {
   const keep = all.slice(0, XSJ_MOMENT_MAX), drop = all.slice(XSJ_MOMENT_MAX);
   xsjMo.posts = keep;
   for (const p of drop) { try { if (p.img === "ok") await dbDelete("xsj-mimg:" + p.id); } catch (_) {} xsjMo.imgs.delete(p.id); }
-  try { await dbPut("xsj-moments", { v: 1, posts: keep, lastTry: xsjMo.lastTry }); } catch (e) { console.warn("[xsj moments save]", e); }
+  try { await dbPut("xsj-moments", { v: 2, posts: keep, lastTry: xsjMo.lastTry, social: xsjMo.social, seenAt: xsjMo.seenAt }); } catch (e) { console.warn("[xsj moments save]", e); }
 }
 function xsjNames() { return { she: String(settings.userName || "她").trim() || "她", he: String(settings.aiName || "他").trim() || "他" }; }
-function xsjPersonaText() {
-  let text = String(settings.systemPrompt || "");
+/** 某个好友的人设（TA 的人设 + TA 自己写的卡，≤9000 字）。 */
+function xsjPersonaFor(roleId) {
+  const active = !roleId || roleId === settings.activeRoleId;
+  const role = active ? (typeof activeRole === "function" ? activeRole() : null) : xsjRoleById(roleId);
+  let text = String((active ? settings.systemPrompt : role && role.systemPrompt) || "");
   try {
-    const role = typeof selfCardRoleFor === "function" ? selfCardRoleFor(currentConv()) : null;
-    const extra = typeof buildSelfCardPrompt === "function" ? buildSelfCardPrompt(role?.selfCard, settings.selfCardEnabled !== false, settings.aiName || "顾祁砚", settings.userName) : "";
+    const name = active ? (settings.aiName || "顾祁砚") : (role && (role.aiName || role.name)) || "TA";
+    const extra = typeof buildSelfCardPrompt === "function" ? buildSelfCardPrompt(role?.selfCard, settings.selfCardEnabled !== false, name, settings.userName) : "";
     if (extra) text += "\n\n" + extra;
   } catch (_) {}
   return text.length > 9000 ? text.slice(0, 9000) : text;
 }
-function xsjRecentLines(roleId, now = Date.now()) {
+function xsjPersonaText() { return xsjPersonaFor(settings.activeRoleId); }
+function xsjRecentLines(roleId, now = Date.now(), heName) {
   const names = xsjNames();
+  const he = heName || xsjRoleName(roleId) || names.he;
   const rows = [];
   for (const c of conversations) {
     if (!c || c.space === "roleplay" || (c.roleId || "") !== (roleId || "")) continue;
     rows.push(...xsjCrossRows(c, now).slice(-8));
   }
   rows.sort((a, b) => a.ts - b.ts);
-  return rows.slice(-10).map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? names.she : names.he) + "：" + r.text);
+  return rows.slice(-10).map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? names.she : he) + "：" + r.text);
 }
-function xsjMomentsPhone() { return phoneConvFor(settings.activeRoleId, true); }
+/** 某个好友在小手机里的请求线路：名片里选的（存在 TA 的小手机对话 conv.xsjRoute）→ 否则跟 TA 的主聊天。 */
+function xsjRouteFor(roleId) {
+  const phone = phoneConvFor(roleId, false);
+  if (phone) xsjApplyRoute(phone);
+  const main = conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (roleId || ""))
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+  const r = xsjPhoneRoute(phone || {}, main, settings.providers);
+  const profile = (r && providerById(r.providerId)) || activeProvider();
+  return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
+    apiKey: profile?.apiKey || settings.apiKey, model: (r && r.model) || profile?.model || DEFAULTS[profile?.provider || settings.provider]?.model || "" };
+}
 function xsjImageReady() { return !!(settings.imageModel && resolveAuxEndpoint("image").key); }
 /** 任意图（data URL 或远程 url）→ ≤maxSide 的 JPEG data URL；读不出就抛错（上层回落为纯文字）。 */
 async function xsjShrinkAny(src, maxSide) {
@@ -14446,68 +14841,141 @@ async function xsjShrinkAny(src, maxSide) {
     return out;
   } finally { if (revoke) URL.revokeObjectURL(revoke); }
 }
-async function xsjPostMoment(auto) {
-  if (xsjMo.busy) return;
+async function xsjPostMoment(auto, roleId) {
+  roleId = roleId || settings.activeRoleId || "";
+  if (xsjMo.busy) { if (!auto) showToast("有人正在发朋友圈，等一下"); return false; }
   await xsjMomentsEnsure();
-  const phone = xsjMomentsPhone();
-  if (!phone) return;
-  xsjApplyRoute(phone);
-  const route = xsjRequestRoute(phone);
-  if (!route.apiKey) { if (!auto) showToast("先在设置里配好聊天接口"); return; }
-  const roleId = settings.activeRoleId || "";
-  xsjMo.busy = true; xsjMo.lastTry[roleId] = Date.now();
+  const route = xsjRouteFor(roleId);
+  if (!route.apiKey) { if (!auto) showToast("先在设置里配好聊天接口"); return false; }
+  const name = xsjRoleName(roleId);
+  xsjMo.busy = name; xsjMo.lastTry[roleId] = Date.now();
   xsjMomentsRender();
   let post = null;
   try {
     post = await xsjCreateMoment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.9 }),
-      persona: xsjPersonaText(), names: xsjNames(), recentLines: xsjRecentLines(roleId), posts: xsjMo.posts, roleId, now: Date.now(), id: "mo" + uid() });
+      persona: xsjPersonaFor(roleId), names: { she: xsjNames().she, he: name }, recentLines: xsjRecentLines(roleId, Date.now(), name), posts: xsjMo.posts, roleId, now: Date.now(), id: "mo" + uid() });
+    post.likes = xsjPeerLikes(post.id, roleId, xsjFriendIds());   // 好友点赞：不调模型
     xsjMo.posts.unshift(post);
     await xsjMomentsSave();
   } catch (e) {
     console.warn("[xsj moment]", e);
-    if (!auto) showToast("他这会儿没发出来：" + String(e?.message || e).slice(0, 60));
+    if (!auto) showToast(name + " 这会儿没发出来：" + String(e?.message || e).slice(0, 60));
   } finally { xsjMo.busy = false; xsjMomentsRender(); }
-  if (!post || !post.imgPrompt || !xsjImageReady()) return;
+  if (!post) return false;
+  if (!post.imgPrompt || !xsjImageReady()) return true;
   post.img = "pending"; xsjMomentsRender();
   const data = await xsjMakeMomentImage(post.imgPrompt, generateImage, xsjShrinkAny);
   if (data) { try { await dbPut("xsj-mimg:" + post.id, data); xsjMo.imgs.set(post.id, data); post.img = "ok"; } catch (_) { post.img = ""; } }
   else post.img = "";
   await xsjMomentsSave(); xsjMomentsRender();
+  return true;
 }
+/** 她评论 / 回复某条评论：只有一个好友回她一句（被回复的那位，否则动态作者），不会引出别人。 */
 async function xsjMomentComment(pid, text, replyTo) {
   const post = xsjMo.posts.find(p => p && p.id === pid);
   text = String(text || "").trim();
   if (!post || !text) return;
-  const comment = { id: "mc" + uid(), who: "user", text: text.slice(0, 300), ts: Date.now(), replyTo: replyTo || null, replyToWho: replyTo ? "ai" : "" };
+  const friends = xsjFriendIds();
+  const responder = xsjCommentResponder(post, replyTo, friends);
+  const comment = { id: "mc" + uid(), who: "user", text: text.slice(0, 300), ts: Date.now(), replyTo: replyTo || null, replyToWho: replyTo ? responder || "" : "" };
   post.comments = Array.isArray(post.comments) ? post.comments : [];
   post.comments.push(comment);
   await xsjMomentsSave();
-  const phone = xsjMomentsPhone();
-  xsjApplyRoute(phone);
-  const route = xsjRequestRoute(phone);
+  if (!responder || xsjMo.replying.has(pid)) { xsjMomentsRender(); return; }
+  const route = xsjRouteFor(responder);
   if (!route.apiKey) { xsjMomentsRender(); return; }
-  xsjMo.replying.add(pid); xsjMomentsRender();
+  const name = xsjRoleName(responder);
+  xsjMo.replying.set(pid, name); xsjMomentsRender();
   try {
     const reply = await xsjReplyComment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.8 }),
-      persona: xsjPersonaText(), names: xsjNames(), post, comment, recentLines: xsjRecentLines(post.roleId), now: Date.now(), id: "mc" + uid() });
+      persona: xsjPersonaFor(responder), names: { ...xsjMoNames(), he: name }, post, comment, selfId: responder,
+      recentLines: xsjRecentLines(responder, Date.now(), name), now: Date.now(), id: "mc" + uid() });
     post.comments.push(reply);
     await xsjMomentsSave();
-  } catch (e) { console.warn("[xsj comment]", e); showToast("他暂时没回上"); }
+  } catch (e) { console.warn("[xsj comment]", e); showToast(name + " 暂时没回上"); }
   finally { xsjMo.replying.delete(pid); xsjMomentsRender(); }
+}
+/** 进朋友圈时的自动部分：一个接一个（从不并发），总请求 ≤ XSJ_MO_AUTO_BUDGET；离开朋友圈就停。 */
+async function xsjMomentsAuto() {
+  if (xsjMo.autoRunning) return;
+  xsjMo.autoRunning = true;
+  try {
+    await xsjMomentsEnsure();
+    let budget = XSJ_MO_AUTO_BUDGET;
+    const pool = xsjMo.filterRole ? [xsjMo.filterRole].filter(id => xsjIsFriend(xsjRoleById(id))) : xsjFriendIds();
+    const posters = xsjPickAutoPosters(xsjMo.posts, pool, Date.now(), xsjMo.lastTry, xsjMo.filterRole ? 1 : XSJ_MO_AUTO_POSTERS);
+    for (const id of posters) {
+      if (!xsjMo.open || !xsjIsOpen || budget <= 0) return;
+      budget--;
+      await xsjPostMoment(true, id);
+      await new Promise(r => setTimeout(r, XSJ_AUTO_SPACING_MS));
+    }
+    if (budget <= 0 || !xsjMo.open || !xsjIsOpen || xsjMo.filterRole) return;
+    const plan = xsjPickPeer(xsjMo.posts, xsjFriendIds(), Date.now(), xsjMo.social);
+    if (plan) await xsjPeerThread(plan, budget);
+  } catch (e) { console.warn("[xsj moments auto]", e); }
+  finally { xsjMo.autoRunning = false; }
+}
+function xsjPeerCount() {
+  const day = xsjDayKey(Date.now());
+  if (xsjMo.social.day !== day) { xsjMo.social.day = day; xsjMo.social.dayCount = 0; }
+  xsjMo.social.dayCount++;
+}
+/** 好友 B 评论 A 的动态（1 次请求）；预算还够才让 A 回 B 一句（再 1 次），到此为止。 */
+async function xsjPeerThread(plan, budget) {
+  const post = xsjMo.posts.find(p => p && p.id === plan.pid);
+  if (!post) return;
+  xsjMo.social.lastPeer = Date.now();   // 不管成没成，3 小时内不再互评
+  const route = xsjRouteFor(plan.commenter);
+  if (!route.apiKey) { await xsjMomentsSave(); return; }
+  xsjPeerCount();
+  const cName = xsjRoleName(plan.commenter);
+  xsjMo.replying.set(post.id, cName); xsjMomentsRender();
+  let c = null;
+  try {
+    c = await xsjPeerComment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
+      persona: xsjPersonaFor(plan.commenter), names: xsjMoNames(), post, selfId: plan.commenter, now: Date.now(), id: "mc" + uid() });
+  } catch (e) { console.warn("[xsj peer comment]", e); }
+  xsjMo.replying.delete(post.id);
+  if (c) {
+    post.comments = Array.isArray(post.comments) ? post.comments : [];
+    post.comments.push(c);
+    post.likes = Array.isArray(post.likes) ? post.likes : [];
+    if (!post.likes.includes(plan.commenter)) post.likes.push(plan.commenter);
+  }
+  await xsjMomentsSave(); xsjMomentsRender();
+  if (!c || budget < 2 || !xsjMo.open || !xsjIsOpen || !xsjIsFriend(xsjRoleById(post.roleId))) return;
+  if ((Number(xsjMo.social.dayCount) || 0) >= XSJ_PEER_DAY_MAX) return;
+  await new Promise(r => setTimeout(r, XSJ_AUTO_SPACING_MS));
+  const aRoute = xsjRouteFor(post.roleId);
+  if (!aRoute.apiKey) return;
+  xsjPeerCount();
+  const aName = xsjRoleName(post.roleId);
+  xsjMo.replying.set(post.id, aName); xsjMomentsRender();
+  try {
+    const reply = await xsjReplyComment({ complete: (s, u, n) => completeOnce(s, u, n, aRoute, { temperature: 0.8 }),
+      persona: xsjPersonaFor(post.roleId), names: { ...xsjMoNames(), he: aName }, post, comment: c, selfId: post.roleId, now: Date.now(), id: "mc" + uid() });
+    post.comments.push(reply);
+  } catch (e) { console.warn("[xsj peer reply]", e); }
+  finally { xsjMo.replying.delete(post.id); await xsjMomentsSave(); xsjMomentsRender(); }
 }
 function xsjMomentsRender() {
   if (!xsjMo.open) return;
   const list = xsjEl("xsj-m-list"); if (!list) return;
-  const names = xsjNames();
-  const posts = xsjRolePosts(xsjMo.posts, settings.activeRoleId).slice(0, 30);
+  const names = xsjMoNames();
+  const friends = xsjFriendIds();
+  const posts = (xsjMo.filterRole ? xsjRolePosts(xsjMo.posts, xsjMo.filterRole)
+    : [...xsjMo.posts].filter(p => p && friends.includes(p.roleId)).sort((a, b) => (b.ts || 0) - (a.ts || 0))).slice(0, 40);
   const now = Date.now();
-  const cover = `<div class="xsj-m-cover"><div class="xsj-m-cover-img"></div><div class="xsj-m-me"><span>${xsjEsc(names.he)}</span>${xsjAvatarHtml(false, false)}</div></div>`;
-  const busy = xsjMo.busy ? `<div class="xsj-m-busy">${xsjEsc(names.he)} 正在发朋友圈…</div>` : "";
-  const empty = !posts.length && !xsjMo.busy ? `<div class="xsj-m-empty">他还没发过朋友圈<button type="button" class="xsj-tap" data-xsj="m-post">让他发一条</button></div>` : "";
+  const coverName = xsjMo.filterRole ? xsjRoleName(xsjMo.filterRole) : names.she;
+  const coverAv = xsjMo.filterRole ? xsjRoleAvatarHtml(xsjMo.filterRole) : xsjMeAvatarHtml();
+  const cover = `<div class="xsj-m-cover"><div class="xsj-m-cover-img"></div><div class="xsj-m-me"><span>${xsjEsc(coverName)}</span>${coverAv}</div></div>`;
+  const busy = xsjMo.busy ? `<div class="xsj-m-busy">${xsjEsc(typeof xsjMo.busy === "string" ? xsjMo.busy : "好友")} 正在发朋友圈…</div>` : "";
+  const empty = !posts.length && !xsjMo.busy ? `<div class="xsj-m-empty">${xsjMo.filterRole ? xsjEsc(coverName) + " 还没发过朋友圈" : "朋友们还没发过朋友圈"}<button type="button" class="xsj-tap" data-xsj="m-post">让${xsjMo.filterRole ? "TA" : "好友"}发一条</button></div>` : "";
   const need = [];
   const body = posts.map(p => {
     if (p.img === "ok" && !xsjMo.imgs.has(p.id)) need.push(p.id);
-    return xsjMomentHtml(p, { now, imgSrc: xsjMo.imgs.get(p.id) || "", replying: xsjMo.replying.has(p.id) });
+    return xsjMomentHtml(p, { now, names, imgSrc: xsjMo.imgs.get(p.id) || "", replying: xsjMo.replying.get(p.id) || "", avatar: id => xsjRoleAvatarHtml(id) });
   }).join("");
   const keep = list.scrollTop;
   list.innerHTML = cover + busy + empty + body;
@@ -14517,20 +14985,34 @@ function xsjMomentsRender() {
     xsjMomentsRender();
   })();
 }
-async function xsjMomentsOpen() {
+async function xsjMomentsOpen(filterRole) {
   const box = xsjEl("xsj-moments"); if (!box) return;
+  xsjMo.filterRole = filterRole || "";
+  const title = xsjEl("xsj-m-title"); if (title) title.textContent = xsjMo.filterRole ? xsjRoleName(xsjMo.filterRole) + "的朋友圈" : "朋友圈";
   xsjMo.open = true; box.hidden = false;
   xsjMomentsHidePop(); xsjMomentsBar(null);
   await xsjMomentsEnsure();
+  xsjMo.seenAt = Date.now();
   xsjMomentsRender();
-  const roleId = settings.activeRoleId || "";
-  if (xsjShouldAutoPost(xsjMo.posts, roleId, Date.now(), Number(xsjMo.lastTry[roleId]) || 0)) void xsjPostMoment(true);
+  void xsjMomentsAuto();
+}
+/** 相机键：只有一个好友就直接让 TA 发；多个就选谁发。 */
+function xsjMomentsPickPoster() {
+  if (xsjMo.filterRole) { void xsjPostMoment(false, xsjMo.filterRole); return; }
+  const friends = xsjFriendIds();
+  if (friends.length <= 1) { if (friends[0]) void xsjPostMoment(false, friends[0]); else showToast("先加个好友"); return; }
+  const pop = xsjEl("xsj-m-pop"), box = xsjEl("xsj-moments"); if (!pop || !box) return;
+  xsjMo.popPid = "";
+  pop.innerHTML = friends.map(id => `<button type="button" class="xsj-tap" data-xsj-poster="${xsjEsc(id)}">让${xsjEsc(xsjRoleName(id))}发</button>`).join("");
+  pop.classList.add("xsj-m-pick");
+  pop.hidden = false;
+  pop.style.top = "calc(50px + env(safe-area-inset-top))"; pop.style.left = Math.max(8, box.clientWidth - pop.offsetWidth - 10) + "px";
 }
 function xsjMomentsClose() {
   const box = xsjEl("xsj-moments"); if (box) box.hidden = true;
   xsjMo.open = false; xsjMomentsHidePop(); xsjMomentsBar(null);
 }
-function xsjMomentsHidePop() { const pop = xsjEl("xsj-m-pop"); if (pop) pop.hidden = true; xsjMo.popPid = ""; }
+function xsjMomentsHidePop() { const pop = xsjEl("xsj-m-pop"); if (pop) { pop.hidden = true; pop.classList.remove("xsj-m-pick"); } xsjMo.popPid = ""; }
 function xsjMomentsShowPop(btn) {
   const pop = xsjEl("xsj-m-pop"), box = xsjEl("xsj-moments"); if (!pop || !box) return;
   const pid = btn.dataset.xsjMp, post = xsjMo.posts.find(p => p.id === pid); if (!post) return;
@@ -14548,7 +15030,7 @@ function xsjMomentsBar(target) {
   if (!bar || !input) return;
   bar.hidden = !target;
   if (!target) { if (document.activeElement === input) input.blur(); return; }
-  input.placeholder = target.replyTo ? "回复" + xsjNames().he : "评论";
+  input.placeholder = target.replyTo ? "回复" + (target.replyName || "") : "评论";
   input.focus();
   const post = xsjEl("xsj-m-list")?.querySelector(`.xsj-m-post[data-pid="${CSS.escape(target.pid)}"]`);
   if (post) [200, 500].forEach(ms => setTimeout(() => post.scrollIntoView({ block: "center" }), ms));
@@ -14589,15 +15071,17 @@ function xsjMomentsClick(t) {
   if (t.closest("[data-xsj-ma]")) { void xsjMomentsAction(t.closest("[data-xsj-ma]").dataset.xsjMa); return true; }
   const act = t.closest("[data-xsj]")?.dataset.xsj;
   if (act === "m-back") { xsjMomentsClose(); return true; }
-  if (act === "m-post") { xsjMomentsHidePop(); void xsjPostMoment(false); return true; }
+  if (act === "m-post") { const open = !xsjEl("xsj-m-pop")?.hidden && xsjEl("xsj-m-pop")?.classList.contains("xsj-m-pick"); xsjMomentsHidePop(); if (!open) xsjMomentsPickPoster(); return true; }
+  const poster = t.closest("[data-xsj-poster]");
+  if (poster) { xsjMomentsHidePop(); void xsjPostMoment(false, poster.dataset.xsjPoster); return true; }
   if (act === "m-send") { xsjMomentsSend(); return true; }
   const more = t.closest("[data-xsj-mp]");
   if (more) { if (xsjMo.popPid === more.dataset.xsjMp) xsjMomentsHidePop(); else xsjMomentsShowPop(more); return true; }
-  if (xsjMo.popPid && !t.closest("#xsj-m-pop")) { xsjMomentsHidePop(); return true; }
+  if ((xsjMo.popPid || !xsjEl("xsj-m-pop")?.hidden) && !t.closest("#xsj-m-pop")) { xsjMomentsHidePop(); return true; }
   const c = t.closest("[data-xsj-mc]");
   if (c) {
     const pid = c.closest(".xsj-m-post")?.dataset.pid;
-    if (c.dataset.who === "ai") { xsjMomentsBar({ pid, replyTo: c.dataset.xsjMc }); return true; }
+    if (c.dataset.who !== "user") { xsjMomentsBar({ pid, replyTo: c.dataset.xsjMc, replyName: xsjRoleName(c.dataset.who) }); return true; }
     const post = xsjMo.posts.find(p => p.id === pid);
     if (post && confirm("删除这条评论？")) {
       post.comments = (post.comments || []).filter(x => x.id !== c.dataset.xsjMc);
@@ -14760,10 +15244,15 @@ function xsjFavEnsure() {
 }
 async function xsjFavSave() { try { await dbPut("xsj-favstk", xsjFav.list); } catch (e) { console.warn("[xsj fav]", e); showToast("表情没存上"); } }
 function xsjRenderFavPanel() {
-  const box = xsjEl("xsj-emoji-grid"); if (!box) return;
-  box.innerHTML = `<button type="button" class="xsj-fav-add xsj-tap" data-xsj="fav-add" aria-label="添加表情">＋</button>`
+  const box = xsjEl("xsj-emoji-grid");
+  if (box) box.innerHTML = `<button type="button" class="xsj-fav-add xsj-tap" data-xsj="fav-add" aria-label="添加表情">＋</button>`
     + xsjFav.list.map(s => `<button type="button" class="xsj-fav xsj-tap" data-xsj-fav="${xsjEsc(s.id)}" aria-label="${xsjEsc(s.name)}"><img src="${xsjEsc(s.dataUrl)}" alt="" loading="lazy" decoding="async"></button>`).join("")
     + (xsjFav.list.length ? "" : `<p class="xsj-fav-empty">点 ＋ 上传你收藏的表情图；长按可以改名或删除。</p>`);
+  // 1.0.119 我 → 表情收藏：点一下改名/删除（不发送）
+  const page = xsjEl("xsj-fav-page-grid");
+  if (page && !xsjEl("xsj-favs")?.hidden) page.innerHTML = `<button type="button" class="xsj-fav-add xsj-tap" data-xsj="fav-add" aria-label="添加表情">＋</button>`
+    + xsjFav.list.map(s => `<button type="button" class="xsj-fav xsj-tap" data-xsj-favedit="${xsjEsc(s.id)}" aria-label="${xsjEsc(s.name)}"><img src="${xsjEsc(s.dataUrl)}" alt="" loading="lazy" decoding="async"><small>${xsjEsc(s.name)}</small></button>`).join("")
+    + `<p class="xsj-fav-empty">点 ＋ 上传表情图；点一张可以改名或删除。好友发 [表情:名字] 就会用那张。</p>`;
 }
 async function xsjFavAdd(files) {
   await xsjFavEnsure();
@@ -14827,6 +15316,13 @@ function xsjOpenForm(kind) {
 function xsjSubmitForm() {
   const go = xsjEl("xsj-form-go"), kind = go?.dataset.kind || "";
   const val = id => String(xsjEl("xsj-form-body")?.querySelector(`[data-xsj-f="${id.replace("xsj-f-", "")}"]`)?.value || "").trim();
+  if (kind === "friend") {   // 1.0.119 好友申请
+    const roleId = go.dataset.role || "", text = val("xsj-f-note");
+    xsjEl("xsj-form-mask").hidden = true; go.dataset.kind = "";
+    const f = xsjEl("xsj-form-body")?.querySelector("input"); if (f && document.activeElement === f) f.blur();
+    void xsjFriendRequest(roleId, text);
+    return;
+  }
   let card = null;
   if (kind === "redpacket" || kind === "transfer") {
     const amount = xsjMoney(val("xsj-f-amount"));
@@ -14972,6 +15468,225 @@ async function xsjLaterCheck() {
   try { await generateReply(); } catch (e) { console.warn("[xsj later]", e); }
   finally { xsjLaterFiring = null; }
 }
+// ---------- 1.0.119 UI：首页四个 tab / 名片 / 新的朋友 / 表情收藏 / 说明 ----------
+function xsjRoleById(id) { return (settings.roles || []).find(r => r && r.id === id) || null; }
+function xsjFriendIds() { return (settings.roles || []).filter(xsjIsFriend).map(r => r.id); }
+function xsjRoleName(id) {
+  const r = xsjRoleById(id);
+  if (!r) return "TA";
+  return String((id === settings.activeRoleId ? settings.aiName : r.aiName) || r.name || "TA").trim() || "TA";
+}
+function xsjRoleRawAvatar(id) {
+  const r = xsjRoleById(id);
+  return xsjImages.roles[id] || (id === settings.activeRoleId ? settings.aiAvatar : r && r.aiAvatar) || "";
+}
+// 角色头像常是好几 MB 的 data URL：列表里用 ≤144px 缩略图（第一次画字头，缩好再重画）
+const xsjThumbs = new Map();
+function xsjThumb(raw) {
+  raw = String(raw || "");
+  if (!/^data:image\//.test(raw) || raw.length < 60000) return raw;
+  const key = raw.length + ":" + raw.slice(-48);
+  const hit = xsjThumbs.get(key);
+  if (hit) return hit === "…" ? "" : hit;
+  xsjThumbs.set(key, "…");
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const scale = Math.min(1, 144 / Math.max(im.naturalWidth || 1, im.naturalHeight || 1));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.naturalWidth * scale)); c.height = Math.max(1, Math.round(im.naturalHeight * scale));
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      xsjThumbs.set(key, c.toDataURL("image/jpeg", 0.86)); c.width = 1; c.height = 1;
+    } catch (_) { xsjThumbs.set(key, raw); }
+    xsjScheduleRender(); if (xsjMo.open) xsjMomentsRender();
+  };
+  im.onerror = () => xsjThumbs.set(key, "");
+  im.src = raw;
+  return "";
+}
+function xsjFaceHtml(raw, name) {
+  const src = xsjThumb(raw);
+  return /^(data:image\/|blob:|https?:\/\/)/i.test(String(src)) ? `<img src="${xsjEsc(src)}" alt="" decoding="async">`
+    : xsjEsc([...(String((raw && !/^(data:|blob:|https?:)/i.test(String(raw)) ? raw : "") || name || "·").trim() || "·")][0]);
+}
+function xsjRoleAvatarHtml(id, cls = "") { return `<span class="xsj-av${cls ? " " + cls : ""}" aria-hidden="true">${xsjFaceHtml(xsjRoleRawAvatar(id), xsjRoleName(id))}</span>`; }
+function xsjMeAvatarHtml(cls = "") { return `<span class="xsj-av${cls ? " " + cls : ""}" aria-hidden="true">${xsjFaceHtml(xsjImages.user || settings.userAvatar || "", settings.userName || "我")}</span>`; }
+function xsjHidePages() { ["xsj-card", "xsj-friends", "xsj-favs"].forEach(id => { const el = xsjEl(id); if (el) el.hidden = true; }); }
+function xsjShowHome(tab) {
+  xsjView = "home";
+  if (tab) xsjTab = tab;
+  xsjHidePages();
+  const home = xsjEl("xsj-home"); if (home) home.hidden = false;
+  xsjHomeRender();
+}
+const XSJ_TAB_TITLES = { chats: "微信", contacts: "通讯录", discover: "发现", me: "我" };
+function xsjHomeRender() {
+  if (!xsjIsOpen || xsjView !== "home") return;
+  const body = xsjEl("xsj-h-body"); if (!body) return;
+  const names = xsjMoNames().roles;
+  const rows = xsjChatRows(settings.roles, conversations, { names });
+  const unread = rows.reduce((n, r) => n + r.unread, 0);
+  const title = xsjEl("xsj-h-title");
+  if (title) title.textContent = XSJ_TAB_TITLES[xsjTab] + (xsjTab === "chats" && unread ? "(" + unread + ")" : "");
+  const add = xsjEl("xsj-h-add"); if (add) add.hidden = !(xsjTab === "chats" || xsjTab === "contacts");
+  const sw = xsjEl("xsj-h-search-wrap"); if (sw) sw.hidden = !(xsjTab === "chats" || xsjTab === "contacts");
+  document.querySelectorAll("#xsj-tabs [data-xsj-tab]").forEach(b => b.classList.toggle("on", b.dataset.xsjTab === xsjTab));
+  const badge = xsjEl("xsj-tab-badge");
+  if (badge) { badge.hidden = !unread; badge.textContent = unread > 99 ? "99+" : String(unread); }
+  const reqNew = (settings.roles || []).some(r => r && r.xsjReq && r.xsjReq.seen === false);
+  const dot = xsjEl("xsj-tab-dot"); if (dot) dot.hidden = !reqNew;
+  const friends = xsjFriendIds();
+  const moNew = xsjMo.loaded && xsjMo.posts.some(p => p && friends.includes(p.roleId) && (p.ts || 0) > (xsjMo.seenAt || 0));
+  const mdot = xsjEl("xsj-tab-mdot"); if (mdot) mdot.hidden = !moNew;
+  let html = "";
+  const q = xsjSearch.trim().toLowerCase();
+  if (xsjTab === "chats") {
+    const list = q ? xsjChatRows(settings.roles, conversations, { names, query: q }) : rows;
+    const cur = currentConv();
+    const typingId = typeof sendingUi !== "undefined" && sendingUi && isPhoneConversation(cur) ? cur.roleId : "";
+    html = list.map(r => `<button type="button" class="xsj-h-row xsj-tap" data-xsj-chat="${xsjEsc(r.roleId)}"><span class="xsj-h-av">${xsjRoleAvatarHtml(r.roleId)}${r.unread ? `<i class="xsj-badge">${r.unread > 99 ? "99+" : r.unread}</i>` : ""}</span>`
+      + `<span class="xsj-h-main"><span class="xsj-h-line"><b>${xsjEsc(r.name)}</b><small>${xsjEsc(xsjListTime(r.ts))}</small></span>`
+      + `<span class="xsj-h-sub">${typingId === r.roleId ? "对方正在输入…" : xsjEsc(r.text)}</span></span></button>`).join("")
+      || `<p class="xsj-h-empty">${q ? "没有找到" : "还没有好友。点右上角 ⊕ 或 通讯录 → 新的朋友，加一个吧。"}</p>`;
+  } else if (xsjTab === "contacts") {
+    const all = (settings.roles || []).filter(xsjIsFriend).map(r => ({ id: r.id, name: names[r.id] || r.name || "TA" }))
+      .filter(r => !q || r.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, "zh"));
+    html = (q ? "" : `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="h-friends"><span class="xsj-c-ico add">＋</span><span>新的朋友</span>${reqNew ? `<i class="xsj-dot"></i>` : ""}</button></div>`)
+      + `<div class="xsj-cells">${all.map(r => `<button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj-card="${xsjEsc(r.id)}">${xsjRoleAvatarHtml(r.id, "sm")}<span>${xsjEsc(r.name)}</span></button>`).join("")}</div>`
+      + `<p class="xsj-h-foot">${all.length} 个朋友</p>`;
+  } else if (xsjTab === "discover") {
+    html = `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="moments"><span class="xsj-c-ico mo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5 15.5 10M20.5 12h-7M16.2 19.4 12.6 13M7.8 19.4l3.6-6.4M3.5 12h7M7.8 4.6l3.6 6.4"/></svg></span><span>朋友圈</span>${moNew ? `<i class="xsj-dot"></i>` : ""}<em>›</em></button></div>`;
+  } else {
+    html = `<div class="xsj-me-head">${xsjMeAvatarHtml("lg")}<div><b>${xsjEsc(settings.userName || "我")}</b><small>小手机</small></div></div>`
+      + `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="look"><span>外观设置</span><em>›</em></button>`
+      + `<button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="h-favs"><span>表情收藏</span><em>›</em></button>`
+      + `<button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="h-help"><span>小手机说明</span><em>›</em></button></div>`;
+  }
+  if (body.dataset.tab !== xsjTab) { body.dataset.tab = xsjTab; body.scrollTop = 0; }
+  body.innerHTML = html;
+}
+/** 名片：头像、名字、朋友圈、模型（按好友存）、小手机头像、发消息 / 添加到通讯录。 */
+function xsjOpenCard(roleId, from) {
+  const role = xsjRoleById(roleId); if (!role) return;
+  xsjCardRoleId = roleId; xsjCardFrom = from || xsjView;
+  const page = xsjEl("xsj-card"); if (!page) return;
+  xsjHidePages();
+  const head = xsjEl("xsj-card-head");
+  const friend = xsjIsFriend(role);
+  if (head) head.innerHTML = `${xsjRoleAvatarHtml(roleId, "lg")}<div><b>${xsjEsc(xsjRoleName(roleId))}</b><small>角色：${xsjEsc(role.name || xsjRoleName(roleId))}${friend ? "" : " · 还不是好友"}</small></div>`;
+  const mo = xsjEl("xsj-card-mo");
+  if (mo) { const last = xsjRolePosts(xsjMo.posts, roleId)[0]; mo.textContent = last ? xsjCleanLine(last.text, 14) : ""; }
+  const go = xsjEl("xsj-card-go");
+  if (go) go.textContent = friend ? "发消息" : role.xsjFriend === "pending" ? "等待对方验证…" : "添加到通讯录";
+  xsjFillRouteControls();
+  page.hidden = false;
+}
+function xsjCardGo() {
+  const role = xsjRoleById(xsjCardRoleId); if (!role) return;
+  if (!xsjIsFriend(role)) { if (role.xsjFriend !== "pending") xsjOpenFriendForm(role.id); return; }
+  if (xsjCardFrom === "chat" && isPhoneConversation(currentConv()) && currentConv().roleId === role.id) { xsjHidePages(); return; }
+  if (xsjOpenChat(role.id)) xsjTab = "chats";   // 像微信：名片「发消息」后返回落在「微信」列表
+}
+function xsjPageBack(page) {
+  if (page && page.id === "xsj-card" && xsjCardFrom === "friends") { xsjOpenFriends(); return; }
+  if (page) page.hidden = true;
+  if (xsjView === "home") xsjHomeRender();
+}
+// ----- 新的朋友（好友申请） -----
+function xsjOpenFriends() {
+  const page = xsjEl("xsj-friends"), body = xsjEl("xsj-friends-body"); if (!page || !body) return;
+  xsjHidePages();
+  let changed = false;
+  const roles = (settings.roles || []).filter(r => r && (!xsjIsFriend(r) || r.xsjReq));
+  roles.forEach(r => { if (r.xsjReq && r.xsjReq.seen === false) { r.xsjReq.seen = true; changed = true; } });
+  if (changed) saveSettings();
+  const state = r => {
+    const st = xsjIsFriend(r) ? "accepted" : r.xsjFriend === "pending" ? "pending" : r.xsjReq && r.xsjReq.status;
+    if (st === "accepted") return `<span class="xsj-fr-st">已添加</span>`;
+    if (st === "pending") return `<span class="xsj-fr-st">等待验证</span>`;
+    return `<button type="button" class="xsj-fr-btn xsj-tap" data-xsj-addfriend="${xsjEsc(r.id)}">${st === "declined" ? "再申请" : "添加"}</button>`;
+  };
+  const sub = r => {
+    const q = r.xsjReq;
+    if (!q) return "还不是好友";
+    if (q.status === "declined") return "婉拒了：" + (q.reply || "");
+    if (q.status === "failed") return "申请没发出去，可以再试";
+    return "我：" + (q.text || "");
+  };
+  body.innerHTML = roles.length ? `<div class="xsj-cells">${roles.sort((a, b) => ((b.xsjReq && b.xsjReq.ts) || 0) - ((a.xsjReq && a.xsjReq.ts) || 0)).map(r =>
+      `<div class="xsj-cell xsj-fr-row"><button type="button" class="xsj-fr-who xsj-tap" data-xsj-card="${xsjEsc(r.id)}" data-from="friends">${xsjRoleAvatarHtml(r.id, "sm")}<span><b>${xsjEsc(xsjRoleName(r.id))}</b><small>${xsjEsc(sub(r))}</small></span></button>${state(r)}</div>`).join("")}</div>`
+    : "";
+  body.innerHTML += `<p class="xsj-sheet-note xsj-pad">你现有的角色都已经是好友。在 设置 → 角色 里新建角色后，会出现在这里：点「添加」写一句验证消息，TA 会按自己的人设（用 TA 名片里选的模型）决定通不通过，并回你一句。</p>`;
+  page.hidden = false;
+}
+function xsjOpenFriendForm(roleId) {
+  const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
+  if (!mask || !body) return;
+  title.textContent = "申请添加朋友";
+  body.innerHTML = `<label>发送添加朋友申请给 ${xsjEsc(xsjRoleName(roleId))}<input data-xsj-f="note" maxlength="50" value="${xsjEsc("我是" + (settings.userName || "我"))}"></label><p class="xsj-sheet-note">TA 会按自己的人设决定通过还是婉拒，并回你一句（一次请求）。</p>`;
+  go.textContent = "发送"; go.dataset.kind = "friend"; go.dataset.role = roleId;
+  mask.hidden = false;
+  setTimeout(() => body.querySelector("input")?.focus(), 60);
+}
+async function xsjFriendRequest(roleId, text) {
+  const role = xsjRoleById(roleId);
+  if (!role || xsjIsFriend(role) || role.xsjFriend === "pending") return;
+  const route = xsjRouteFor(roleId);
+  if (!route.apiKey) { showToast("先在设置里配好聊天接口"); return; }
+  const name = xsjRoleName(roleId);
+  text = String(text || "").trim().slice(0, 50) || ("我是" + (settings.userName || "我"));
+  const t0 = Date.now();
+  role.xsjFriend = "pending"; role.xsjReq = { text, ts: t0, status: "pending" };
+  saveSettings(); xsjRefreshFriendViews();
+  showToast("已发送，等 " + name + " 验证…");
+  try {
+    const res = await xsjAskFriend({ complete: (sys, u, n) => completeOnce(sys, u, n, route, { temperature: 0.7 }),
+      persona: xsjPersonaFor(roleId), names: { she: xsjNames().she, he: name }, text, now: t0 });
+    if (res.accept) {
+      role.xsjFriend = "friend"; role.xsjReq = { text, ts: t0, status: "accepted", reply: res.reply, seen: false };
+      const phone = phoneConvFor(roleId, true);
+      phone.xsjSeenAt = t0;
+      phone.messages.push({ id: uid(), role: "user", content: text, ts: t0, xsjFriendReq: true });
+      phone.messages.push({ id: uid(), role: "assistant", content: res.reply, ts: Date.now() });
+      phone.updatedAt = Date.now();
+      saveConversations();
+      showToast(name + " 通过了你的好友申请", 2600);
+    } else {
+      delete role.xsjFriend; role.xsjReq = { text, ts: t0, status: "declined", reply: res.reply, seen: false };
+      showToast(name + " 婉拒了：" + res.reply.slice(0, 30), 3200);
+    }
+  } catch (e) {
+    console.warn("[xsj friend]", e);
+    delete role.xsjFriend; role.xsjReq = { text, ts: t0, status: "failed" };
+    showToast("申请没发出去：" + String(e?.message || e).slice(0, 60));
+  }
+  saveSettings(); xsjRefreshFriendViews();
+}
+function xsjRefreshFriendViews() {
+  if (!xsjIsOpen) return;
+  if (xsjEl("xsj-friends") && !xsjEl("xsj-friends").hidden) xsjOpenFriends();
+  if (xsjEl("xsj-card") && !xsjEl("xsj-card").hidden && xsjCardRoleId) xsjOpenCard(xsjCardRoleId, xsjCardFrom);
+  if (xsjView === "home") xsjHomeRender();
+}
+// ----- 我：表情收藏 / 说明 -----
+function xsjOpenFavPage() {
+  const page = xsjEl("xsj-favs"); if (!page) return;
+  xsjHidePages(); page.hidden = false;
+  void xsjFavEnsure().then(xsjRenderFavPanel);
+}
+function xsjOpenHelp() {
+  const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
+  if (!mask || !body) return;
+  title.textContent = "小手机说明"; go.textContent = "知道了"; go.dataset.kind = "";
+  body.innerHTML = `<div class="xsj-help">
+    <p><b>微信</b>：每个好友一条小手机对话，回你的是 TA 本人（TA 的人设和记忆），和 TA 的主聊天记忆互通。点进去聊，左上角返回回到这里；TA 还在回的时候退出来也会回完，这里会冒红点。</p>
+    <p><b>通讯录</b>：点好友看名片：发消息、看 TA 的朋友圈、单独选模型（不选 = 跟主聊天）、换小手机头像。「新的朋友」里可以给还没加的角色发好友申请。</p>
+    <p><b>发现 → 朋友圈</b>：大家共用。进来时，超过 6 小时没发的好友会自动发一条（一次最多 2 个，失败 30 分钟内不重试）；好友之间偶尔互相评论（最少隔 3 小时、一天最多 4 次请求）；点赞不花请求。你评论谁的动态或回复谁，就只有那一位回你一句。</p>
+    <p><b>聊天里</b>：长按气泡复制、引用、收藏、删除、重新生成；点有小白点的头像看心声；⊕ 里有红包、转账、位置、视频通话等。</p>
+  </div>`;
+  mask.hidden = false;
+}
+
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.JYCPhone = {
     open: () => { xsjInit(); return xsjOpen(); },
@@ -23112,7 +23827,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.118";
+const APP_VERSION = "1.0.119";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

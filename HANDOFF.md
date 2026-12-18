@@ -2,8 +2,9 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-17 17:10 CST，Hark 写）
-- 线上版本：**1.0.118**（sw v519）。小手机输入栏仿微信（语音键/按住说话或退化成语音条、😊 收藏表情、⊕ 两页宫格：照片 拍摄 视频通话 位置 红包 礼物 转账 收藏 个人名片 文件 音乐）、卡片 = text part + xsjCard、他 [收下红包]/[退回转账]、视频通话、换行分条、晚点再回 `[稍后:N分钟]`、小手机开着时下面主聊天不画（键盘空白排查）。回归 scripts/xsj-wechat-bar-regression.mjs。详见 CLAUDE.md。
+## 当前状态（2026-12-18 09:30 CST，Hark 写）
+- 线上版本：**1.0.119**（sw v520）。小手机变成微信首页：微信/通讯录/发现/我 四个 tab；每个角色是一个好友（各自人设、记忆、名片里各自选模型），新建的角色要在「新的朋友」里加（TA 按人设决定通不通过）；朋友圈大家共用一份，好友之间互评卡得很死（≥3h 一次、一天 ≤4 次请求，进一次朋友圈自动请求 ≤3，从不并发）。回归 scripts/xsj-home-regression.mjs。详见 CLAUDE.md。
+- 1.0.118（sw v519）。小手机输入栏仿微信（语音键/按住说话或退化成语音条、😊 收藏表情、⊕ 两页宫格：照片 拍摄 视频通话 位置 红包 礼物 转账 收藏 个人名片 文件 音乐）、卡片 = text part + xsjCard、他 [收下红包]/[退回转账]、视频通话、换行分条、晚点再回 `[稍后:N分钟]`、小手机开着时下面主聊天不画（键盘空白排查）。回归 scripts/xsj-wechat-bar-regression.mjs。详见 CLAUDE.md。
   - **待 worker 改（role-wake，她自己部署）**：「晚点再回」关着 App 也要他真的回一句，需要 role-wake 加一次性唤醒：`POST /later {roleId, convId, phone:true, due, minutes, read, wake 包(小手机这条对话的稳定 system + 近期原文)}` 存 KV；cron 现在 `*/30`，要改成 `*/1` 或 `*/5` 并在 scheduled() 里先处理到期的 later（用 WAKE_RULE 同套排布 + 「你之前说晚点回，现在过了 N 分钟」），生成后 schedulePush（body=那句话）+ 放进 inbox 并带 `conv`/`phone:true`；App 的 roleWakePullInbox 目前把收件箱塞进 latestRoleConversation()（主聊天），需按 item.conv 落进小手机。现在前端兜底：push 服务 /schedule 到点提醒「忙完了，回来找你」+ 打开小手机立即补回。
 - 1.0.117（sw v518）。1.0.117：小手机顶栏「朋友圈」（他自己发动态+可选配图，她赞/评论他回复；IndexedDB `xsj-moments`/`xsj-mimg:<id>`，进主聊天和小手机的本轮尾部）、他偶尔发 `[语音:…]` 语音条（点开看字，无 TTS）、⚙「模型」（conv.xsjRoute，默认跟主聊天）+「配图生图」（就是全局文生图设置）。回归 scripts/xsj-moments-regression.mjs。详见 CLAUDE.md。
 - 1.0.116（sw v517）。1.0.116「小手机」：主页卡片「小手机」→ 全屏微信式聊天（同一个顾祁砚）。实现：每个角色一条普通主聊天对话 `conv.phone = true`（phoneConvFor，放在 conversations 末尾），进入时 switchConversation 到它、退出时回到进来前的主聊天（localStorage `jyc_xsj_return`）；发送/流式/插话排队/已读/重新生成/记忆提炼全用主聊天那套，#messages 照常在下面画（被层盖住），层自己按微信排版重画（index.html `xiaoshouji:start/end` 段，样式 src/xiaoshouji.css）。privateRoleConvs / applyRole 排除它（不进侧栏、主动消息、兜底）；冷启动停在它上面会回主聊天。

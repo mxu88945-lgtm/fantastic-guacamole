@@ -1,5 +1,13 @@
 # CLAUDE.md
 
+## 2026-12-18｜小手机微信首页：微信/通讯录/发现/我 + 多角色好友 + 新的朋友 + 共用朋友圈（1.0.119，sw v520）
+- 打开小手机先到首页 #xsj-home（层内 z 5），底部四个 tab（XSJ_TAB_TITLES）：微信 = 每个好友一行（最后一句 + 时间 + 未读红点，顶栏「微信(N)」）；通讯录 = 新的朋友 + 好友；发现 = 朋友圈；我 = 她的头像/名字 + 收藏表情 / 小手机说明 / 小手机设置。进某个好友 = xsjOpenChat(roleId)：先 xsjUseRole（安静切角色，人设/记忆按角色分开）+ xsjApplyRoute（该好友名片里选的模型），再 switchConversation 到 TA 的 phone 对话；他回复中不让跳别的好友。返回 = xsjBackHome（不切对话，他照样回完）。退出小手机回到进来前那条主聊天并换回那个角色。
+- 好友：settings.roles 每个角色 xsjFriend（xsjMigrateFriends：升级时现有角色都算好友）。之后新建的角色在「新的朋友」里「添加」→ 写验证消息 → xsjAskFriend 一次 completeOnce（按 TA 人设 + TA 名片里的模型）返回 {accept, reply}，通过就把这两句写进 TA 的小手机对话。名片 #xsj-card：头像、朋友圈最后一条、模型（按好友存 phone.xsjRoute）、小手机头像（xsj-avatar-ai:<roleId>）、发消息/添加到通讯录；名片「发消息」后返回落在「微信」tab。
+- 朋友圈改成大家共用一份（xsjMo.posts 带 roleId）：进朋友圈自动部分一个接一个从不并发，总请求 ≤ XSJ_MO_AUTO_BUDGET 3（最多 2 个好友发帖，按各自间隔）；好友互评 xsjPickPeer：≥2 个好友、距上次 ≥3h、一天 ≤4 次、只评 24h 内还没好友评过的最新那条，B 评一句、预算够 A 再回一句就停。她回复某人的评论 → 只有那个人回（xsjCommentResponder）。xsjMomentsContextNote 按角色给「你发的」+「你在朋友们动态下的互动」。
+- 未读：xsjUnread = TA 在 conv.xsjSeenAt 之后的条数；看着聊天就算已读。她在他还在打字时就退回首页 → 正在生成那条也算未读（seenAt 取 in-flight 那条 ts−1）。
+- iOS：首页/页都在 #xsj-layer 里（home 5 < pages 6 < 朋友圈 7 < masks 8–9 < call 12），跟 data-kb（键盘开时 tab 栏隐藏），列表/tab 无 backdrop-filter，行/tab/名片按钮都是 .xsj-tap pointerup。
+- 回归 scripts/xsj-home-regression.mjs。WebKit：/workspace/work/perf-wk/xsj119.mjs dist（截图 xsj119-home/contacts/friends/card/moments/moments-reply/me/help.png）。上次 WebKit 卡在 `[data-xsj-chat="g"]` 是脚本问题（名片发消息后返回落在通讯录 tab，没有微信行），顺手改成像微信那样回到「微信」tab。**未真机验证。**
+
 ## 2026-12-17｜小手机仿微信输入栏 + 卡片 + 视频通话 + 晚点再回 + 换行分条 + 键盘空白排查（1.0.118，sw v519）
 - 输入栏：左 `data-xsj="mode"` 圆形语音键 | #xsj-input（17px，占位字 17px，自动长高到 146px≈5 行）| 😊 | ⊕（有字时 ⊕ 变「发送」）。语音模式：有 webkitSpeechRecognition 且没关系统听写 → 「按住 说话」（#xsj-hold，pointerdown 开听、iPhone 停顿 end 时还按着就接着开下一段、上滑 >70px 取消、松开发送）；没有或报 not-allowed/service-not-allowed → 退为「语音模式下打字/键盘🎤 发出去显示成语音条」（xsjHoldBroken）。她的语音条 = 普通文字消息 + `voiceMsg: true`（send() 里 `xsjTakeSendMeta()`），右边绿色语音条点开看字；发给模型/跨窗口前面带「（语音）」。iOS PWA 里系统听写可用（1.0.111 起她就在用主聊天的听写），但「按住说话」能否在 pointerdown 里启动**未真机验证**。
 - 😊：收藏表情存 IndexedDB `xsj-favstk`（≤512px JPEG，小 GIF 原样），点了直接发 sticker part `{name, favId, emoji}`（不把 base64 拷进聊天）；长按改名/清空删除。他用 `[表情:描述]`：小手机 splitReply 总拆表情，resolveSticker → xsjResolveFavSticker（同名→包含→否则 `.xsj-stk-text` 小文字表情），小手机不生图。收藏名单每轮进尾部 xsjFavTurnNote。

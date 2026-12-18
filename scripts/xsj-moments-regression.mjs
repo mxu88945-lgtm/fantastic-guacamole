@@ -19,8 +19,8 @@ const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('
 ok(blockStart > 0 && uiAt > blockStart, 'xiaoshouji pure section present')
 const pure = html.slice(blockStart, uiAt)
 
-ok(/const APP_VERSION = "1\.0\.11[78]"/.test(html), 'APP_VERSION 1.0.117+')
-ok(/const CACHE = "role-chat-cache-v51[89]"/.test(sw), 'sw cache v518+')
+ok(/const APP_VERSION = "1\.0\.1(1[789]|[2-9]\d)"/.test(html), "APP_VERSION 1.0.117+")
+ok(/const CACHE = "role-chat-cache-v(51[89]|5[2-9]\d)"/.test(sw), "sw cache v518+")
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })
@@ -98,7 +98,7 @@ ok(/parts\.push\(xsjVoiceNote\(\)\)/.test(fn('chatStyleNote')), 'voice rule is p
   ok(vm.runInContext('c', ctx) === 'p1/main-2', 'clearing the choice falls back to the main chat again')
 }
 {
-  const open = fn('xsjOpen')
+  const open = fn('xsjOpenChat')   // 1.0.119 进小手机先到首页，点会话才切对话
   ok(open.indexOf('xsjApplyRoute(phone)') > 0 && open.indexOf('xsjApplyRoute(phone)') < open.indexOf('switchConversation(phone.id'), 'route applied before entering the phone conversation')
   ok(/function streamChatOnce[\s\S]{0,1500}const model = requestSettings\?\.model \|\| conversationModel\(\);/.test(html), 'streamChatOnce reads the conversation model (phone conv carries the chosen one)')
   const req = fn('xsjRequestRoute')
@@ -183,10 +183,10 @@ ok(html.indexOf('addTurnContext(xsjMomentsContextNote') > html.indexOf('addTurnC
 // ---------- UI / iOS ----------
 const layerStart = html.indexOf('<div class="xsj-layer" id="xsj-layer"'), layerEnd = html.indexOf('<div class="settings game-room-panel"', layerStart)
 const layer = html.slice(layerStart, layerEnd)
-ok(layer.includes('data-xsj="moments"') && layer.includes('id="xsj-moments"') && layer.includes('data-xsj="m-post"'), 'entry button in the top bar, moments page, 让他发一条 button')
+ok(html.includes('data-xsj="moments"><span class="xsj-c-ico mo">') && layer.includes('id="xsj-moments"') && layer.includes('data-xsj="m-post"'), 'entry (1.0.119: 发现 → 朋友圈), moments page, 让好友发一条 button')
 ok(!/<header[\s>]/.test(layer), 'no bare <header>')
 ok(css.includes('html[data-kb] .xsj-moments { bottom: auto; height: 100%; }'), 'moments page follows the keyboard layer')
 ok(!/\.xsj-(m-post|m-body|m-social|m-c|m-img|vmsg|vtext|vwrap)[^{]*\{[^}]*backdrop-filter/.test(css), 'no per-post / per-voice backdrop-filter')
-ok(/\.xsj-moments \{[^}]*z-index: 6/.test(css) && /z-index: 1004/.test(css), 'moments page inside the 1004 layer (above the 118 header)')
+ok(/\.xsj-moments \{[^}]*z-index: 7/.test(css) && /z-index: 1004/.test(css), 'moments page inside the 1004 layer (above the 118 header)')
 
 console.log(`xsj-moments regression: ${checks} checks passed`)

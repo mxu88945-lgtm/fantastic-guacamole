@@ -275,7 +275,7 @@ html[data-theme="dark"] .xsj-route-row select, html[data-theme="dark"] .xsj-rout
 
 /* 1.0.117 朋友圈：小手机层里的全屏页，跟着层高（键盘时层 = --app-h）。只有顶栏 blur。 */
 .xsj-moments {
-  position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; overflow: hidden;
+  position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; overflow: hidden;
   background: #fff; color: #111;
 }
 html[data-theme="dark"] .xsj-moments { background: #111; color: #e8e8e8; }
@@ -287,7 +287,7 @@ html[data-kb] .xsj-moments { bottom: auto; height: 100%; }
 .xsj-m-cover-img { position: absolute; inset: 0; background: linear-gradient(160deg, #6f7f8f, #a9b4bd 55%, #d9d4cc); }
 .xsj-m-me { position: absolute; right: 16px; bottom: -28px; display: flex; align-items: flex-end; gap: 12px; }
 .xsj-m-me span { color: #fff; font-size: 18px; font-weight: 600; margin-bottom: 34px; text-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
-.xsj-m-me .xsj-av { width: 68px; height: 68px; flex-basis: 68px; border-radius: 8px; font-size: 26px; }
+.xsj-m-me .xsj-av { width: 68px; height: 68px; flex-basis: 68px; border-radius: 8px; font-size: 26px; margin-bottom: 0; color: #fff; }
 .xsj-m-busy, .xsj-m-empty { text-align: center; color: var(--xsj-dim); font-size: 13px; padding: 14px 16px; }
 .xsj-m-empty button { display: block; margin: 10px auto 0; border: 0; border-radius: 6px; padding: 8px 14px; background: rgba(0, 0, 0, .06); color: inherit; font-size: 14px; }
 .xsj-m-post { display: flex; gap: 10px; padding: 14px 14px 12px; border-bottom: .5px solid var(--xsj-line); }
@@ -388,3 +388,109 @@ html[data-kb] .xsj-call-end svg { width: 48px; height: 48px; padding: 12px; }
 /* 小手机开着时，礼物 / 听歌房要盖在 1004 层上面 */
 html[data-xsj] .gift-panel { z-index: 1010; }
 html[data-xsj] #music-panel { z-index: 1010 !important; }
+
+/* 1.0.119 小手机首页（微信 / 通讯录 / 发现 / 我）+ 名片 / 新的朋友 / 表情收藏。都在 1004 层里、跟着层高走 data-kb；
+   只有各自顶栏 blur（同一时间只显示一页），列表、tab 栏都是实色。 */
+.xsj-home, .xsj-page {
+  position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
+  background: #ededed; color: #111;
+}
+.xsj-home { z-index: 5; }
+.xsj-page { z-index: 6; }
+.xsj-home[hidden], .xsj-page[hidden] { display: none; }
+html[data-kb] .xsj-home, html[data-kb] .xsj-page { bottom: auto; height: 100%; }
+html[data-theme="dark"] .xsj-home, html[data-theme="dark"] .xsj-page { background: #111; color: #e8e8e8; }
+.xsj-home .xsj-top, .xsj-page .xsj-top { border-bottom: 0; }
+.xsj-h-top .xsj-top-r button[hidden] { display: none; }
+.xsj-h-search { flex: 0 0 auto; padding: 4px 10px 8px; background: var(--xsj-bar); }
+.xsj-h-search[hidden] { display: none; }
+.xsj-h-search input {
+  width: 100%; height: 36px; box-sizing: border-box; border: 0; border-radius: 6px; padding: 0 12px;
+  background: #fff; color: #111; font-size: 16px; text-align: center; outline: none; -webkit-appearance: none; appearance: none;
+}
+.xsj-h-search input:focus { text-align: left; }
+html[data-theme="dark"] .xsj-h-search input { background: #262626; color: #eee; }
+.xsj-h-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; background: #fff; }
+.xsj-h-body[data-tab="contacts"], .xsj-h-body[data-tab="discover"], .xsj-h-body[data-tab="me"] { background: #ededed; }
+html[data-theme="dark"] .xsj-h-body { background: #191919; }
+html[data-theme="dark"] .xsj-h-body[data-tab="contacts"], html[data-theme="dark"] .xsj-h-body[data-tab="discover"], html[data-theme="dark"] .xsj-h-body[data-tab="me"] { background: #111; }
+.xsj-h-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px 0 16px; border: 0; background: none;
+  color: inherit; text-align: left; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.xsj-h-row:active { background: rgba(0, 0, 0, .05); }
+.xsj-h-av { position: relative; flex: 0 0 48px; margin-bottom: 12px; }
+.xsj-h-av .xsj-av { width: 48px; height: 48px; flex-basis: 48px; border-radius: 6px; font-size: 20px; }
+.xsj-h-main { flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-bottom: 12px; border-bottom: .5px solid var(--xsj-line); }
+.xsj-h-line { display: flex; align-items: baseline; gap: 8px; }
+.xsj-h-line b { flex: 1 1 auto; min-width: 0; font-size: 16.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xsj-h-line small { flex: 0 0 auto; font-size: 12px; color: #b2b2b2; }
+.xsj-h-sub { font-size: 14px; color: #a3a3a3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.3em; }
+.xsj-badge {
+  position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px;
+  background: #fa5151; color: #fff; font-size: 11px; font-style: normal; line-height: 18px; text-align: center; font-weight: 600;
+}
+.xsj-badge[hidden], .xsj-dot[hidden] { display: none; }
+.xsj-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #fa5151; }
+.xsj-h-empty { margin: 40px 24px; text-align: center; font-size: 14px; line-height: 1.6; color: var(--xsj-dim); }
+.xsj-h-foot { text-align: center; font-size: 13px; color: var(--xsj-dim); margin: 14px 0 24px; }
+.xsj-tabs {
+  position: relative; z-index: 3; flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 0 calc(4px + env(safe-area-inset-bottom)); background: #f7f7f7; border-top: .5px solid var(--xsj-line);
+}
+html[data-theme="dark"] .xsj-tabs { background: #1b1b1b; }
+html[data-kb] .xsj-tabs { display: none; }
+.xsj-tab { border: 0; background: none; padding: 2px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--xsj-title); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.xsj-tab small { font-size: 11px; }
+.xsj-tab-ico { position: relative; width: 28px; height: 28px; display: grid; place-items: center; }
+.xsj-tab-ico svg { width: 27px; height: 27px; }
+.xsj-tab-ico .xsj-badge { top: -4px; right: -10px; }
+.xsj-tab-ico .xsj-dot { position: absolute; top: 0; right: -3px; }
+.xsj-tab.on { color: #07c160; }
+.xsj-tab.on svg path, .xsj-tab.on svg circle { fill: rgba(7, 193, 96, .14); }
+/* 通讯录 / 发现 / 我 / 名片 的格子 */
+.xsj-cells { margin: 0 0 8px; background: #fff; }
+html[data-theme="dark"] .xsj-cells { background: #191919; }
+.xsj-cell {
+  display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 52px; padding: 8px 16px;
+  border: 0; border-bottom: .5px solid var(--xsj-line); background: none; color: inherit; font: inherit; font-size: 16px; text-align: left;
+}
+.xsj-cell:last-child { border-bottom: 0; }
+button.xsj-cell { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.xsj-cell:active { background: rgba(0, 0, 0, .05); }
+.xsj-cell > span:not(.xsj-av):not(.xsj-c-ico) { flex: 1 1 auto; min-width: 0; }
+.xsj-cell em { font-style: normal; color: #b2b2b2; font-size: 18px; max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.xsj-cell em:empty { display: none; }
+#xsj-card-mo { font-size: 14px; }
+.xsj-cell.xsj-route-row { flex-wrap: wrap; justify-content: space-between; }
+.xsj-cell.xsj-route-row > span { flex: 0 0 auto; }
+.xsj-c-ico { flex: 0 0 38px; width: 38px; height: 38px; border-radius: 6px; display: grid; place-items: center; color: #fff; font-size: 22px; }
+.xsj-c-ico.add { background: #fa9d3b; }
+.xsj-c-ico.mo { background: none; color: #3b8bef; }
+.xsj-c-ico.mo svg { width: 26px; height: 26px; }
+.xsj-av.sm { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 5px; font-size: 16px; }
+.xsj-av.lg { width: 64px; height: 64px; flex: 0 0 64px; border-radius: 8px; font-size: 26px; }
+.xsj-me-head, .xsj-card-head { display: flex; align-items: center; gap: 16px; padding: 26px 20px 28px; margin-bottom: 8px; background: #fff; }
+html[data-theme="dark"] .xsj-me-head, html[data-theme="dark"] .xsj-card-head { background: #191919; }
+.xsj-me-head > div, .xsj-card-head > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.xsj-me-head b, .xsj-card-head b { font-size: 21px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xsj-me-head small, .xsj-card-head small { font-size: 13.5px; color: var(--xsj-dim); }
+.xsj-page-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+.xsj-card-note, .xsj-pad { padding: 0 16px; }
+.xsj-card-go { display: block; width: calc(100% - 32px); height: 48px; margin: 18px 16px 0; border: 0; border-radius: 8px; background: #fff; color: #576b95; font-size: 17px; font-weight: 600; cursor: pointer; }
+html[data-theme="dark"] .xsj-card-go { background: #191919; color: #7d90a9; }
+.xsj-fr-row { gap: 10px; }
+.xsj-fr-who { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; }
+.xsj-fr-who > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.xsj-fr-who b { font-size: 16px; font-weight: 500; }
+.xsj-fr-who small { font-size: 13px; color: var(--xsj-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xsj-fr-btn { flex: 0 0 auto; border: 0; border-radius: 5px; padding: 6px 14px; background: #07c160; color: #fff; font-size: 14px; font-weight: 500; }
+.xsj-fr-st { flex: 0 0 auto; font-size: 14px; color: #b2b2b2; }
+.xsj-fav-page-grid { height: auto; min-height: 200px; background: #fff; }
+html[data-theme="dark"] .xsj-fav-page-grid { background: #191919; }
+.xsj-fav-page-grid .xsj-fav { position: relative; }
+.xsj-fav-page-grid .xsj-fav small { position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: 10px; color: #fff; background: rgba(0, 0, 0, .45); border-radius: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xsj-help p { margin: 0 0 10px; font-size: 14px; line-height: 1.65; }
+.xsj-help b { color: #07c160; font-weight: 600; }
+.xsj-m-pop.xsj-m-pick { flex-direction: column; }
+.xsj-m-pop.xsj-m-pick button + button { border-left: 0; border-top: .5px solid rgba(255, 255, 255, .15); }
