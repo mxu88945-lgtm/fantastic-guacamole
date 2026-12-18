@@ -17,7 +17,7 @@ function fn(name, src = html) {
   const end = s0.startsWith('\n  ') ? '\n  }\n' : '\n}\n'
   return src.slice(at + 1, src.indexOf(end, at) + end.length)
 }
-ok(html.includes('const APP_VERSION = "1.0.122"') && sw.includes('const CACHE = "role-chat-cache-v523"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.123"') && sw.includes('const CACHE = "role-chat-cache-v524"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, String, settings: { userName: '惟惟', aiName: '顾祁砚' } })

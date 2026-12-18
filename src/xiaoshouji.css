@@ -639,3 +639,12 @@ html[data-theme="dark"] .xsj-switch { background: #39393d; }
 .xsj-mp-empty { font-size: 14px; }
 .xsj-card-go { height: 44px; font-size: 15px; }
 html[data-xsj] .toast { z-index: 1012; }   /* 1.0.122 设置盖在小手机上时 toast 仍在最上 */
+
+/* 1.0.123 新的朋友 →「剧情里的人」+ 去新建角色改成次要按钮 + 名片「删除好友」 */
+.xsj-fr-sec { margin: 18px 16px 6px; font-size: 13px; color: var(--xsj-dim); }
+.xsj-story-cells .xsj-fr-who { cursor: default; }
+.xsj-newrole-2nd { border: 1px solid rgba(0, 0, 0, .12); border-radius: 6px; background: transparent; color: #576b95; font-weight: 500; font-size: 14px; padding: 8px 14px; }
+html[data-theme="dark"] .xsj-newrole-2nd { border-color: rgba(255, 255, 255, .16); color: #7d90a9; }
+.xsj-card-del { display: block; width: calc(100% - 32px); height: 44px; margin: 10px 16px 0; border: 0; border-radius: 8px; background: #fff; color: #fa5151; font-size: 15px; font-weight: 500; cursor: pointer; }
+.xsj-card-del[hidden] { display: none; }
+html[data-theme="dark"] .xsj-card-del { background: #191919; }

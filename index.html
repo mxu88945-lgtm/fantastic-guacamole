@@ -3328,6 +3328,7 @@
           </div>
           <p class="xsj-sheet-note xsj-card-note">「模型」默认跟主聊天；选了就只有这个好友在小手机里（聊天、朋友圈、评论、好友申请）用它。</p>
           <button type="button" class="xsj-card-go xsj-tap" id="xsj-card-go" data-xsj="card-go">发消息</button>
+          <button type="button" class="xsj-card-del xsj-tap" id="xsj-card-del" data-xsj="card-del" hidden>删除好友</button>
         </div>
       </div>
       <div class="xsj-page" id="xsj-friends" hidden>
@@ -5880,6 +5881,7 @@ async function loadState() {
     const _r = activeRole();
     ROLE_FIELDS.forEach(f => { if (_r[f] !== undefined) settings[f] = _r[f]; });
   }
+  if (typeof xsjEnsureMainActive === "function") xsjEnsureMainActive();   // 1.0.123 上次停在故事好友（小手机里被杀掉）：开机回主角色
   // Retired chat-simulation controls stay disabled, while their old local data is preserved.
   // Keep the retired automatic expression/sticker behavior disabled for both
   // new installs and existing local settings. Manual emoji/sticker sending
@@ -6002,7 +6004,7 @@ function addRole() {
 function renderRoles() {
   const list = $("roleList"); if (!list) return;
   list.innerHTML = "";
-  (settings.roles || []).forEach(r => {
+  (typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).forEach(r => {   // 1.0.123 故事好友只在小手机里
     const active = r.id === settings.activeRoleId;
     const row = document.createElement("div");
     row.style.cssText = "display:flex; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px;" + (active ? "outline:2px solid var(--accent);" : "");
@@ -6015,8 +6017,8 @@ function renderRoles() {
     const del = document.createElement("button");
     del.className = "icon-btn"; del.textContent = "✕"; del.title = "删除角色";
     del.onclick = () => {
-      if ((settings.roles || []).length <= 1) { showToast("至少保留一个角色"); return; }
-      const fallback = settings.roles.find(x => x.id !== r.id);
+      if ((typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).length <= 1) { showToast("至少保留一个角色"); return; }
+      const fallback = (typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).find(x => x.id !== r.id);
       const boundCount = conversations.filter(c => c.roleId === r.id).length;
       const moveNote = boundCount ? ("\n它原有的 " + boundCount + " 个对话会移到「" + fallback.name + "」，不会丢失。") : "";
       if (!confirm("删除角色「" + r.name + "」？\n它的人设、记忆、信箱、私人日记和音色绑定会一起删除；相册与书房会移交给保留的角色。" + moveNote)) return;
@@ -6026,7 +6028,7 @@ function renderRoles() {
       // A conversation whose role no longer exists disappears from every role-filtered
       // sidebar. Reassign it instead of leaving recoverable data stranded as an orphan.
       conversations.forEach(c => { if (c.roleId === r.id) c.roleId = fallback.id; });
-      if (settings.activeRoleId === r.id) applyRole(settings.roles[0].id);
+      if (settings.activeRoleId === r.id) applyRole(fallback.id);
       else { saveSettings(); saveConversations(); renderRoles(); renderConvList(); }
     };
     row.appendChild(name); row.appendChild(use); row.appendChild(del);
@@ -6394,6 +6396,7 @@ async function pullCloud(navigationAtStart) {
         const rr = activeRole();
         ROLE_FIELDS.forEach(f => { if (rr[f] !== undefined) settings[f] = rr[f]; });
       } }
+    if (typeof xsjEnsureMainActive === "function" && !xsjIsOpen) xsjEnsureMainActive();   // 1.0.123 云端最新一条是故事好友的小手机对话时，主 App 仍回主角色
     queueConversationWrite(conversations, currentId);
     saveSettings();
     applyingCloud = false;
@@ -7485,7 +7488,7 @@ async function compactConversation() {
 function renderRoleQuick() {
   const sel = $("role-quick"); if (!sel) return;
   sel.innerHTML = "";
-  (settings.roles || []).forEach(r => {
+  (typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).forEach(r => {
     const o = document.createElement("option");
     o.value = r.id; o.textContent = r.name;
     if (r.id === settings.activeRoleId) o.selected = true;
@@ -14423,6 +14426,131 @@ function xsjUnanswered(list) {
   return out;
 }
 
+// ---------- 1.0.123 「剧情里的人」：从她的剧本 / 剧场成员 / 留存角色卡 / 客人 / 人物档案里直接加小手机好友（纯函数，回归会 eval） ----------
+// 加上之后是一个「故事好友」：settings.roles 里一条带 xsjStory 的角色（自己的人设快照、记忆、头像、名片模型、小手机对话），
+// 但不进角色库 / 角色快切 / 剧场选角，主 App 的当前角色永远不会停在它身上（关小手机、开机、云同步都会切回主角色）。
+var XSJ_STORY_CARD_MAX = 6000, XSJ_STORY_WORLD_MAX = 1500, XSJ_STORY_SUMMARY_MAX = 600, XSJ_STORY_LIST_MAX = 40;
+function xsjIsStory(role) { return !!role && !!role.xsjStory && typeof role.xsjStory === "object"; }
+function xsjStoryKey(name) { return String(name || "").replace(/\s+/g, "").toLowerCase(); }
+function xsjStoryClip(s, max) { s = String(s || "").replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim(); return s.length > max ? s.slice(0, max - 1) + "…" : s; }
+function xsjStoryPlain(s) { return String(s || "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<[^>]+>/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim(); }
+/** 剧本里她的戏内名字：「姓名 / 身份」那一栏第一个词。 */
+function xsjStorySheName(userRole) {
+  let s = String(userRole || "").split("\n")[0].replace(/^\s*(?:姓名|名字|身份)\s*(?:\/\s*身份)?\s*[:：]\s*/, "").trim();
+  s = s.split(/[，,、/｜|（(；;：:\s]/)[0].trim();
+  return s.length > 20 ? s.slice(0, 20) : s;
+}
+function xsjStoryWorldText(entries, extra, max = XSJ_STORY_WORLD_MAX) {
+  const parts = [];
+  for (const t of (Array.isArray(extra) ? extra : [extra])) if (String(t || "").trim()) parts.push(String(t).trim());
+  for (const e of (Array.isArray(entries) ? entries : [])) {
+    if (!e || e.enabled === false) continue;
+    const keys = Array.isArray(e.keys) ? e.keys.filter(Boolean) : [];
+    if (!(e.constant || !keys.length)) continue;   // 只要常驻条目（关键词触发的进不来）
+    const c = String(e.content || "").trim(); if (c) parts.push(c);
+  }
+  return xsjStoryClip(parts.join("\n\n"), max);
+}
+/**
+ * 候选：src = { rp:[{title, project, summary}], cards:[{kind, rpProject}], guests:[{guest, owner}], people:[person], taken:[已有角色/好友名字], she:[她的名字们] }
+ * 返回 [{ key, name, avatar, kind:"rp"|"guest"|"people", label, title, card, world, sheName, summary, memories, also:[] }]（按名字去重，先到先得：剧本 > 留存卡 > 客人 > 人物档案）
+ */
+function xsjStoryCandidates(src = {}) {
+  const out = [], byKey = new Map();
+  const taken = new Set((src.taken || []).map(xsjStoryKey).filter(Boolean));
+  const she = new Set((src.she || []).map(xsjStoryKey).filter(Boolean));
+  const push = c => {
+    const name = String(c.name || "").trim().slice(0, 40);
+    const key = xsjStoryKey(name);
+    if (!key || taken.has(key) || she.has(key)) return;
+    if (c.sheName && xsjStoryKey(c.sheName) === key) return;   // 她自己的戏内名字
+    const hit = byKey.get(key);
+    if (hit) {
+      if (c.label && hit.label !== c.label && !hit.also.includes(c.label)) hit.also.push(c.label);
+      if (!hit.avatar && c.avatar) hit.avatar = c.avatar;
+      if (!hit.card && c.card) { hit.card = c.card; hit.world = hit.world || c.world || ""; }
+      if (!hit.summary && c.summary) hit.summary = c.summary;
+      return;
+    }
+    const row = { key, name, avatar: String(c.avatar || ""), kind: c.kind, label: c.label || "", title: c.title || "", card: c.card || "", world: c.world || "",
+      sheName: c.sheName || "", summary: c.summary || "", memories: Array.isArray(c.memories) ? c.memories : [], also: [] };
+    byKey.set(key, row); out.push(row);
+  };
+  for (const r of (src.rp || [])) {
+    const p = r && r.project; if (!p) continue;
+    const title = String(p.title || r.title || "剧本").trim().slice(0, 40), sheName = xsjStorySheName(p.userRole);
+    const baseWorld = [p.world, p.scenario];
+    if (String(p.actorName || "").trim()) push({ name: p.actorName, avatar: p.actorAvatar, kind: "rp", label: title, title, card: p.characterPrompt,
+      world: xsjStoryWorldText(p.worldEntries, baseWorld), sheName, summary: r.summary || "" });
+    for (const m of (p.members || [])) {
+      if (!m || m.kind === "director") continue;   // 导演 / 旁白不是故事里的人
+      push({ name: m.name, avatar: m.avatar, kind: "rp", label: title, title, card: m.prompt,
+        world: xsjStoryWorldText([...(m.worldEntries || []), ...(p.worldEntries || [])], baseWorld), sheName, summary: r.summary || "" });
+    }
+  }
+  for (const c of (src.cards || [])) {
+    const p = c && c.rpProject; if (!p || c.kind === "director") continue;
+    const title = String(p.title || "留存角色卡").trim().slice(0, 40);
+    push({ name: p.actorName, avatar: p.actorAvatar, kind: "rp", label: title, title, card: p.characterPrompt,
+      world: xsjStoryWorldText(p.worldEntries, [p.world, p.scenario]), sheName: xsjStorySheName(p.userRole) });
+  }
+  for (const g of (src.guests || [])) {
+    const x = g && g.guest; if (!x) continue;
+    push({ name: x.name, avatar: x.avatar, kind: "guest", label: "客人", title: g.owner || "", card: x.persona, world: xsjStoryClip(x.world, XSJ_STORY_WORLD_MAX),
+      memories: (Array.isArray(x.memories) ? x.memories : []).map(m => String((m && (m.text || m.content)) || m || "").trim()).filter(Boolean).slice(-6) });
+  }
+  for (const p of (src.people || [])) {
+    if (!p) continue;
+    const events = (Array.isArray(p.events) ? p.events : []).filter(e => e && String(e.text || "").trim());
+    if (!String(p.background || "").trim() && !events.length) continue;   // 空档案（只有名字）不当候选
+    push({ name: p.name, kind: "people", label: "人物档案", card: p.background,
+      memories: events.slice(-8).map(e => (e.date ? e.date + " " : "") + String(e.text).trim()) });
+  }
+  return out.slice(0, XSJ_STORY_LIST_MAX);
+}
+/** 故事好友的人设快照（≤9000 字）：原卡 + 常驻背景 + 「你是在那个故事里认识她的」+ 最近剧情。 */
+function xsjStoryPersona(c, names) {
+  const she = String((names && names.she) || "她").trim() || "她";
+  const storyShe = String(c.sheName || "").trim();
+  const sub = s => String(s || "").replace(/\{\{char\}\}/gi, c.name).replace(/\{\{user\}\}/gi, storyShe || she);
+  const parts = [];
+  const card = xsjStoryClip(sub(c.card), XSJ_STORY_CARD_MAX);
+  parts.push(card ? "【你的设定】\n" + card : "你是" + c.name + "。");
+  if (String(c.world || "").trim()) parts.push("【故事背景】\n" + xsjStoryClip(sub(c.world), XSJ_STORY_WORLD_MAX));
+  let know;
+  if (c.kind === "rp") know = "你是" + c.name + "，来自她写的故事《" + (c.title || "剧本") + "》。你是在那个故事里认识她的" + (storyShe && storyShe !== she ? "——在故事里她叫" + storyShe + "，她本人叫" + she : "，她叫" + she) + "。";
+  else if (c.kind === "guest") know = "你是" + c.name + "，在她的主聊天里当过客人" + (c.title ? "（和" + c.title + "一起聊过）" : "") + "，所以你认识她，她叫" + she + "。";
+  else know = "你是" + c.name + "。下面是她记下的关于你的人物档案；你认识她，她叫" + she + "。";
+  parts.push("【你和她】" + know + "现在你们加了微信，这里是你们的私聊：你还是你（性格、说话方式、经历都不变），记得你们之间的事，只是现在用手机打字聊天。");
+  if (c.memories && c.memories.length) parts.push((c.kind === "people" ? "【档案里记下的事】\n" : "【你记得的事】\n") + c.memories.map(t => "- " + xsjStoryClip(t, 160)).join("\n"));
+  if (String(c.summary || "").trim()) parts.push("【故事里最近发生的】\n" + xsjStoryClip(sub(c.summary), XSJ_STORY_SUMMARY_MAX));
+  const text = parts.join("\n\n");
+  return text.length > 9000 ? text.slice(0, 9000) : text;
+}
+/** 故事好友角色对象（不进角色库）。头像：短的（链接 / 一个字）放这里，data URL 另存 IndexedDB。 */
+function xsjStoryRole(c, names, id, now = Date.now()) {
+  const av = String(c.avatar || "");
+  const shortAv = av && !/^data:/i.test(av) && av.length < 2000 ? av : ([...c.name][0] || "TA");
+  return {
+    id, name: c.name, systemPrompt: xsjStoryPersona(c, names), systemInstruction: "", aiName: c.name, aiAvatar: shortAv,
+    memory: "", memEntries: [], memSummary: "", memoryOverrideEnabled: false, memoryProviderId: "", memoryModel: "", ttsVoice: "", emojiStyle: "off",
+    mailbox: [], privateDiary: [], specialDays: [], commitmentLedger: [], timeCapsules: [], bedsideNotes: [], songAnnotations: [],
+    xsjStory: { key: c.key, kind: c.kind, label: c.label || "", title: c.title || "", sheName: c.sheName || "", addedAt: now },
+  };
+}
+/** 主 App 的「家」角色：当前角色是故事好友时，回到 preferId（进小手机前的角色）或第一个普通角色。 */
+function xsjHomeRoleId(roles, activeId, preferId) {
+  const list = (Array.isArray(roles) ? roles : []).filter(r => r && r.id);
+  const act = list.find(r => r.id === activeId);
+  if (act && !xsjIsStory(act)) return act.id;
+  const pref = list.find(r => r.id === preferId && !xsjIsStory(r));
+  if (pref) return pref.id;
+  const first = list.find(r => !xsjIsStory(r));
+  return first ? first.id : (act ? act.id : "");
+}
+/** 主界面列角色时用：去掉故事好友。 */
+function xsjMainRoles(roles) { return (Array.isArray(roles) ? roles : []).filter(r => r && !xsjIsStory(r)); }
+
 // ---------- UI ----------
 let xsjIsOpen = false, xsjLimit = XSJ_RENDER_WINDOW, xsjRenderFrame = 0, xsjStick = true;
 let xsjMenuVkey = "";   // 1.0.121 长按的是哪条语音条（转文字）
@@ -14572,6 +14700,8 @@ function xsjTakeComposerQuote() {
 async function xsjOpen() {
   if (xsjIsOpen) return true;
   if (xsjMigrateFriends(settings)) saveSettings();
+  if (xsjEnsureMainActive()) saveSettings();
+  xsjRememberHome();   // 1.0.123 进小手机时的主角色：关小手机 / 开机 / 删故事好友时回到它
   const cur = currentConv();
   if (cur && !isPhoneConversation(cur)) {
     xsjReturnId = !isRoleplayConversation(cur) ? cur.id : ((typeof latestRoleConversation === "function" && latestRoleConversation()?.id) || "");
@@ -14683,6 +14813,7 @@ function xsjClose() {
   // 回到进来前的主聊天，并把角色换回那条对话的角色
   let back = conversations.find(c => c && c.id === xsjReturnId && !c.phone);
   if (back && back.roleId && back.roleId !== settings.activeRoleId) xsjUseRole(back.roleId);
+  if (xsjIsStory(activeRole())) xsjUseRole(xsjHomeRole());   // 1.0.123 主 App 永远不停在故事好友上
   back = back || (typeof latestRoleConversation === "function" ? latestRoleConversation() : null)
     || conversations.find(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (settings.activeRoleId || ""));
   if (back && currentId === back.id) {
@@ -14915,6 +15046,9 @@ function xsjInit() {
     if (cardRow) { xsjOpenCard(cardRow.dataset.xsjCard, cardRow.dataset.from || "home"); return; }
     const addFriend = t.closest && t.closest("[data-xsj-addfriend]");
     if (addFriend) { xsjOpenFriendForm(addFriend.dataset.xsjAddfriend); return; }
+    const storyAdd = t.closest && t.closest("[data-xsj-story]");
+    if (storyAdd) { xsjOpenStoryForm(storyAdd.dataset.xsjStory); return; }   // 1.0.123
+    if (act === "card-del") { void xsjStoryDelete(xsjCardRoleId); return; }
     const favEdit = t.closest && t.closest("[data-xsj-favedit]");
     if (favEdit) { void xsjFavEdit(favEdit.dataset.xsjFavedit); return; }
     if (act === "exit") { xsjClose(); return; }
@@ -15123,6 +15257,7 @@ function xsjInit() {
 // ---------- 1.0.117 UI：小手机单独线路 / 朋友圈 / 语音条 ----------
 function xsjMainConvFor(phone) {
   const key = (phone && phone.roleId) || "";
+  if (key && typeof xsjStoryMainConv === "function" && xsjIsStory(xsjRoleById(key))) return xsjStoryMainConv();   // 1.0.123 故事好友没有主聊天：跟进小手机前那条
   return conversations.find(c => c && c.id === xsjReturnId && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === key)
     || conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === ((phone && phone.roleId) || ""))
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
@@ -15317,10 +15452,10 @@ function xsjRecentLines(roleId, now = Date.now(), heName) {
   return rows.slice(-10).map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? names.she : he) + "：" + r.text);
 }
 /** 某个好友在小手机里的请求线路：名片里选的（存在 TA 的小手机对话 conv.xsjRoute）→ 否则跟 TA 的主聊天。 */
-function xsjRouteFor(roleId) {
-  const phone = phoneConvFor(roleId, false);
+function xsjRouteFor(roleId, opts = {}) {
+  const phone = roleId ? phoneConvFor(roleId, false) : null;
   if (phone) xsjApplyRoute(phone);
-  const main = conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (roleId || ""))
+  const main = typeof xsjStoryMainConv === "function" && (opts.story || xsjIsStory(xsjRoleById(roleId))) ? xsjStoryMainConv() : conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === (roleId || ""))
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
   const r = xsjPhoneRoute(phone || {}, main, settings.providers);
   const profile = (r && providerById(r.providerId)) || activeProvider();
@@ -16040,6 +16175,13 @@ function xsjSubmitForm() {
   const go = xsjEl("xsj-form-go"), kind = go?.dataset.kind || "";
   if (kind === "paste") { void xsjPasteSubmit(); return; }   // 1.0.120
   const val = id => String(xsjEl("xsj-form-body")?.querySelector(`[data-xsj-f="${id.replace("xsj-f-", "")}"]`)?.value || "").trim();
+  if (kind === "story") {   // 1.0.123 剧情里的人
+    const key = go.dataset.story || "", text = val("xsj-f-note");
+    xsjEl("xsj-form-mask").hidden = true; go.dataset.kind = "";
+    const f = xsjEl("xsj-form-body")?.querySelector("input"); if (f && document.activeElement === f) f.blur();
+    void xsjStoryRequest(key, text);
+    return;
+  }
   if (kind === "friend") {   // 1.0.119 好友申请
     const roleId = go.dataset.role || "", text = val("xsj-f-note");
     xsjEl("xsj-form-mask").hidden = true; go.dataset.kind = "";
@@ -16488,7 +16630,9 @@ function xsjOpenCard(roleId, from) {
   xsjHidePages();
   const head = xsjEl("xsj-card-head");
   const friend = xsjIsFriend(role);
-  if (head) head.innerHTML = `${xsjRoleAvatarHtml(roleId, "lg")}<div><b>${xsjEsc(xsjRoleName(roleId))}</b><small>角色：${xsjEsc(role.name || xsjRoleName(roleId))}${friend ? "" : " · 还不是好友"}</small></div>`;
+  const story = xsjIsStory(role);
+  if (head) head.innerHTML = `${xsjRoleAvatarHtml(roleId, "lg")}<div><b>${xsjEsc(xsjRoleName(roleId))}</b><small>${story ? "来自：" + xsjEsc(role.xsjStory.kind === "rp" ? "《" + (role.xsjStory.title || role.xsjStory.label || "剧本") + "》" : role.xsjStory.label || "剧情") : "角色：" + xsjEsc(role.name || xsjRoleName(roleId))}${friend ? "" : " · 还不是好友"}</small></div>`;
+  const del = xsjEl("xsj-card-del"); if (del) del.hidden = !story;   // 1.0.123 故事好友可以删
   const mo = xsjEl("xsj-card-mo");
   if (mo) { const last = xsjRolePosts(xsjMo.posts, roleId)[0]; mo.textContent = last ? xsjCleanLine(last.text, 14) : ""; }
   const go = xsjEl("xsj-card-go");
@@ -16533,8 +16677,9 @@ function xsjOpenFriends() {
   body.innerHTML = roles.length ? `<div class="xsj-cells">${roles.sort((a, b) => ((b.xsjReq && b.xsjReq.ts) || 0) - ((a.xsjReq && a.xsjReq.ts) || 0)).map(r =>
       `<div class="xsj-cell xsj-fr-row"><button type="button" class="xsj-fr-who xsj-tap" data-xsj-card="${xsjEsc(r.id)}" data-from="friends">${xsjRoleAvatarHtml(r.id, "sm")}<span><b>${xsjEsc(xsjRoleName(r.id))}</b><small>${xsjEsc(sub(r))}</small></span></button>${state(r)}</div>`).join("")}</div>`
     : "";
-  body.innerHTML += `<p class="xsj-sheet-note xsj-pad">你现有的角色都已经是好友。在 设置 → 角色与关系 → 角色库 里写个名字、点「＋ 存为新角色」，新角色就会出现在这里：点「添加」写一句验证消息，TA 会按自己的人设（用 TA 名片里选的模型）决定通不通过，并回你一句。</p>`
-    + `<div class="xsj-pad xsj-newrole-wrap"><button type="button" class="xsj-fr-btn xsj-tap xsj-newrole" data-xsj="go-newrole">去新建角色</button></div>`;
+  body.innerHTML += xsjStorySectionHtml()   // 1.0.123 剧情里的人：直接加，不用新建角色
+    + `<p class="xsj-sheet-note xsj-pad">「剧情里的人」点「添加」写一句验证消息，TA 会按故事里的性格决定通不通过，并回你一句；加上的只是小手机好友，不会变成主聊天角色。想要一个全新的角色，也可以在 设置 → 角色与关系 → 角色库 里写个名字、点「＋ 存为新角色」。</p>`
+    + `<div class="xsj-pad xsj-newrole-wrap"><button type="button" class="xsj-tap xsj-newrole xsj-newrole-2nd" data-xsj="go-newrole">去新建角色</button></div>`;
   page.hidden = false;
 }
 /** 1.0.122「新的朋友」→ 去新建角色：打开设置 → 角色与关系（盖在小手机上，z 1010），滚到角色库。返回/关闭设置后刷新新的朋友。 */
@@ -16604,6 +16749,166 @@ function xsjRefreshFriendViews() {
   if (xsjEl("xsj-card") && !xsjEl("xsj-card").hidden && xsjCardRoleId) xsjOpenCard(xsjCardRoleId, xsjCardFrom);
   if (xsjView === "home") xsjHomeRender();
 }
+// ----- 1.0.123 剧情里的人（故事好友） -----
+const xsjStoryBusy = new Set();
+let xsjStoryCache = [];
+/** 进小手机前（或切到故事好友前）的普通角色，开机 / 关小手机 / 删好友时回到它。 */
+function xsjRememberHome() {
+  const r = typeof activeRole === "function" ? activeRole() : null;
+  if (r && !xsjIsStory(r)) { try { localStorage.setItem("jyc_xsj_home_role", r.id); } catch (_) {} }
+}
+function xsjHomeRole() {
+  let pref = ""; try { pref = localStorage.getItem("jyc_xsj_home_role") || ""; } catch (_) {}
+  return xsjHomeRoleId(settings.roles, settings.activeRoleId, pref);
+}
+/** 当前角色若是故事好友（App 在小手机里被杀掉 / 云同步带过来），直接换回主角色的人设字段。不弹 toast、不切对话。 */
+function xsjEnsureMainActive() {
+  const act = typeof activeRole === "function" ? activeRole() : null;
+  if (!act || !xsjIsStory(act)) return false;
+  const id = xsjHomeRole();
+  const r = (settings.roles || []).find(x => x && x.id === id);
+  if (!r || r.id === act.id) return false;
+  mirrorActiveRole();   // 故事好友正在用的字段先存回它自己
+  settings.activeRoleId = r.id;
+  ROLE_FIELDS.forEach(f => { if (r[f] !== undefined) settings[f] = r[f]; });
+  return true;
+}
+/** 故事好友「跟主聊天」= 跟进小手机前那条主聊天（TA 没有自己的主聊天）。 */
+function xsjStoryMainConv() {
+  const home = xsjHomeRole();
+  return conversations.find(c => c && c.id === xsjReturnId && !c.phone && !isRoleplayConversation(c))
+    || conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === home).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+}
+function xsjStorySources() {
+  const storyOwner = id => xsjIsStory(xsjRoleById(id));
+  const rp = conversations.filter(c => c && c.space === "roleplay" && !c.phone && c.rpProject && !storyOwner(c.roleId))
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 30).map(conv => {
+      const p = conv.rpProject;
+      let summary = String(p.storySoFar || "").trim();
+      if (!summary) { try { summary = rollingSummaryText(activeRollingSummary(conv.messages)) || ""; } catch (_) {} }
+      if (!summary) {
+        const last = (conv.messages || []).filter(m => m && m.role === "assistant" && !m._summary && !m._event).slice(-2);
+        summary = last.map(m => xsjStoryClip(xsjStoryPlain(messageText(m)), 160)).filter(Boolean).join("\n");
+      }
+      return { title: conv.title, project: { ...p, title: p.title || conv.title }, summary };
+    });
+  const cards = (typeof roleplayCardLibrary !== "undefined" && Array.isArray(roleplayCardLibrary) ? roleplayCardLibrary : [])
+    .filter(c => c && c.rpProject && !storyOwner(c.ownerRoleId)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const guests = [];
+  xsjMainRoles(settings.roles).forEach(r => { (typeof guestList === "function" ? guestList(r) : []).forEach(g => guests.push({ guest: g, owner: r.aiName || r.name || "" })); });
+  const taken = [];
+  (settings.roles || []).forEach(r => { if (r) { taken.push(r.name, r.aiName); if (r.xsjStory) taken.push(r.xsjStory.key); } });
+  taken.push(settings.aiName);
+  return { rp, cards, guests, people: Array.isArray(settings.peopleProfiles) ? settings.peopleProfiles : [], taken, she: [settings.userName, "我", "她"] };
+}
+function xsjStoryList() {
+  try { xsjStoryCache = xsjStoryCandidates(xsjStorySources()); } catch (e) { console.warn("[xsj story]", e); xsjStoryCache = []; }
+  return xsjStoryCache;
+}
+function xsjStorySectionHtml() {
+  const list = xsjStoryList();
+  const reqs = settings.xsjStoryReq && typeof settings.xsjStoryReq === "object" ? settings.xsjStoryReq : {};
+  const rows = list.map(c => {
+    const q = reqs[c.key];
+    const src = [c.label].concat(c.also).filter(Boolean).join(" · ");
+    const sub = xsjStoryBusy.has(c.key) ? "我：" + ((q && q.text) || "") : q && q.status === "declined" ? "婉拒了：" + (q.reply || "") : q && q.status === "failed" ? "申请没发出去，可以再试" : src;
+    const btn = xsjStoryBusy.has(c.key) ? `<span class="xsj-fr-st">等待验证</span>`
+      : `<button type="button" class="xsj-fr-btn xsj-tap" data-xsj-story="${xsjEsc(c.key)}">${q && (q.status === "declined" || q.status === "failed") ? "再申请" : "添加"}</button>`;
+    return `<div class="xsj-cell xsj-fr-row"><div class="xsj-fr-who"><span class="xsj-av sm" aria-hidden="true">${xsjFaceHtml(c.avatar, c.name)}</span><span><b>${xsjEsc(c.name)}</b><small>${xsjEsc(sub)}</small></span></div>${btn}</div>`;
+  }).join("");
+  return `<p class="xsj-fr-sec">剧情里的人</p>`
+    + (rows ? `<div class="xsj-cells xsj-story-cells">${rows}</div>` : `<p class="xsj-sheet-note xsj-pad">还没有：你的剧本主角和剧场成员、留存的角色卡、主聊天里的客人、人物档案里的人，都会出现在这里。</p>`);
+}
+function xsjOpenStoryForm(key) {
+  const c = xsjStoryCache.find(x => x.key === key) || xsjStoryList().find(x => x.key === key);
+  const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
+  if (!c || !mask || !body || xsjStoryBusy.has(key)) return;
+  title.textContent = "申请添加朋友";
+  const me = c.sheName || settings.userName || "我";
+  body.innerHTML = `<label>发送添加朋友申请给 ${xsjEsc(c.name)}<input data-xsj-f="note" maxlength="50" value="${xsjEsc("我是" + me)}"></label>`
+    + `<p class="xsj-sheet-note">TA 来自${c.kind === "rp" ? "《" + xsjEsc(c.title || c.label) + "》" : c.kind === "guest" ? "你的客人" : "人物档案"}，会按自己的性格决定通不通过，并回你一句（一次请求，用主聊天的模型；加上后可在 TA 的名片里换）。不会新建主聊天角色，也不会切换顾祁砚。</p>`;
+  go.textContent = "发送"; go.dataset.kind = "story"; go.dataset.story = key;
+  mask.hidden = false;
+  setTimeout(() => body.querySelector("input")?.focus(), 60);
+}
+async function xsjStoryRequest(key, text) {
+  const c = xsjStoryCache.find(x => x.key === key) || xsjStoryList().find(x => x.key === key);
+  if (!c || xsjStoryBusy.has(key)) return;
+  if ((settings.roles || []).some(r => r && (xsjStoryKey(r.name) === key || xsjStoryKey(r.aiName) === key))) { showToast(c.name + " 已经在通讯录里了"); return; }
+  const route = xsjRouteFor("", { story: true });
+  if (!route.apiKey) { showToast("先在设置里配好聊天接口"); return; }
+  const names = xsjNames();
+  text = String(text || "").trim().slice(0, 50) || ("我是" + (c.sheName || names.she));
+  const t0 = Date.now();
+  const role = xsjStoryRole(c, names, uid(), t0);
+  if (!settings.xsjStoryReq || typeof settings.xsjStoryReq !== "object") settings.xsjStoryReq = {};
+  settings.xsjStoryReq[key] = { text, ts: t0, status: "pending" };
+  xsjStoryBusy.add(key); xsjRefreshFriendViews();
+  showToast("已发送，等 " + c.name + " 验证…");
+  try {
+    const res = await xsjAskFriend({ complete: (sys, u, n) => completeOnce(sys, u, n, route, { temperature: 0.7 }),
+      persona: role.systemPrompt, names: { she: c.sheName || names.she, he: c.name }, text, now: t0 });
+    if (res.accept) {
+      role.xsjFriend = "friend"; role.xsjReq = { text, ts: t0, status: "accepted", reply: res.reply, seen: false };
+      settings.roles.push(role);
+      delete settings.xsjStoryReq[key];
+      const phone = phoneConvFor(role.id, true);
+      phone.xsjSeenAt = t0;
+      phone.messages.push({ id: uid(), role: "user", content: text, ts: t0, xsjFriendReq: true });
+      phone.messages.push({ id: uid(), role: "assistant", content: res.reply, ts: Date.now() });
+      phone.updatedAt = Date.now();
+      saveConversations();
+      if (/^data:image\//.test(c.avatar || "")) {
+        try { const data = await xsjShrinkAny(c.avatar, 256); await dbPut("xsj-avatar-ai:" + role.id, data); xsjImages.roles[role.id] = data; } catch (e) { console.warn("[xsj story avatar]", e); }
+      }
+      showToast(c.name + " 通过了你的好友申请", 2600);
+    } else {
+      settings.xsjStoryReq[key] = { text, ts: t0, status: "declined", reply: res.reply };
+      showToast(c.name + " 婉拒了：" + res.reply.slice(0, 30), 3200);
+    }
+  } catch (e) {
+    console.warn("[xsj story friend]", e);
+    settings.xsjStoryReq[key] = { text, ts: t0, status: "failed" };
+    showToast("申请没发出去：" + String(e?.message || e).slice(0, 60));
+  }
+  xsjStoryBusy.delete(key);
+  { const ks = Object.keys(settings.xsjStoryReq); if (ks.length > 40) ks.sort((a, b) => (settings.xsjStoryReq[a].ts || 0) - (settings.xsjStoryReq[b].ts || 0)).slice(0, ks.length - 40).forEach(k => delete settings.xsjStoryReq[k]); }
+  saveSettings(); xsjRefreshFriendViews();
+}
+/** 名片「删除好友」：只对故事好友。删 TA 的小手机对话、记忆（在 TA 角色上）、头像和 TA 的朋友圈；原剧本 / 卡 / 档案不动。 */
+async function xsjStoryDelete(roleId) {
+  const role = xsjRoleById(roleId);
+  if (!xsjIsStory(role)) return false;
+  const name = xsjRoleName(roleId);
+  const phone = phoneConvFor(roleId, false);
+  if (typeof replyBusyNow === "function" && replyBusyNow() && currentConv() === phone) { showToast(name + " 还在回消息，等 TA 说完再删"); return false; }
+  if (!confirm("删除好友「" + name + "」？\nTA 的小手机聊天、记忆和朋友圈会一起删掉；剧本、角色卡、人物档案都不受影响，以后还能在「剧情里的人」里重新加。")) return false;
+  if (settings.activeRoleId === roleId) xsjUseRole(xsjHomeRole());
+  if (phone && currentId === phone.id) {
+    const back = xsjStoryMainConv() || conversations.find(c => c && !c.phone && !isRoleplayConversation(c));
+    if (back) switchConversation(back.id, false);
+  }
+  settings.roles = (settings.roles || []).filter(r => r && r.id !== roleId);
+  conversations = conversations.filter(c => !(c && c.phone === true && (c.roleId || "") === roleId));
+  try { await dbDelete("xsj-avatar-ai:" + roleId); } catch (_) {}
+  delete xsjImages.roles[roleId];
+  try {
+    await xsjMomentsEnsure();
+    const gone = xsjMo.posts.filter(p => p && p.roleId === roleId);
+    for (const p of gone) await xsjMoDropImgs(p);
+    xsjMo.posts = xsjMo.posts.filter(p => p && p.roleId !== roleId).map(p => {
+      if (Array.isArray(p.likes)) p.likes = p.likes.filter(id => id !== roleId);
+      if (Array.isArray(p.comments)) p.comments = p.comments.filter(c => c && c.who !== roleId);
+      return p;
+    });
+    await xsjMomentsSave();
+  } catch (e) { console.warn("[xsj story delete moments]", e); }
+  saveSettings(); saveConversations();
+  xsjCardRoleId = "";
+  xsjShowHome("contacts");
+  showToast("已删除好友 " + name);
+  return true;
+}
 // ----- 我：表情收藏 / 说明 -----
 function xsjOpenFavPage() {
   const page = xsjEl("xsj-favs"); if (!page) return;
@@ -16616,7 +16921,7 @@ function xsjOpenHelp() {
   title.textContent = "小手机说明"; go.textContent = "知道了"; go.dataset.kind = "";
   body.innerHTML = `<div class="xsj-help">
     <p><b>微信</b>：每个好友一条小手机对话，回你的是 TA 本人（TA 的人设和记忆），和 TA 的主聊天记忆互通。点进去聊，左上角返回回到这里；TA 还在回的时候退出来也会回完，这里会冒红点。</p>
-    <p><b>通讯录</b>：点好友看名片：发消息、看 TA 的朋友圈、单独选模型（不选 = 跟主聊天）、换小手机头像。「新的朋友」里可以给还没加的角色发好友申请。</p>
+    <p><b>通讯录</b>：点好友看名片：发消息、看 TA 的朋友圈、单独选模型（不选 = 跟主聊天）、换小手机头像。「新的朋友」里可以给还没加的角色发好友申请；「剧情里的人」可以直接加你剧本、剧场成员、客人、人物档案里的人（只是小手机好友，不进角色库、不换掉主聊天的角色；TA 的名片里可以删除）。</p>
     <p><b>发现 → 朋友圈</b>：大家共用。进来时，超过 6 小时没发的好友会自动发一条（一次最多 2 个，失败 30 分钟内不重试）；好友之间偶尔互相评论（最少隔 3 小时、一天最多 4 次请求）；点赞不花请求。你评论谁的动态或回复谁，就只有那一位回你一句。</p>
     <p><b>聊天里</b>：长按气泡复制、引用、收藏、删除、重新生成；点有小白点的头像看心声；⊕ 里有红包、转账、位置、视频通话等。</p>
     <p><b>表情</b>：😊 里 ♡ 是你收藏的（动图原样保存、会动），😊 页是会动的内置表情；TA 也会发。键盘「推荐表情」点一下其实是复制了一张图：在输入框长按 → 粘贴，或 ⊕ →「粘贴图片」，可以当表情发、顺手存进收藏。</p>
@@ -24773,7 +25078,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.122";
+const APP_VERSION = "1.0.123";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -28617,7 +28922,7 @@ function renderSettingsHome() {
   let usageCount = 0;
   try { usageCount = JSON.parse(localStorage.getItem("jyc_usage") || "[]").length; } catch (_) {}
   const set = (id, value) => { const el = $(id); if (el) el.textContent = value || ""; };
-  set("settings-status-role", `${(settings.roles || []).length} 个角色`);
+  set("settings-status-role", `${(typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).length} 个角色`);
   const promptLength = String(settings.systemPrompt || "").length;
   const instructionLength = String(settings.systemInstruction || "").length;
   const globalPresetCount = globalPromptPresets().filter(item => item.enabled && item.content.trim()).length;
@@ -31007,7 +31312,7 @@ window.JYCRoleplayBridge = {
       seen.add(key);
       items.push({ ...card, name, prompt, kind, label: source ? `${name} · ${source}` : name });
     };
-    (settings.roles || []).forEach(role => push({
+    (typeof xsjMainRoles === "function" ? xsjMainRoles(settings.roles) : (settings.roles || [])).forEach(role => push({
       name: role.name || "角色", prompt: role.systemPrompt || "", avatar: role.aiAvatar || "", kind: "actor",
     }, "本体角色"));
     roleConvs().filter(isRoleplayConversation).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).forEach(conv => {
