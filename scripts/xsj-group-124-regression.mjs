@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.124"') && sw.includes('const CACHE = "role-chat-cache-v525"'), 'version 1.0.124 / sw v525')
+ok(html.includes('const APP_VERSION = "1.0.125"') && sw.includes('const CACHE = "role-chat-cache-v526"'), 'version 1.0.124 / sw v525')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -164,7 +164,7 @@ ok(res.missing === 1 && lost.a === '\u0000sblob:nope', 'missing blob: reference 
 ok(fn('saveSettings').includes('settingsJsonForLocal()') && fn('saveSettings').includes('jyc_settings_quota_warned') && fn('saveSettings').includes('!sblobPending.size'), 'save uses slim JSON; toast once ever, not while moving')
 ok(html.includes('let settingsQuotaWarned = (() => { try { return localStorage.getItem("jyc_settings_quota_warned") === "1"'), 'warned flag persisted')
 ok(fn('loadState').includes('await sblobResolve(s)') && fn('loadState').includes('if (readStoredText("jyc_settings_overflow_at")) { try { settingsJsonForLocal(); }'), 'load resolves refs; overflowed installs migrate on launch')
-ok(fn('saveSettings').includes('json: JSON.stringify(settings)'), 'overflow backup is the full settings')
+ok(fn('saveSettings').includes('json: JSON.stringify(settingsDedupedForStore(settings))'), 'overflow backup is the full settings (1.0.125: active role mirror stored once)')
 ok(fn('pushCloudNow').includes('settings[k]'), 'cloud sync reads in-memory full settings')
 ok(fn('refreshStorageStatus').includes('settingsStorageReport()'), 'storage status shows what is big')
 

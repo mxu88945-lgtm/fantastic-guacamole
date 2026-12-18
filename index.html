@@ -5691,8 +5691,11 @@ async function refreshStorageStatus() {
   // 1.0.124 设置有多大、最大的是哪几项（她截图就知道是谁占的）
   try {
     const r = settingsStorageReport(), kb = n => Math.round(n / 1024) + " KB";
+    let mig = null; try { mig = JSON.parse(readStoredText("jyc_role_dedupe") || "null"); } catch (_) {}
     el.textContent += "\n设置：完整 " + kb(r.full) + " · 本机小存储里 " + kb(r.local) + (r.blobs ? "（" + r.blobs + " 项大内容在大容量存储）" : "")
       + (readStoredText("jyc_settings_overflow_at") ? " · 仍放不下，整份在大容量存储" : "")
+      + (r.saved >= 1024 ? "\n当前角色的记忆/人设只存一份（以前会存两份，约 " + kb(r.before) + "），省下 " + kb(r.saved) : "")   // 1.0.125
+      + (mig && mig.status === "merged" ? "\n两份记忆不一致，已按条目合并（多出 " + mig.added + " 条，共 " + mig.total + " 条；旧的整份另有备份）" : "")
       + "\n最大：" + r.top.slice(0, 3).map(x => x.name.replace(/^settings\./, "") + " " + kb(x.n)).join("，");
     el.style.whiteSpace = "pre-line";
   } catch (_) {}
@@ -5723,6 +5726,20 @@ async function loadState() {
     } catch (e) { console.warn("settings overflow load failed", e); }
   }
   if (s) { try { await sblobResolve(s); } catch (e) { console.warn("[settings blob] resolve failed", e); } }   // 1.0.124 引用换回头像/长人设原文
+  // 1.0.125 当前角色的记忆/人设只存一份：新格式挂回角色；旧格式（两份）先核对，不一样按 id 合并，并把旧的整份留一个备份
+  if (s) {
+    const oldFormat = !s.roleMirror && Array.isArray(s.memEntries) && Array.isArray(s.roles) && s.roles.some(r => r && r.id === s.activeRoleId && Array.isArray(r.memEntries));
+    if (oldFormat && !readStoredText("jyc_role_dedupe_backup_at")) {
+      try {
+        await withTimeout(dbPut("settingsBeforeRoleDedupe", { at: Date.now(), json: JSON.stringify(s) }), 8000, "backup timeout");
+        try { localStorage.setItem("jyc_role_dedupe_backup_at", String(Date.now())); } catch (_) {}
+      } catch (e) { console.warn("[role dedupe] backup failed", e); }
+    }
+    try {
+      const mig = roleMirrorLoad(s);
+      if (oldFormat) try { localStorage.setItem("jyc_role_dedupe", JSON.stringify({ at: Date.now(), status: mig.status, added: mig.added, total: mig.total })); } catch (_) {}
+    } catch (e) { console.warn("[role dedupe] load", e); }
+  }
   if (s) settings = { ...settings, ...s };
   // 1.0.124 上次放不下（整份在 settingsOverflow）：开机就把大字符串搬进 IndexedDB，搬好后重写 localStorage（一次性迁移，原来那份不删）
   if (readStoredText("jyc_settings_overflow_at")) { try { settingsJsonForLocal(); } catch (_) {} }
@@ -6204,6 +6221,96 @@ function compactUsageLog(keep = 300, auditKeep = 30) {
     return raw.length - next.length;
   } catch (_) { return 0; }
 }
+/* role-mirror:start */
+// ---------- 1.0.125 当前角色的人设/记忆只存一份 ----------
+// 内存里 settings.memEntries 和当前角色 role.memEntries 本来就是同一个数组（memList / mirrorActiveRole 让两边指向同一份），
+// 但写 localStorage / 备份时 JSON.stringify 会把它序列化两遍（她的记忆 1.8 MB → 3.6 MB）。
+// 现在写出去时：当前角色身上和顶层「完全一样」的 ROLE_FIELDS 字段从角色那份里省掉，顶层留一份（旧版本读到也不会丢：
+// 旧版本保存时 mirrorActiveRole 会把顶层写回角色），并记下 roleMirror = { v, roleId, fields }；读回来时把顶层那份
+// 原样挂回该角色（同一个引用，一改两边都变）。两边不一样就两份都留，绝不省。
+function roleMirrorSame(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+  try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }
+}
+/** 写出去用的浅拷贝（不改 src）：当前角色那份重复字段省掉。 */
+function settingsDedupedForStore(src) {
+  const out = { ...(src || {}) };
+  delete out.roleMirror;
+  const roles = Array.isArray(out.roles) ? out.roles : null;
+  const id = out.activeRoleId;
+  const idx = roles ? roles.findIndex(r => r && r.id === id) : -1;
+  if (idx < 0) return out;
+  const role = roles[idx], slim = { ...role }, fields = [];
+  ROLE_FIELDS.forEach(f => {
+    if (Object.prototype.hasOwnProperty.call(role, f) && out[f] !== undefined && roleMirrorSame(out[f], role[f])) { delete slim[f]; fields.push(f); }
+  });
+  if (!fields.length) return out;
+  out.roles = roles.slice();
+  out.roles[idx] = slim;
+  out.roleMirror = { v: 1, roleId: id, fields };
+  return out;
+}
+/** 读回来（就地改 s）：把省掉的字段从顶层挂回角色。返回挂回了几项。 */
+function roleMirrorRestore(s) {
+  if (!s || typeof s !== "object") return 0;
+  const m = s.roleMirror;
+  delete s.roleMirror;
+  if (!m || !Array.isArray(m.fields) || !Array.isArray(s.roles)) return 0;
+  const r = s.roles.find(x => x && x.id === m.roleId);
+  if (!r) return 0;
+  let n = 0;
+  m.fields.forEach(f => { if (ROLE_FIELDS.includes(f) && r[f] === undefined && s[f] !== undefined) { r[f] = s[f]; n++; } });
+  return n;
+}
+function memEntryStamp(e) {
+  return e ? Math.max(+e.updatedAt || 0, +e.recordedAt || 0, +e.createdAt || 0, +e.at || 0) : 0;
+}
+/** 两份记忆按条目 id 合并：都有的留更新的那条（一样新留 a），只在一边的都留；没 id 的按原文去重。不丢任何一条。 */
+function mergeMemEntryLists(a, b) {
+  const out = [], byId = new Map(), byText = new Set();
+  const add = e => {
+    if (!e || typeof e !== "object") return;
+    if (e.id != null && e.id !== "") {
+      const k = String(e.id);
+      if (byId.has(k)) { const i = byId.get(k); if (memEntryStamp(e) > memEntryStamp(out[i])) out[i] = e; return; }
+      byId.set(k, out.length); out.push(e); return;
+    }
+    const t = String(e.text || "");
+    if (byText.has(t)) return;
+    byText.add(t); out.push(e);
+  };
+  (Array.isArray(a) ? a : []).forEach(add);
+  (Array.isArray(b) ? b : []).forEach(add);
+  return out;
+}
+/**
+ * 旧格式（顶层和当前角色各存一份）：核对 memEntries，一样就让两边指向同一个数组；
+ * 不一样就按 id 合并成一份、两边都指向它。返回 { status: "none"|"same"|"merged", added, total }。
+ */
+function roleMirrorReconcile(s) {
+  const res = { status: "none", added: 0, total: 0 };
+  if (!s || !Array.isArray(s.roles)) return res;
+  const r = s.roles.find(x => x && x.id === s.activeRoleId);
+  if (!r) return res;
+  const top = s.memEntries, own = r.memEntries;
+  if (Array.isArray(own) && Array.isArray(top)) {
+    if (roleMirrorSame(own, top)) { s.memEntries = own; res.status = "same"; res.total = own.length; return res; }
+    const merged = mergeMemEntryLists(own, top);
+    r.memEntries = merged; s.memEntries = merged;
+    res.status = "merged"; res.added = merged.length - own.length; res.total = merged.length;
+  }
+  return res;
+}
+/** 读进来的一份设置（本机 / 备份 / 云端）统一走这里：新格式挂回，旧格式核对合并。 */
+function roleMirrorLoad(s) {
+  if (!s || typeof s !== "object") return { status: "none", added: 0, total: 0, restored: 0 };
+  const restored = roleMirrorRestore(s);
+  const res = roleMirrorReconcile(s);
+  res.restored = restored;
+  return res;
+}
+/* role-mirror:end */
 let settingsQuotaWarned = (() => { try { return localStorage.getItem("jyc_settings_quota_warned") === "1"; } catch (_) { return false; } })();   // 1.0.124 一辈子只提示一次
 // ---------- 1.0.124 设置瘦身：≥16KB 的大字符串（角色/客人/故事好友头像 data URL、超长人设等）存 IndexedDB ----------
 // localStorage 的 jyc_settings 里只留引用 "\u0000sblob:<键>"；内存里的 settings 永远是完整的（云同步、备份照旧读内存）。
@@ -6236,7 +6343,7 @@ function sblobRefFor(str) {
 }
 /** 写 localStorage 用的那份 JSON：大字符串换成引用。 */
 function settingsJsonForLocal(obj = settings) {
-  return JSON.stringify(obj, (k, v) => typeof v === "string" && v.length >= SBLOB_MIN ? sblobRefFor(v) : v);
+  return JSON.stringify(typeof settingsDedupedForStore === "function" ? settingsDedupedForStore(obj) : obj, (k, v) => typeof v === "string" && v.length >= SBLOB_MIN ? sblobRefFor(v) : v);
 }
 /** IndexedDB 写好之后：只重写 localStorage（不算一次修改、不推云）。 */
 function sblobResave() {
@@ -6293,17 +6400,19 @@ function sblobGc() {
 function settingsStorageReport() {
   const size = v => { try { return v == null ? 0 : (typeof v === "string" ? v.length : JSON.stringify(v).length); } catch (_) { return 0; } };
   const rows = [];
-  for (const k of Object.keys(settings || {})) {
-    if (k === "roles") continue;
-    rows.push({ name: "settings." + k, n: size(settings[k]) });
+  const stored = typeof settingsDedupedForStore === "function" ? settingsDedupedForStore(settings || {}) : (settings || {});   // 1.0.125 按真正写出去的那份算（当前角色的重复字段只算一次）
+  for (const k of Object.keys(stored)) {
+    if (k === "roles" || k === "roleMirror") continue;
+    rows.push({ name: "settings." + k, n: size(stored[k]) });
   }
-  (settings.roles || []).forEach(r => { if (!r) return; const who = (r.aiName || r.name || r.id) + (r.xsjStory ? "（故事好友）" : "");
+  (stored.roles || []).forEach(r => { if (!r) return; const who = (r.aiName || r.name || r.id) + (r.xsjStory ? "（故事好友）" : "");
     for (const k of Object.keys(r)) rows.push({ name: "角色「" + who + "」." + k, n: size(r[k]) }); });
   const ls = [];
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls.push({ name: "localStorage." + k, n: (localStorage.getItem(k) || "").length }); } } catch (_) {}
   rows.sort((a, b) => b.n - a.n); ls.sort((a, b) => b.n - a.n);
   let local = 0; try { local = (localStorage.getItem("jyc_settings") || "").length; } catch (_) {}
-  return { full: size(settings), local, blobs: sblobSaved.size, top: rows.slice(0, 15), localStorage: ls.slice(0, 10) };
+  const full = size(stored), doubled = size(settings);
+  return { full, before: doubled, saved: Math.max(0, doubled - full), shared: (stored.roleMirror && stored.roleMirror.fields) || [], local, blobs: sblobSaved.size, top: rows.slice(0, 15), localStorage: ls.slice(0, 10) };
 }
 window.__jycStorageReport = settingsStorageReport;
 function writeSettingsLocal(json) {
@@ -6327,7 +6436,7 @@ function saveSettings() {
   } else {
     // Still too big for localStorage: keep the full copy in IndexedDB so nothing is lost.
     try { localStorage.setItem("jyc_settings_overflow_at", String(now)); } catch (_) {}
-    dbPut("settingsOverflow", { at: now, json: JSON.stringify(settings) }).catch(e => console.warn("settings overflow save failed", e));
+    dbPut("settingsOverflow", { at: now, json: JSON.stringify(settingsDedupedForStore(settings)) }).catch(e => console.warn("settings overflow save failed", e));
     if (!settingsQuotaWarned && !sblobPending.size) {   // 大字符串还在往 IndexedDB 搬：搬完重写一次多半就放得下，先不提示
       settingsQuotaWarned = true;
       try { localStorage.setItem("jyc_settings_quota_warned", "1"); } catch (_) {}   // 1.0.124 只提示这一次（以前每次开机都弹）
@@ -6492,6 +6601,7 @@ async function pullCloud(navigationAtStart) {
     // remember local API keys so the (key-less) cloud copy doesn't wipe them
     const localKeys = {};
     (settings.providers || []).forEach(p => { localKeys[p.id] = p.apiKey; });
+    if (payload.settings) { try { roleMirrorLoad(payload.settings); } catch (e) { console.warn("[role dedupe] cloud", e); } }   // 1.0.125 两份记忆不一样按 id 合并
     if (payload.settings) for (const k of SYNCED_KEYS)
       if (payload.settings[k] !== undefined) settings[k] = payload.settings[k];
     // Old cloud snapshots were written while task cards were forcibly disabled.
@@ -25655,7 +25765,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.124";
+const APP_VERSION = "1.0.125";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -25753,7 +25863,7 @@ async function exportBackup() {
   const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
   const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
   const out = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString(),
-    conversations, settings: { ...settings }, roleplayCards: cloneChatData(roleplayCardLibrary), workbench: workbenchBackupSnapshot(), album, readingRoom };
+    conversations, settings: settingsDedupedForStore(settings), roleplayCards: cloneChatData(roleplayCardLibrary), workbench: workbenchBackupSnapshot(), album, readingRoom };
   if (!$("exportWithKey").checked) out.settings = settingsWithoutSecrets(out.settings);
   const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -25778,6 +25888,7 @@ function importBackup(file) {
     rememberRoleplayCards(conversations);
     if (mergeRoleplayCardLibrary(data.roleplayCards)) void persistRoleplayCardLibrary();
     conversations = data.conversations.length ? data.conversations : [newConversation()];
+    if (data.settings) { try { roleMirrorLoad(data.settings); } catch (e) { console.warn("[role dedupe] import", e); } }   // 1.0.125 新备份挂回 / 旧备份两份核对合并
     if (data.settings) settings = mergeBackupSettings(data.settings, settings);
     if (!Array.isArray(settings.providers) || !settings.providers.length) settings.providers = [{
       id: uid(), name: "接口 1", provider: settings.provider || "openai",

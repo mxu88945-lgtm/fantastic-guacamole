@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## 2026-12-18｜当前角色的记忆/人设只存一份（1.0.125，sw v526）
+- 起因：本地状态显示设置完整 4150 KB，最大是顶层 `memEntries` 1824 KB 和角色「顾祁砚」`.memEntries` 1824 KB——内存里本来就是同一个数组（memList / mirrorActiveRole 让两边指向同一份），只是 JSON.stringify 序列化了两遍。
+- 做法：index.html `/* role-mirror:start */…/* role-mirror:end */` 段（纯函数）。`settingsDedupedForStore(src)` 写出去时（localStorage、settingsOverflow、备份导出）把**当前角色**身上和顶层完全一样（同引用或 JSON 相等）的 ROLE_FIELDS（memEntries / systemPrompt / memory / memSummary / aiName / aiAvatar / systemInstruction / ttsVoice）从角色那份省掉，顶层留一份，加 `roleMirror = { v:1, roleId, fields }`；两边不一样就两份都留。选顶层留下是为了兼容：旧版本 / 没更新的设备读到新格式，第一次 saveSettings 的 mirrorActiveRole 会把顶层写回角色，不丢。
+- 读：`roleMirrorLoad(s)` = `roleMirrorRestore`（按 marker 把顶层那份原样挂回该角色，同一个引用）+ `roleMirrorReconcile`（旧格式两份：一样就共用一个数组；不一样用 `mergeMemEntryLists` 按 id 并集，同 id 留 updatedAt/recordedAt/createdAt 最新的，没 id 的按原文去重，永不丢条目）。在 loadState（sblobResolve 之后、合并进 settings 之前）、importBackup（mergeBackupSettings 之前）、pullCloud（应用 SYNCED_KEYS 之前）都调用。
+- 一次性：本机第一次读到旧格式（两份）时，先把整份（已解析大字符串）存 IndexedDB `settingsBeforeRoleDedupe`（`jyc_role_dedupe_backup_at` 标记只存一次，8s 超时不阻塞启动），核对结果写 `jyc_role_dedupe`；合并过会在本地状态里写一行。
+- 小手机好友 swap（xsjUseRole / xsjEnsureMainActive）、故事好友、群聊成员：swap 时 activeRoleId 换成好友，写出去省的是好友那份，主角色那份照常完整存在 roles 里；在小手机里被杀掉再开也能挂回。privateDiary 只在角色上（顶层没有），本来就只有一份，没动。
+- 云同步推送格式**没改**（payload 里仍有顶层 + 角色两份），这样别的还没更新的设备拉下来不会丢；只是拉取时先核对合并。以后所有设备都 ≥1.0.125 可以再给云端也去重。
+- 本地状态（设置 → 账号与同步）：「完整」按真正写出去的那份算，多一行「当前角色的记忆/人设只存一份（以前会存两份，约 X KB），省下 Y KB」；最大项列表也按去重后的算。估算：她 4150 KB → 约 2330 KB（省 ≈1824 KB）。
+- 回归：新增 scripts/role-mirror-125-regression.mjs（40 项：1.8 MB 假记忆省 ≈1825 KB、每条只序列化一次、读回同一引用、不一样不省、小手机 swap 往返 + 中途被杀、按 id 合并/最新优先/不丢、旧备份 + 新备份导入、旧版本读新格式不丢、接线）；xsj-group-124 的 overflow 断言跟着改。未真机验证。
+
 ## 2026-12-18｜小手机群聊 + 设置瘦身（大字符串进 IndexedDB）+ 首页可爱小手机图标（1.0.124，sw v525）
 - 群 = 一条小手机对话 conv.phone + conv.xsjGroup { id, name, members[roleId], createdAt }，conv.roleId = "xsjg-<id>"（不是任何角色：phoneConvFor / privateRoleConvs / 侧栏都碰不到）。纯函数在 xiaoshouji 段「1.0.124 小手机群聊」：xsjMakeGroup / xsjGroupMentions（@所有人）/ xsjGroupPlan（@ → 只有被 @ 的；不 @ → 1–2 人，提到名字/引用/最近说过优先，XSJ_GROUP_BANTER_P=0.3 再加一个接别人话；总数 ≤ XSJ_GROUP_CALLS=3）/ xsjGroupWire（_guestLabel 标【名字】，sendContent 已认）/ xsjGroupTurnText（尾巴：群名、成员、轮到谁、这轮前面的人说了什么、[不接话]）/ xsjGroupOwnText / xsjGroupIsSkip / xsjGroupContextNote / xsjGroupRows / xsjGroupAvatarHtml。
 - 运行：send → 1.0.121 连发 3 秒 → generateReply 先 `xsjIsGroup(conv) → xsjGroupReply(conv)`：roleplayGroupRun = {xsjGroup:true}，for 循环里每人 xsjUseRole(id) + xsjGroupApplyRoute（名片模型 → TA 主聊天 → 进小手机前那条；每人都重设，不会沿用上一个）→ await generateSingleReply()（主管线全套：分条、表情、语音条、卡片、[记忆:] 进 TA 自己的 memEntries）。全局 xsjGroupTurn 给 streamChatOnce：guestTrimTurnReplies 去掉这一轮别人已说的 + 标名字 + 尾巴走 guestTailText（成员 system 不变）。assistantMsg.xsjFrom/xsjFromName（revealSegments 拆条也带）。[不接话] / 只有 [已读] = 这轮不说（不标她已读）。群里不教 [稍后]、不跑 laterCmd、⊕ 视频通话 toast、长按无「重新生成」、语音条换成说话人的音色。
