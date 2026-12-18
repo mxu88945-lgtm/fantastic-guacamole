@@ -521,3 +521,92 @@ html[data-theme="dark"] .xsj-emoji-tabs button.on { background: rgba(255, 255, 2
 button.xsj-cardmsg { display: block; padding: 0; border: 0; text-align: left; font: inherit; cursor: pointer; }
 .xsj-c-music.playing .xsj-cm-ico { color: #07c160; }
 .xsj-c-music.loading { opacity: .6; }
+
+/* 1.0.121 朋友圈：她自己发（照片九宫格）/ 相册封面 / 底部操作表；模型选择页；外观设置行。全部实色，无 backdrop-filter。 */
+.xsj-m-cover-img { background-size: cover; background-position: center; cursor: pointer; }
+.xsj-m-cover-img.has { background-color: #888; }
+.xsj-m-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 8px; max-width: 252px; }
+.xsj-m-grid.n1 { grid-template-columns: minmax(0, 1fr); max-width: 66%; }
+.xsj-m-grid.n2, .xsj-m-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 168px; }
+.xsj-m-ph { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: #eee; cursor: zoom-in; }
+.xsj-m-grid.n1 .xsj-m-ph { aspect-ratio: auto; max-height: 300px; }
+html[data-theme="dark"] .xsj-m-ph { background: #262626; }
+.xsj-m-amask { position: absolute; inset: 0; z-index: 10; background: rgba(0, 0, 0, .4); display: flex; align-items: flex-end; }
+.xsj-m-amask[hidden] { display: none; }
+.xsj-asheet { width: 100%; background: #f2f2f2; border-radius: 12px 12px 0 0; overflow: hidden; padding-bottom: env(safe-area-inset-bottom); }
+html[data-theme="dark"] .xsj-asheet { background: #111; }
+.xsj-as-group { background: #fff; }
+html[data-theme="dark"] .xsj-as-group { background: #1e1e1e; }
+.xsj-asheet button { display: block; width: 100%; height: 56px; border: 0; background: #fff; color: #111; font-size: 17px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+html[data-theme="dark"] .xsj-asheet button { background: #1e1e1e; color: #eee; }
+.xsj-as-group button + button { border-top: .5px solid var(--xsj-line); }
+.xsj-asheet .xsj-as-cancel { margin-top: 8px; }
+.xsj-asheet button:active { background: #ececec; }
+#xsj-moments [data-xsj="m-post"] { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+
+.xsj-compose, .xsj-mpick { z-index: 10; }
+.xsj-compose .xsj-top, .xsj-mpick .xsj-top { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.xsj-compose .xsj-top { background: #fff; }
+html[data-theme="dark"] .xsj-compose .xsj-top { background: #111; }
+.xsj-mpick .xsj-top { background: #ededed; }
+html[data-theme="dark"] .xsj-mpick .xsj-top { background: #111; }
+.xsj-compose { background: #fff; }
+html[data-theme="dark"] .xsj-compose { background: #111; }
+.xsj-top.xsj-cp-top > .xsj-cp-cancel { width: auto; justify-self: start; margin-left: 10px; padding: 0 6px; font-size: 16px; color: inherit; background: none; border: 0; }
+.xsj-cp-top .xsj-cp-pub { width: auto; height: 32px; padding: 0 14px; border: 0; border-radius: 5px; background: #07c160; color: #fff; font-size: 15px; font-weight: 500; }
+.xsj-cp-top .xsj-cp-pub:disabled { background: #e1e1e1; color: #b2b2b2; }
+html[data-theme="dark"] .xsj-cp-top .xsj-cp-pub:disabled { background: #2a2a2a; color: #666; }
+.xsj-cp-body { padding: 14px 24px 0; }
+.xsj-cp-body textarea { display: block; width: 100%; box-sizing: border-box; min-height: 110px; border: 0; outline: none; resize: none; background: none; color: inherit; font: 17px/1.5 inherit; font-family: inherit; padding: 0; }
+.xsj-cp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
+.xsj-cp-ph, .xsj-cp-add { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: #f2f2f2; }
+html[data-theme="dark"] .xsj-cp-ph, html[data-theme="dark"] .xsj-cp-add { background: #1f1f1f; }
+.xsj-cp-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.xsj-cp-wait { display: grid; place-items: center; font-size: 12px; color: var(--xsj-dim); }
+.xsj-cp-add { border: 0; display: grid; place-items: center; color: #b2b2b2; cursor: pointer; }
+.xsj-cp-add svg { width: 40px; height: 40px; }
+.xsj-cp-x { position: absolute; top: 0; right: 0; width: 26px; height: 26px; border: 0; padding: 0; background: rgba(0, 0, 0, .45); color: #fff; font-size: 12px; line-height: 26px; }
+.xsj-cp-note { margin: 22px 0 0; font-size: 13px; color: var(--xsj-dim); }
+
+/* 模型选择页 / 名片「模型」行：右边灰字 + ✓ / › */
+.xsj-val { flex: 0 1 auto; min-width: 0; max-width: 58%; margin-left: auto; color: #9b9b9b; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xsj-c-row .xsj-val + em { margin-left: 2px; }
+.xsj-mp-row { min-height: 54px; font-size: 17px; }
+.xsj-mp-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xsj-ck { flex: 0 0 22px; width: 22px; height: 22px; color: #07c160; }
+.xsj-mp-h { padding: 14px 16px 6px; font-size: 13px; color: #888; }
+.xsj-mp-empty { color: var(--xsj-dim); font-size: 15px; }
+.xsj-mp-search { background: transparent; padding: 8px 10px; }
+.xsj-mp-search input { text-align: left; }
+.xsj-mp-refresh svg { width: 22px; height: 22px; }
+.xsj-mp-refresh[hidden] { display: none; }
+.xsj-mp-refresh.spin svg { animation: xsj-spin .9s linear infinite; }
+@keyframes xsj-spin { to { transform: rotate(360deg); } }
+
+/* 外观设置：微信 iOS 设置样式（白色分组、发丝线、17px） */
+.xsj-sheet:not(.xsj-form) { background: #ededed; padding-left: 12px; padding-right: 12px; }
+html[data-theme="dark"] .xsj-sheet:not(.xsj-form) { background: #111; }
+.xsj-sheet-head { padding: 0 4px; }
+.xsj-sheet-head strong { font-size: 17px; }
+.xsj-sheet-head button { color: #07c160; font-weight: 600; font-size: 16px; }
+.xsj-sheet-group { background: #fff; border-radius: 10px; padding: 0 16px; margin: 0 0 10px; }
+html[data-theme="dark"] .xsj-sheet-group { background: #1e1e1e; }
+.xsj-sheet-group .xsj-sheet-row { min-height: 52px; box-sizing: border-box; padding: 8px 0; font-size: 17px; }
+.xsj-sheet-link { width: 100%; border: 0; border-bottom: .5px solid var(--xsj-line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; gap: 8px; }
+.xsj-sheet-group .xsj-sheet-link { font-size: 17px; }
+.xsj-sheet-link > span { flex: 0 0 auto; }
+.xsj-sheet-link:last-child { border-bottom: 0; }
+.xsj-sheet-center { justify-content: center; color: #576b95; }
+html[data-theme="dark"] .xsj-sheet-center { color: #7d90a9; }
+.xsj-chev { font-style: normal; color: #c4c4c4; font-size: 20px; line-height: 1; }
+.xsj-sheet-btns button, .xsj-cell .xsj-sheet-btns button { background: none; color: #576b95; font-size: 15px; padding: 6px 4px; }
+html[data-theme="dark"] .xsj-sheet-btns button { background: none; color: #7d90a9; }
+.xsj-sheet-note { padding: 0 4px; }
+/* 1.0.121 外观设置开关（iOS 样式）/ 点文字隐藏 */
+.xsj-sw-row { cursor: pointer; }
+.xsj-switch { -webkit-appearance: none; appearance: none; position: relative; flex: 0 0 51px; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: #e5e5ea; transition: background .2s; cursor: pointer; }
+.xsj-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: transform .2s; }
+.xsj-switch:checked { background: #07c160; }
+.xsj-switch:checked::after { transform: translateX(20px); }
+html[data-theme="dark"] .xsj-switch { background: #39393d; }
+.xsj-vtext { cursor: pointer; }

@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.120"') && sw.includes('const CACHE = "role-chat-cache-v521"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.121"') && sw.includes('const CACHE = "role-chat-cache-v522"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 function makeCtx(extra = {}) {
@@ -155,7 +155,7 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
 const layerStart = html.indexOf('<div class="xsj-layer" id="xsj-layer"'), layerEnd = html.indexOf('<div class="settings game-room-panel"', layerStart)
 const layer = html.slice(layerStart, layerEnd)
 ok(['chats', 'contacts', 'discover', 'me'].every(t => layer.includes(`data-xsj-tab="${t}"`)) && layer.includes('id="xsj-home"') && layer.includes('id="xsj-h-search"') && layer.includes('data-xsj="h-add"'), 'home: four tabs, search, ⊕')
-ok(layer.includes('id="xsj-card"') && layer.includes('id="xsj-friends"') && layer.includes('id="xsj-favs"') && layer.indexOf('id="xsj-route-provider"') > layer.indexOf('id="xsj-card"') && layer.indexOf('id="xsj-route-provider"') < layer.indexOf('id="xsj-friends"'), '名片 holds the model row; 新的朋友 / 表情收藏 pages')
+ok(layer.includes('id="xsj-card"') && layer.includes('id="xsj-friends"') && layer.includes('id="xsj-favs"') && layer.indexOf('data-xsj="card-model"') > layer.indexOf('id="xsj-card"') && layer.indexOf('data-xsj="card-model"') < layer.indexOf('id="xsj-friends"'), '名片 holds the model row (1.0.121: a › row opening the picker); 新的朋友 / 表情收藏 pages')
 ok(!layer.includes('data-xsj="moments"') && layer.includes('data-xsj="chat-info"'), 'chat top bar: no 朋友圈 icon any more (moved to 发现), ••• opens 名片')
 ok(!/<header[\s>]/.test(layer) && !/<nav[\s>]/.test(layer), 'no bare <header>/<nav>')
 ok(!/<input[^>]*type="file"[^>]*accept/.test(layer), 'file inputs have no accept')

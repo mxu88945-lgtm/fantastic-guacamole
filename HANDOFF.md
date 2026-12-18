@@ -2,8 +2,9 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
-## 当前状态（2026-12-18 10:30 CST，Hark 写）
-- 线上版本：**1.0.120**（sw v521）。小手机：😊 第二页 58 个会动的 Noto 表情（CC BY 4.0，运行时从 fonts.gstatic.cn 取，TA 也能发）；收藏动图原样保存；键盘「推荐表情」复制的图可以长按粘贴或 ⊕「粘贴图片」发出去；点他的语音条用设置里的 TTS 读出来（每条生成一次存本机）；⊕「听歌」打开听歌房，关掉时问要不要发给 TA 一起听，音乐卡片点一下就放。回归 scripts/xsj-media-regression.mjs。详见 CLAUDE.md。
+## 当前状态（2026-12-18 09:40 CST，Hark 写）
+- 线上版本：**1.0.121**（sw v522）。小手机：朋友圈相机 = 她自己发（文字 + ≤9 张，好友点赞、最多 1–2 个评论；长按相机 = 让 TA 发一条）；点封面换相册封面（IndexedDB）；好友自动发帖 / 聊完发感想时可以 {"skip":true} 不发；截断 JSON 不再原样显示；名片「模型」和「朋友圈配图」改成微信式选择页；连发停手 3 秒一起回、他回复中她再发不插进他的气泡中间；他的语音条长按「转文字」+ 外观设置「语音自动转文字」。回归 scripts/xsj-moments-121-regression.mjs。详见 CLAUDE.md。
+- 1.0.120（sw v521）。小手机：😊 第二页 58 个会动的 Noto 表情（CC BY 4.0，运行时从 fonts.gstatic.cn 取，TA 也能发）；收藏动图原样保存；键盘「推荐表情」复制的图可以长按粘贴或 ⊕「粘贴图片」发出去；点他的语音条用设置里的 TTS 读出来（每条生成一次存本机）；⊕「听歌」打开听歌房，关掉时问要不要发给 TA 一起听，音乐卡片点一下就放。回归 scripts/xsj-media-regression.mjs。详见 CLAUDE.md。
 - 1.0.119（sw v520）。小手机变成微信首页：微信/通讯录/发现/我 四个 tab；每个角色是一个好友（各自人设、记忆、名片里各自选模型），新建的角色要在「新的朋友」里加（TA 按人设决定通不通过）；朋友圈大家共用一份，好友之间互评卡得很死（≥3h 一次、一天 ≤4 次请求，进一次朋友圈自动请求 ≤3，从不并发）。回归 scripts/xsj-home-regression.mjs。详见 CLAUDE.md。
 - 1.0.118（sw v519）。小手机输入栏仿微信（语音键/按住说话或退化成语音条、😊 收藏表情、⊕ 两页宫格：照片 拍摄 视频通话 位置 红包 礼物 转账 收藏 个人名片 文件 音乐）、卡片 = text part + xsjCard、他 [收下红包]/[退回转账]、视频通话、换行分条、晚点再回 `[稍后:N分钟]`、小手机开着时下面主聊天不画（键盘空白排查）。回归 scripts/xsj-wechat-bar-regression.mjs。详见 CLAUDE.md。
   - **待 worker 改（role-wake，她自己部署）**：「晚点再回」关着 App 也要他真的回一句，需要 role-wake 加一次性唤醒：`POST /later {roleId, convId, phone:true, due, minutes, read, wake 包(小手机这条对话的稳定 system + 近期原文)}` 存 KV；cron 现在 `*/30`，要改成 `*/1` 或 `*/5` 并在 scheduled() 里先处理到期的 later（用 WAKE_RULE 同套排布 + 「你之前说晚点回，现在过了 N 分钟」），生成后 schedulePush（body=那句话）+ 放进 inbox 并带 `conv`/`phone:true`；App 的 roleWakePullInbox 目前把收件箱塞进 latestRoleConversation()（主聊天），需按 item.conv 落进小手机。现在前端兜底：push 服务 /schedule 到点提醒「忙完了，回来找你」+ 打开小手机立即补回。

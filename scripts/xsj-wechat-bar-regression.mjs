@@ -17,8 +17,8 @@ function fn(name) {
 }
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
-ok(html.includes('const APP_VERSION = "1.0.120"'), 'APP_VERSION 1.0.118')
-ok(sw.includes('const CACHE = "role-chat-cache-v521"'), 'sw cache v519')
+ok(html.includes('const APP_VERSION = "1.0.121"'), 'APP_VERSION 1.0.118')
+ok(sw.includes('const CACHE = "role-chat-cache-v522"'), 'sw cache v519')
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })

@@ -103,11 +103,11 @@ ok(/parts\.push\(xsjVoiceNote\(\)\)/.test(fn('chatStyleNote')), 'voice rule is p
   ok(/function streamChatOnce[\s\S]{0,1500}const model = requestSettings\?\.model \|\| conversationModel\(\);/.test(html), 'streamChatOnce reads the conversation model (phone conv carries the chosen one)')
   const req = fn('xsjRequestRoute')
   ok(req.includes('conversationProvider(conv)') && req.includes('conversationModel(conv)'), '朋友圈 requests use the phone conversation route')
-  has('id="xsj-route-provider"', '⚙ sheet has the 模型 row')
-  has('f.textContent = "跟主聊天一样"', 'default option: 跟主聊天一样')
-  ok(fn('xsjFetchRouteModels').includes('pullProviderModels(profile)') && fn('xsjFillRouteControls').includes('appendGroupedProviderOptions(ps, settings.providers'), 'reuses the existing channel list + model fetch (no new channel storage)')
-  has('id="xsj-img-provider"', '⚙ sheet has the 配图生图 row')
-  ok(fn('xsjFillRouteControls').includes('auxProviderProfile("image")') && html.includes('settings.imageProviderId = e.target.value'), 'image channel reuses settings.imageProviderId / imageModel (same as 文生图)')
+  has('data-xsj="card-model"', '名片 has the 模型 row (1.0.121 › row → picker page)')
+  has('xsjMpRow(\'data-xsj-mpr="follow"\', "跟主聊天"', 'picker default row: 跟主聊天')
+  ok(fn('xsjMpRefresh').includes('pullProviderModels(profile)') && fn('xsjMpRender').includes('groupedProviders(settings.providers'), 'reuses the existing channel list + model fetch (no new channel storage)')
+  has('data-xsj="img-route"', '外观设置 has the 朋友圈配图 row')
+  ok(fn('xsjFillRouteControls').includes('auxProviderProfile("image")') && fn('xsjMpPick').includes('settings.imageProviderId = xsjMp.pid'), 'image channel reuses settings.imageProviderId / imageModel (same as 文生图)')
 }
 
 // ---------- 朋友圈：时间 / 自动发 / 解析 ----------
@@ -183,7 +183,7 @@ ok(html.indexOf('addTurnContext(xsjMomentsContextNote') > html.indexOf('addTurnC
 // ---------- UI / iOS ----------
 const layerStart = html.indexOf('<div class="xsj-layer" id="xsj-layer"'), layerEnd = html.indexOf('<div class="settings game-room-panel"', layerStart)
 const layer = html.slice(layerStart, layerEnd)
-ok(html.includes('data-xsj="moments"><span class="xsj-c-ico mo">') && layer.includes('id="xsj-moments"') && layer.includes('data-xsj="m-post"'), 'entry (1.0.119: 发现 → 朋友圈), moments page, 让好友发一条 button')
+ok(html.includes('data-xsj="moments"><span class="xsj-c-ico mo">') && layer.includes('id="xsj-moments"') && layer.includes('data-xsj="m-post"'), 'entry (1.0.119: 发现 → 朋友圈), moments page, camera button')
 ok(!/<header[\s>]/.test(layer), 'no bare <header>')
 ok(css.includes('html[data-kb] .xsj-moments { bottom: auto; height: 100%; }'), 'moments page follows the keyboard layer')
 ok(!/\.xsj-(m-post|m-body|m-social|m-c|m-img|vmsg|vtext|vwrap)[^{]*\{[^}]*backdrop-filter/.test(css), 'no per-post / per-voice backdrop-filter')
