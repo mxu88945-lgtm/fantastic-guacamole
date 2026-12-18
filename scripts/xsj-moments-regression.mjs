@@ -159,7 +159,7 @@ ok(/parts\.push\(xsjVoiceNote\(\)\)/.test(fn('chatStyleNote')), 'voice rule is p
   ok(!note.includes('很久以前') && !note.includes('别人的'), 'only last 3 days, same role')
   ok(run(ctx, 'xsjMomentsContextNote([], "r")') === '', 'no posts → nothing')
 }
-has('addTurnContext(xsjMomentsContextNote(xsjMo.posts, currentConv()?.roleId || "", Date.now()));', 'moments go into the per-turn tail of both main chat and 小手机')
+has('addTurnContext(xsjMomentsContextNote(xsjMo.posts, speakRoleId, Date.now()));', 'moments go into the per-turn tail of both main chat and 小手机')
 ok(html.indexOf('addTurnContext(xsjMomentsContextNote') > html.indexOf('addTurnContext(xsjCrossContextNote'), 'moments block sits with the cross-context block (non-roleplay, non-guest)')
 
 // ---------- 生图失败回落 ----------

@@ -648,3 +648,49 @@ html[data-theme="dark"] .xsj-newrole-2nd { border-color: rgba(255, 255, 255, .16
 .xsj-card-del { display: block; width: calc(100% - 32px); height: 44px; margin: 10px 16px 0; border: 0; border-radius: 8px; background: #fff; color: #fa5151; font-size: 15px; font-weight: 500; cursor: pointer; }
 .xsj-card-del[hidden] { display: none; }
 html[data-theme="dark"] .xsj-card-del { background: #191919; }
+
+/* 1.0.124 首页「小手机」可爱图标：小手机笑脸 + 爱心气泡（内联 SVG，颜色走变量，深色模式另一套） */
+.dashboard-phone-cute { --cute-body: #eef4f8; --cute-screen: #ffffff; --cute-line: #5f7f95; --cute-face: #3f5b6e; --cute-blush: #f4a9b8; --cute-bubble: #ffffff; --cute-heart: #ee8ea3; }
+.dashboard-phone-cute .xsj-cute-ico { display: block; width: 34px; height: 34px; overflow: visible; }
+html[data-theme="dark"] .dashboard-phone-cute { --cute-body: #2b3a46; --cute-screen: #3a4c5a; --cute-line: #a9c2d3; --cute-face: #e4eef5; --cute-blush: #e38fa2; --cute-bubble: #34505f; --cute-heart: #f2a0b3; }
+
+/* 1.0.124 小手机群聊：⊕ 菜单、九宫格群头像、气泡上的名字、选人页、聊天信息、@ 选择。没加 blur。 */
+.xsj-h-pop { position: absolute; inset: 0; z-index: 7; }
+.xsj-h-pop[hidden] { display: none; }
+.xsj-h-popmenu { position: absolute; right: 8px; top: calc(env(safe-area-inset-top) + 50px); min-width: 150px; background: #4c4c4c; border-radius: 6px; padding: 4px 0; box-shadow: 0 6px 20px rgba(0,0,0,.22); }
+.xsj-h-popmenu::before { content: ""; position: absolute; right: 14px; top: -6px; border: 6px solid transparent; border-top: 0; border-bottom-color: #4c4c4c; }
+.xsj-h-popmenu button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; background: none; color: #fff; font-size: 15px; padding: 12px 16px; text-align: left; }
+.xsj-h-popmenu button + button { border-top: 1px solid rgba(255,255,255,.12); }
+.xsj-h-popmenu svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.xsj-gav { display: grid; gap: 1.5px; padding: 2px; background: #dcdcdc; place-items: stretch; align-content: center; justify-content: stretch; }
+.xsj-gav.g2 { grid-template-columns: 1fr 1fr; grid-auto-rows: auto; }
+.xsj-gav.g3 { grid-template-columns: 1fr 1fr 1fr; grid-auto-rows: 1fr; }
+.xsj-h-av .xsj-gav.g2 i { font-size: 11px; } .xsj-h-av .xsj-gav.g3 i { font-size: 8px; }
+.xsj-gav i { aspect-ratio: 1 / 1; display: grid; place-items: center; overflow: hidden; background: #c9c9c9; color: #fff; font-style: normal; font-size: 10px; border-radius: 1px; min-width: 0; min-height: 0; }
+.xsj-gav i img { width: 100%; height: 100%; object-fit: cover; display: block; }
+html[data-theme="dark"] .xsj-gav { background: #3a3a3a; }
+.xsj-from { font-size: 12px; line-height: 1.2; color: var(--xsj-dim); margin: -2px 0 0 2px; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.xsj-has-wall .xsj-from { color: rgba(255,255,255,.88); text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.xsj-gp-done { border: 0; border-radius: 5px; background: #07c160; color: #fff; font-size: 14px; padding: 6px 12px; }
+.xsj-gp-done:disabled { background: #d6d6d6; color: #fff; }
+.xsj-gp-row { gap: 12px; }
+.xsj-gp-row.fixed { opacity: .55; }
+.xsj-gp-check { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #c8c8c8; position: relative; }
+.xsj-gp-check.on { background: #07c160; border-color: #07c160; }
+.xsj-gp-check.on::after { content: ""; position: absolute; left: 7px; top: 3px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.xsj-gp-name { gap: 12px; }
+.xsj-gp-name > span { flex: 0 0 auto !important; }
+.xsj-gp-name input { flex: 1 1 auto; min-width: 0; border: 0; background: none; font-size: 16px; text-align: right; color: inherit; outline: none; }
+.xsj-gi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 8px; padding: 16px 14px; background: #fff; margin-bottom: 8px; }
+html[data-theme="dark"] .xsj-gi-grid { background: #1c1c1c; }
+.xsj-gi-m { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; border: 0; background: none; padding: 0; color: inherit; min-width: 0; }
+.xsj-gi-m .xsj-av { width: 50px; height: 50px; flex-basis: 50px; }
+.xsj-gi-m small { font-size: 12px; color: var(--xsj-dim, #888); max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-height: 14px; }
+.xsj-gi-op .xsj-av { background: none; border: 1.5px dashed #c8c8c8; color: #b2b2b2; font-size: 24px; font-weight: 400; }
+.xsj-gi-op.on .xsj-av { border-color: #fa5151; color: #fa5151; }
+.xsj-gi-x { position: absolute; top: -5px; right: calc(50% - 31px); width: 18px; height: 18px; border-radius: 50%; background: #fa5151; color: #fff; font-style: normal; font-size: 14px; line-height: 17px; text-align: center; }
+.xsj-at { max-height: 210px; overflow-y: auto; background: #fff; border-top: 1px solid rgba(0,0,0,.08); }
+.xsj-at[hidden] { display: none; }
+html[data-theme="dark"] .xsj-at { background: #1c1c1c; border-color: rgba(255,255,255,.08); }
+.xsj-at-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; color: inherit; font-size: 15px; padding: 7px 14px; text-align: left; }
+.xsj-at-row .xsj-av { width: 30px; height: 30px; flex-basis: 30px; font-size: 14px; }

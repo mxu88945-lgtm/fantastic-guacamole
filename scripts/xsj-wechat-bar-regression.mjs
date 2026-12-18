@@ -17,8 +17,8 @@ function fn(name) {
 }
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
-ok(html.includes('const APP_VERSION = "1.0.123"'), 'APP_VERSION 1.0.118')
-ok(sw.includes('const CACHE = "role-chat-cache-v524"'), 'sw cache v519')
+ok(html.includes('const APP_VERSION = "1.0.124"'), 'APP_VERSION 1.0.118')
+ok(sw.includes('const CACHE = "role-chat-cache-v525"'), 'sw cache v519')
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })
@@ -47,7 +47,7 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
   ok(run(ctx, 'xsjSplitNote()').includes('一个气泡只放一句') && run(ctx, 'xsjSplitNote()').includes('三段话就是三条'), 'prompt: one sentence per bubble')
 }
 ok(/splitReply\(wechatReply && typeof xsjNewlinesToNext === "function" \? xsjNewlinesToNext\(assistantMsg\.content\) : assistantMsg\.content, wechatReply \|\| settings\.multiBubble, settings\.aiSticker \|\| wechatReply\)/.test(html), '小手机 reply splits on newlines and [表情:] before reveal')
-ok(/parts\.push\(xsjSplitNote\(\), xsjStickerNote\(\), xsjCardsNote\(\), xsjLaterNote\(\)\)/.test(fn('chatStyleNote')), 'split / sticker / card / later rules live in the stable 小手机 style note')
+ok(/parts\.push\(xsjSplitNote\(\), xsjStickerNote\(\), xsjCardsNote\(\), \.\.\.\(typeof xsjIsGroup === \"function\" && xsjIsGroup\(conv\) \? \[\] : \[xsjLaterNote\(\)\]\)\)/.test(fn('chatStyleNote')), 'split / sticker / card / later rules live in the stable 小手机 style note (1.0.124: no later in groups)')
 
 // ---------- 她的语音条 ----------
 {

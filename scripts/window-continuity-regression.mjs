@@ -14,8 +14,8 @@ const slice = (start, end) => {
 let checks = 0
 const ok = (value, message) => { assert.ok(value, message); checks++ }
 
-ok(html.includes('const APP_VERSION = "1.0.123"'), 'app version bumped')
-ok(sw.includes('const CACHE = "role-chat-cache-v524";'), 'service worker cache bumped')
+ok(html.includes('const APP_VERSION = "1.0.124"'), 'app version bumped')
+ok(sw.includes('const CACHE = "role-chat-cache-v525";'), 'service worker cache bumped')
 
 const today = new Date()
 const at = (h, m = 0) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m).getTime()
