@@ -2036,7 +2036,8 @@
   /* Floating chat navigation. It wakes while the user scrolls, then fades away. */
   .scroll-nav {
     position: absolute; right: 18px; z-index: 5;
-    bottom: calc(96px + env(safe-area-inset-bottom));
+    /* 抬高到最后一条消息的操作行（编辑/•••，靠右）上方，免得滚钮盖住编辑键点不到 */
+    bottom: calc(172px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; gap: 8px;
     pointer-events: none;
   }

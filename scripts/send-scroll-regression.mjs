@@ -39,6 +39,8 @@ requireText('window.dispatchEvent(new Event("jyc-app-h"));', 'pre-paint viewport
 requireText('  watchChatResizePin();\n', 'keyboard resize watcher is never started')
 requireText('$("chat").addEventListener("touchmove", wakeNav, { passive: true });', 'touch scrolling does not wake the shared chat navigation')
 requireText('topBtn.classList.toggle("show", scrollControlsAwake && scrollable && fromTop > 180);', 'top jump button does not honor the auto-hide state')
+requireText('bottom: calc(172px + env(safe-area-inset-bottom));', 'scroll nav must sit above the last message action row so it cannot cover the edit button')
+if (!roleplayCss.includes('bottom: calc(172px + env(safe-area-inset-bottom))')) throw new Error('RP scroll nav must also sit above the message action row')
 requireText('bottomBtn.classList.toggle("show", scrollable && (fromBottom > 900 || (scrollControlsAwake && fromBottom > 180)));', 'bottom jump button must stay visible far from the newest message and otherwise honor auto-hide')
 requireText('if (delta && before.bottom <= chat.getBoundingClientRect().top + 4) chat.scrollTop += delta;', 'rich RP cards above the viewport must not shift the reading position when they resize')
 requireText('scrollControlsHideTimer = setTimeout(() => {\n    scrollControlsAwake = false;', 'scroll jump buttons are missing their delayed auto-hide')
