@@ -17,8 +17,8 @@ function fn(name) {
 }
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
-ok(html.includes('const APP_VERSION = "1.0.119"'), 'APP_VERSION 1.0.118')
-ok(sw.includes('const CACHE = "role-chat-cache-v520"'), 'sw cache v519')
+ok(html.includes('const APP_VERSION = "1.0.120"'), 'APP_VERSION 1.0.118')
+ok(sw.includes('const CACHE = "role-chat-cache-v521"'), 'sw cache v519')
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })
@@ -112,9 +112,9 @@ ok(fn('xsjFavSend').includes('favId: s.id') && !fn('xsjFavSend').includes('dataU
   ok(run(ctx, 'xsjCardsNote()').includes('[收下红包]') && run(ctx, 'xsjCardsNote()').includes('你自己不能发红包'), 'prompt explains cards')
   ok(run(ctx, 'xsjRowHtml({ id: "g", role: "user", content: [{ type: "text", text: "【位置】...", location: { name: "家", address: "潮州" } }] })').includes('xsj-c-location'), 'main-chat geolocation part also shows as a location card')
 }
-ok(html.includes('var XSJ_PLUS_ITEMS = [') && ['照片', '拍摄', '视频通话', '位置', '红包', '礼物', '转账', '收藏', '个人名片', '文件', '音乐'].every(w => html.includes(`"${w}"]`)), '⊕ grid has all 11 items')
+ok(html.includes('var XSJ_PLUS_ITEMS = [') && ['照片', '拍摄', '视频通话', '位置', '红包', '礼物', '转账', '收藏', '个人名片', '文件', '听歌', '粘贴图片'].every(w => html.includes(`"${w}"]`)), '⊕ grid has all 12 items (1.0.120: 音乐 → 听歌, + 粘贴图片)')
 ok(fn('xsjRenderPlusPanel').includes('XSJ_PLUS_ITEMS.slice(0, 8), XSJ_PLUS_ITEMS.slice(8)') && fn('xsjRenderPlusPanel').includes('xsj-plus-dots'), 'two pages + dots')
-ok(fn('xsjPlusAction').includes('jyc:gifts-open') && fn('xsjPlusAction').includes('openComposerFilePicker("file-input")') && fn('xsjShareMusic').includes('JYCMusic'), 'gift / file / music reuse the main-chat features')
+ok(fn('xsjPlusAction').includes('jyc:gifts-open') && fn('xsjPlusAction').includes('openComposerFilePicker("file-input")') && fn('xsjListenTogether').includes('JYCMusic'), 'gift / file / music reuse the main-chat features')
 has('(typeof xsjIsOpen !== "undefined" && xsjIsOpen && isPhoneConversation(currentConv())) ? currentConv() : (latestRoleConversation() || currentConv());', 'gift sent from 小手机 lands in 小手机')
 ok(css.includes('html[data-xsj] .gift-panel { z-index: 1010; }') && css.includes('html[data-xsj] #music-panel { z-index: 1010 !important; }'), 'gift / music sheets above the 1004 layer')
 

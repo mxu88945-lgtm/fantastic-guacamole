@@ -494,3 +494,30 @@ html[data-theme="dark"] .xsj-fav-page-grid { background: #191919; }
 .xsj-help b { color: #07c160; font-weight: 600; }
 .xsj-m-pop.xsj-m-pick { flex-direction: column; }
 .xsj-m-pop.xsj-m-pick button + button { border-left: 0; border-top: .5px solid rgba(255, 255, 255, .15); }
+
+/* 1.0.120 😊 面板两页（♡ 收藏 / 😊 会动的内置表情）、粘贴图片、语音条播放、音乐卡片可点 —— 都不用 backdrop-filter */
+.xsj-emoji-grid { height: 176px; }
+.xsj-emoji-grid.xsj-noto-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.xsj-noto-pick { border: 0; background: transparent; font-size: 30px; line-height: 1; padding: 6px 0; border-radius: 8px; -webkit-touch-callout: none; user-select: none; font-family: "Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji", sans-serif; }
+.xsj-noto-pick:active { background: rgba(0, 0, 0, .06); }
+.xsj-credit { font-size: 11px !important; color: var(--xsj-dim); line-height: 1.5; }
+.xsj-emoji-tabs { display: flex; gap: 4px; padding: 4px 10px calc(4px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(0, 0, 0, .06); }
+.xsj-emoji-tabs button { border: 0; background: transparent; font-size: 20px; width: 44px; height: 34px; border-radius: 8px; color: var(--xsj-title); }
+.xsj-emoji-tabs button.on { background: rgba(0, 0, 0, .07); }
+html[data-theme="dark"] .xsj-emoji-tabs button.on { background: rgba(255, 255, 255, .1); }
+.xsj-stk-img.xsj-noto { width: 112px; height: 112px; object-fit: contain; border-radius: 0; }
+.xsj-stk-glyph { display: block; font-size: 72px; line-height: 1.1; }
+.xsj-paste-prev { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+.xsj-paste-prev img { max-width: 120px; max-height: 120px; border-radius: 6px; background: rgba(0, 0, 0, .04); }
+.xsj-paste-as { display: flex; gap: 8px; justify-content: center; margin-bottom: 10px; }
+.xsj-paste-as button { border: 1px solid rgba(0, 0, 0, .14); background: transparent; border-radius: 16px; padding: 6px 14px; font-size: 14px; color: inherit; }
+.xsj-paste-as button.on { background: #07c160; border-color: #07c160; color: #fff; }
+.xsj-paste-save { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
+.xsj-paste-save input { width: auto; margin: 0; }
+.xsj-vmsg.loading { opacity: .6; }
+.xsj-vmsg.loading .xsj-vicon, .xsj-vmsg.playing .xsj-vicon path { animation: xsj-vblink 1s steps(2, jump-none) infinite; }
+.xsj-vmsg.playing .xsj-vicon path:nth-of-type(2) { animation-delay: .25s; }
+@keyframes xsj-vblink { 0% { opacity: 1; } 100% { opacity: .2; } }
+button.xsj-cardmsg { display: block; padding: 0; border: 0; text-align: left; font: inherit; cursor: pointer; }
+.xsj-c-music.playing .xsj-cm-ico { color: #07c160; }
+.xsj-c-music.loading { opacity: .6; }

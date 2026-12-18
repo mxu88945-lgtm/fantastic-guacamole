@@ -699,6 +699,39 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     });
   }
 
+  /** 1.0.120 小手机音乐卡片：点一下放这首（有 id 直接放，没有就按 歌名+歌手 搜）；正在放的再点 = 暂停/继续。
+   *  返回 "playing" | "paused" | "unconfigured" | "offline" | "missing" | "blocked" | "error" */
+  function isReady() { return !!(state.config.baseUrl && state.config.token) || state.local.length > 0; }
+  async function playCard(card = {}) {
+    const name = String(card.name || "").trim(), artist = String(card.artist || "").trim(), id = String(card.songId || "").trim();
+    const pool = [...pickPool(), ...state.recent, ...(state.song ? [state.song] : [])];
+    let song = id ? pool.find((s) => s.songId === id) || null : null;
+    // 只认同名（再看歌手）：模糊匹配会把「稻香 周杰伦」配成同歌手的别的歌
+    const norm = (v) => String(v || "").toLowerCase().replace(/[\s·・()（）\[\]【】《》"'“”-]+/g, "");
+    if (!song && name) {
+      const same = pool.filter((s) => norm(s.name) === norm(name));
+      song = same.find((s) => !artist || norm(s.artist).includes(norm(artist)) || norm(artist).includes(norm(s.artist))) || same[0] || null;
+    }
+    if (song && state.song && song.songId === state.song.songId && audio.src) {
+      primeEqContext();
+      if (!audio.paused) { audio.pause(); return "paused"; }
+      try { await audio.play(); return "playing"; } catch (error) { playFailed(error, { quiet: true }, false); return state.blocked ? "blocked" : "error"; }
+    }
+    const online = !!(state.config.baseUrl && state.config.token);
+    if (!song || !isLocal(song)) {
+      if (!online) return song ? "unconfigured" : (state.local.length ? "missing" : "unconfigured");
+      if (!state.connected) { try { await testConnection(state.config, false); } catch (_) {} }
+      if (!state.connected) return "offline";
+    }
+    if (!song && id && !id.startsWith("local:")) song = normalizeSong({ songId: id, name, artist });
+    if (!song && name) {
+      try { const d = await api(`/music/search?q=${encodeURIComponent(artist ? name + " " + artist : name)}`); song = (Array.isArray(d.songs) ? d.songs : []).map(normalizeSong).filter(Boolean)[0] || null; } catch (_) { song = null; }
+    }
+    if (!song) return "missing";
+    const ok = await playSong(song, state.queue.filter((s) => s.songId !== song.songId), { quiet: true });
+    return ok ? "playing" : (state.blocked ? "blocked" : "error");
+  }
+
   function togglePlay() {
     if (!state.song) return;
     primeEqContext();
@@ -1352,6 +1385,7 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
     if (panel) { panel.classList.remove("open"); panel.hidden = true; }
     document.body.classList.remove("music-open");
     if (state.openedFromDashboard) window.dispatchEvent(new CustomEvent("jyc:dashboard-open"));
+    window.dispatchEvent(new CustomEvent("jyc:music-closed"));   // 1.0.120 小手机「听歌」：关掉听歌房后问要不要分享
   }
 
   /** v343：一起听歌——每轮注入系统提示，让 TA 知道正在放什么、唱到哪句、歌单里有什么 */
@@ -1608,7 +1642,7 @@ import { guessLyricMeta, lyricQueryPairs, rankLyrics, mergeCandidates, nextCandi
   restoreLibrary();
   restoreLocalList();
   restorePlayerState();
-  window.JYCMusic = { open, openSearch, close, summary, promptNote, playlistNames: () => pickPool().map((s) => s.name), togglePlay, playNext, songPickNote, findPickSong, playPicked, importForPick, isSongPlaying, nextLyricVersion, eqMode: () => eqMode, setEqMode, getState: () => ({ ...state, lyrics: undefined, lyricTranslations: undefined }) };
+  window.JYCMusic = { open, openSearch, close, summary, promptNote, playlistNames: () => pickPool().map((s) => s.name), togglePlay, playNext, songPickNote, findPickSong, playPicked, importForPick, isSongPlaying, playCard, isReady, nextLyricVersion, eqMode: () => eqMode, setEqMode, getState: () => ({ ...state, lyrics: undefined, lyricTranslations: undefined }) };
   bind();
   renderEq();
   renderMiniPlayer();
