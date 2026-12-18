@@ -388,6 +388,10 @@ html[data-kb] .xsj-call-end svg { width: 48px; height: 48px; padding: 12px; }
 /* 小手机开着时，礼物 / 听歌房要盖在 1004 层上面 */
 html[data-xsj] .gift-panel { z-index: 1010; }
 html[data-xsj] #music-panel { z-index: 1010 !important; }
+/* 1.0.122「新的朋友」→ 去新建角色：设置盖在小手机上 */
+html[data-xsj] #settings-panel { z-index: 1010; }
+.xsj-newrole-wrap { margin: 12px 0 4px; }
+.xsj-newrole { width: 100%; padding: 10px 14px; font-size: 15px; }
 
 /* 1.0.119 小手机首页（微信 / 通讯录 / 发现 / 我）+ 名片 / 新的朋友 / 表情收藏。都在 1004 层里、跟着层高走 data-kb；
    只有各自顶栏 blur（同一时间只显示一页），列表、tab 栏都是实色。 */
@@ -610,3 +614,28 @@ html[data-theme="dark"] .xsj-sheet-btns button { background: none; color: #7d90a
 .xsj-switch:checked::after { transform: translateX(20px); }
 html[data-theme="dark"] .xsj-switch { background: #39393d; }
 .xsj-vtext { cursor: pointer; }
+
+/* 1.0.122 她嫌字大（IMG_2938）：外观设置 / 模型选择页 / 名片行统一缩一号：行字 15px、右侧灰字/操作 14px、标题 16px、行高 44px，色块/开关跟着小一点，脚注 12px。 */
+.xsj-sheet-head strong { font-size: 16px; }
+.xsj-sheet-head button { font-size: 15px; }
+.xsj-sheet-group .xsj-sheet-row { min-height: 44px; padding: 6px 0; font-size: 15px; }
+.xsj-sheet-group .xsj-sheet-link { font-size: 15px; }
+.xsj-val { font-size: 14px; }
+.xsj-chev { font-size: 17px; }
+.xsj-sheet-btns button, .xsj-cell .xsj-sheet-btns button { font-size: 14px; padding: 4px 4px; }
+.xsj-sheet-row input[type="color"] { width: 38px; height: 26px; border-radius: 5px; }
+.xsj-sheet-row input[type="range"] { width: 130px; }
+.xsj-swatches { gap: 7px; }
+.xsj-swatches button { width: 24px; height: 24px; }
+.xsj-switch { flex: 0 0 44px; width: 44px; height: 26px; border-radius: 13px; }
+.xsj-switch::after { width: 22px; height: 22px; }
+.xsj-switch:checked::after { transform: translateX(18px); }
+.xsj-sheet-note { font-size: 12px; }
+#xsj-card .xsj-c-row, #xsj-mpick .xsj-cell { min-height: 44px; padding-top: 6px; padding-bottom: 6px; font-size: 15px; }
+.xsj-mp-row { min-height: 44px; font-size: 15px; }
+#xsj-card .xsj-cell { font-size: 15px; }
+.xsj-ck { flex: 0 0 20px; width: 20px; height: 20px; }
+.xsj-mp-h { font-size: 12px; }
+.xsj-mp-empty { font-size: 14px; }
+.xsj-card-go { height: 44px; font-size: 15px; }
+html[data-xsj] .toast { z-index: 1012; }   /* 1.0.122 设置盖在小手机上时 toast 仍在最上 */

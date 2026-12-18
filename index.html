@@ -13797,6 +13797,29 @@ function xsjMomentsContextNote(posts, roleId, now = Date.now(), names) {
   out.push("（这是你自己的动态和评论区，你都记得；她提起时自然接上，不要逐条复述。）");
   return out.join("\n");
 }
+/** 1.0.122 朋友圈 → 长期记忆：发帖 / 评论 / 回复时，只有一月后仍重要的事才写隐藏的 [记忆:一句话]（同主聊天 memSaveNote 的标准）。每条动态每个角色最多 1 条。 */
+var XSJ_MEM_RULE = "【记忆】只有这里出现一个月后仍重要的事（关于她、你们，或你自己的重要变化）时，才在最后另起一行写 `[记忆:一句话]`（最多 1 条，用绝对日期，不写「今天/昨晚」；标记会隐藏，她看不到）。闲聊、玩笑、临时情绪/安排都不记，大多数时候不写。";
+var XSJ_MEM_TAG_RE = /[\[【]\s*(?:记忆|记住|存记忆|memory)\s*[:：]\s*([^\]】\n]*)[\]】]?/gi;
+/** 把 [记忆:…] 从模型原文里拿出来：{ text: 去掉标记的原文, mem: 第一条（≤120 字）或 "" }。没收尾的半截标记也去掉。 */
+function xsjTakeMemTag(raw) {
+  let mem = "";
+  const text = String(raw == null ? "" : raw).replace(XSJ_MEM_TAG_RE, (m, c) => {
+    const t = String(c || "").replace(/[`"“”]+$/g, "").trim();
+    if (!mem && t) mem = t.slice(0, 120);
+    return "";
+  }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { text, mem };
+}
+/** 这个角色在这条动态里还能不能再记一条（post.memBy = 已经记过的角色 id）。 */
+function xsjMemOpen(post, roleId) {
+  return !!roleId && !(post && Array.isArray(post.memBy) && post.memBy.includes(roleId));
+}
+function xsjWithMemRule(system, memOk) { return memOk ? system + "\n\n" + XSJ_MEM_RULE : system; }
+/** 模型回完：拿出记忆（memOk 且有 onMemory 才交出去），返回干净原文。 */
+function xsjMemAfter(raw, deps) {
+  const r = xsjTakeMemTag(raw);
+  return { text: r.text, mem: deps && deps.memOk && typeof deps.onMemory === "function" ? r.mem : "" };
+}
 function xsjMomentRules(he, she) {
   return "【朋友圈】你现在用自己的微信发一条朋友圈动态，像真人随手发的：一两句、不超过 60 字，口语，可以是此刻在做什么、看到了什么、一点心情；可以含蓄地和" + she + "有关，但别 @ 她、别写成发给她的长情话，不写旁白动作，不加话题标签，不要和你最近发过的重复。"
     + "配不配图你自己决定（大约一半配）。只输出一行 JSON：{\"text\":\"动态文字\",\"image\":\"配图画面\"}。"
@@ -13852,9 +13875,11 @@ function xsjPeerCommentPrompt(persona, names, post, recentLines) {
 async function xsjPeerComment(deps) {
   const names = deps.names || xsjMoNames();
   const p = xsjPeerCommentPrompt(deps.persona, names, deps.post, deps.recentLines || []);
-  const raw = await deps.complete(p.system, p.user, 200);
-  const text = xsjParseCommentReply(raw, names.roles && names.roles[deps.selfId]);
+  const raw = await deps.complete(xsjWithMemRule(p.system, deps.memOk), p.user, 200);
+  const got = xsjMemAfter(raw, deps);
+  const text = xsjParseCommentReply(got.text, names.roles && names.roles[deps.selfId]);
   if (!text || /^(跳过|不评论|无)[。.!！]*$/.test(text)) return null;
+  if (got.mem) deps.onMemory(got.mem);
   return { id: deps.id || ("mc" + Date.now().toString(36)), who: deps.selfId, text, ts: deps.now || Date.now(), replyTo: null, replyToWho: "" };
 }
 /** 生成一条动态（只文字部分）。deps.complete(system, user, maxTokens) → 文本。没文字就抛错。 */
@@ -13862,10 +13887,12 @@ async function xsjCreateMoment(deps) {
   const names = deps.names || { she: "她", he: "他" };
   const p = xsjMomentPrompt(deps.persona, names, deps.recentLines || [], xsjRolePosts(deps.posts, deps.roleId), deps.now || Date.now(),
     { allowSkip: !!deps.allowSkip, afterChat: !!deps.afterChat });
-  const raw = await deps.complete(p.system, p.user, XSJ_MOMENT_TOKENS);
-  const parsed = xsjParseMomentReply(raw);
+  const raw = await deps.complete(xsjWithMemRule(p.system, deps.memOk), p.user, XSJ_MOMENT_TOKENS);
+  const got = xsjMemAfter(raw, deps);
+  const parsed = xsjParseMomentReply(got.text);
   if (parsed.skip && deps.allowSkip) return null;   // 1.0.121 TA 自己决定这次不发
   if (!parsed.text) throw new Error("他没写出内容");
+  if (got.mem) deps.onMemory(got.mem);
   return { id: deps.id || ("mo" + Date.now().toString(36)), roleId: deps.roleId || "", ts: deps.now || Date.now(),
     text: parsed.text, imgPrompt: parsed.image, img: "", likes: [], comments: [] };
 }
@@ -13873,9 +13900,11 @@ async function xsjCreateMoment(deps) {
 async function xsjReplyComment(deps) {
   const names = deps.names || { she: "她", he: "他" };
   const p = xsjCommentPrompt(deps.persona, names, deps.post, deps.comment, deps.recentLines || [], { selfId: deps.selfId || "" });
-  const raw = await deps.complete(p.system, p.user, 300);
-  const text = xsjParseCommentReply(raw, names.he);
+  const raw = await deps.complete(xsjWithMemRule(p.system, deps.memOk), p.user, 300);
+  const got = xsjMemAfter(raw, deps);
+  const text = xsjParseCommentReply(got.text, names.he);
   if (!text) throw new Error("没回出内容");
+  if (got.mem) deps.onMemory(got.mem);
   return { id: deps.id || ("mc" + Date.now().toString(36)), who: deps.selfId || "ai", text, ts: deps.now || Date.now(), replyTo: deps.comment.id, replyToWho: xsjMoWho(deps.comment, deps.post) || "user" };
 }
 /** 配图：生图 → 缩图。任何一步失败都返回 ""（动态照发、只显示文字），从不抛错。 */
@@ -14891,6 +14920,7 @@ function xsjInit() {
     if (act === "exit") { xsjClose(); return; }
     if (act === "h-add" || act === "h-friends") { xsjOpenFriends(); return; }
     if (act === "h-favs") { xsjOpenFavPage(); return; }
+    if (act === "go-newrole") { xsjGoNewRole(); return; }
     if (act === "h-help") { xsjOpenHelp(); return; }
     if (act === "page-back") { xsjPageBack(t.closest(".xsj-page")); return; }
     if (act === "chat-info") { xsjOpenCard(settings.activeRoleId, "chat"); return; }
@@ -15297,6 +15327,51 @@ function xsjRouteFor(roleId) {
   return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
     apiKey: profile?.apiKey || settings.apiKey, model: (r && r.model) || profile?.model || DEFAULTS[profile?.provider || settings.provider]?.model || "" };
 }
+/**
+ * 1.0.122 朋友圈里模型写的 [记忆:…] → 进「这个角色」自己的长期记忆（同主聊天 extractMemorySaves：event 来源、近似去重、绝对日期），
+ * 带 topic 标签「朋友圈」、sourceType "moments"。不是当前角色时直接写进 TA 的 role.memEntries（不切换角色，
+ * 因为 saveSettings 的 mirrorActiveRole 会把当前设置抄进 activeRole）。每条动态每个角色最多 1 条（post.memBy）。
+ */
+function xsjRoleMemList(roleId) {
+  if (!settings.roleMemoryV2 || roleId === settings.activeRoleId) return memList();
+  const role = xsjRoleById(roleId);
+  if (!role) return null;
+  if (!Array.isArray(role.memEntries)) {   // 旧的纯文本记忆先转过来，别丢
+    role.memEntries = String(role.memory || "").split(/\n+/).map(t => t.replace(/^[-*]\s*/, "").trim()).filter(Boolean)
+      .map(t => ({ id: uid(), text: t, core: true, source: "legacy", status: "active", recordedAt: Date.now(), updatedAt: Date.now(), roleId }));
+  }
+  return role.memEntries;
+}
+function xsjMemSave(roleId, text, post) {
+  roleId = String(roleId || "");
+  let t = String(text || "").trim().slice(0, 120);
+  if (!roleId || !t || !post || !xsjMemOpen(post, roleId)) return false;
+  try {
+    if (typeof tlAbsolutizeRelative === "function") t = tlAbsolutizeRelative(t, Date.now());
+    const list = xsjRoleMemList(roleId);
+    if (!list) return false;
+    post.memBy = Array.isArray(post.memBy) ? post.memBy : [];
+    post.memBy.push(roleId);   // 这条动态这个角色记过一次了（重复的也算，不再问）
+    if (memoryFactNearDuplicate(t, list.filter(memoryEntryIsActive))) return false;
+    const now = Date.now(), kind = inferMemoryKind(t);
+    list.push(normalizeMemoryEntry({
+      id: uid(), text: t, core: false, source: "event", status: "active", recordedAt: now, updatedAt: now,
+      schemaVersion: MEMORY_ENTRY_SCHEMA_VERSION, kind, authority: defaultMemoryAuthority("event"), confidence: 0.72,
+      autoInject: true, roleId, scope: "backstage:" + roleId, sourceType: "moments", sourceMessageId: String(post.id || ""),
+      tags: [{ axis: "topic", value: "朋友圈", weight: 1 }, ...localMemoryTags(t, kind)],
+      happenedAt: now, happenedAtSource: "moments",
+    }));
+    if (roleId === settings.activeRoleId && typeof markMemSummaryStale === "function") markMemSummaryStale();
+    saveSettings();
+    if (roleId === settings.activeRoleId) renderMemList();
+    if (xsjMo.open) showToast("🧠 " + xsjRoleName(roleId) + " 记住了：" + t.slice(0, 16) + (t.length > 16 ? "…" : ""));
+    return true;
+  } catch (e) { console.warn("[xsj moments memory]", e); return false; }
+}
+/** 给 xsjCreateMoment / xsjReplyComment / xsjPeerComment 的 deps：这个角色在这条动态里还没记过才让 TA 写。 */
+function xsjMemDeps(roleId, post, holder) {
+  return { memOk: xsjMemOpen(post, roleId), onMemory: t => { if (holder) holder.mem = t; else xsjMemSave(roleId, t, post); } };
+}
 function xsjImageReady() { return !!(settings.imageModel && resolveAuxEndpoint("image").key); }
 /** 任意图（data URL 或远程 url）→ ≤maxSide 的 JPEG data URL；读不出就抛错（上层回落为纯文字）。 */
 async function xsjShrinkAny(src, maxSide) {
@@ -15328,12 +15403,14 @@ async function xsjPostMoment(auto, roleId, opts = {}) {
   xsjMo.busy = name; xsjMo.busyAuto = !!auto; xsjMo.lastTry[roleId] = Date.now();
   xsjMomentsRender();
   let post = null;
+  const memHold = { mem: "" };   // 1.0.122 发帖时的记忆等动态有了 id 再存
   try {
-    post = await xsjCreateMoment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.9 }),
+    post = await xsjCreateMoment({ ...xsjMemDeps(roleId, null, memHold), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.9 }),
       persona: xsjPersonaFor(roleId), names: { she: xsjNames().she, he: name }, recentLines: xsjRecentLines(roleId, Date.now(), name), posts: xsjMo.posts, roleId, now: Date.now(), id: "mo" + uid(),
       allowSkip: !!auto, afterChat: !!opts.afterChat });
     if (!post) { xsjMo.skipAt[roleId] = Date.now(); await xsjMomentsSave(); return false; }   // 1.0.121 TA 这次不想发
     post.likes = xsjPeerLikes(post.id, roleId, xsjFriendIds());   // 好友点赞：不调模型
+    if (memHold.mem) xsjMemSave(roleId, memHold.mem, post);
     xsjMo.posts.unshift(post);
     await xsjMomentsSave();
   } catch (e) {
@@ -15366,7 +15443,7 @@ async function xsjMomentComment(pid, text, replyTo) {
   const name = xsjRoleName(responder);
   xsjMo.replying.set(pid, name); xsjMomentsRender();
   try {
-    const reply = await xsjReplyComment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.8 }),
+    const reply = await xsjReplyComment({ ...xsjMemDeps(responder, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.8 }),
       persona: xsjPersonaFor(responder), names: { ...xsjMoNames(), he: name }, post, comment, selfId: responder,
       recentLines: xsjRecentLines(responder, Date.now(), name), now: Date.now(), id: "mc" + uid() });
     post.comments.push(reply);
@@ -15412,7 +15489,7 @@ async function xsjPeerThread(plan, budget) {
   xsjMo.replying.set(post.id, cName); xsjMomentsRender();
   let c = null;
   try {
-    c = await xsjPeerComment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
+    c = await xsjPeerComment({ ...xsjMemDeps(plan.commenter, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
       persona: xsjPersonaFor(plan.commenter), names: xsjMoNames(), post, selfId: plan.commenter, now: Date.now(), id: "mc" + uid() });
   } catch (e) { console.warn("[xsj peer comment]", e); }
   xsjMo.replying.delete(post.id);
@@ -15432,7 +15509,7 @@ async function xsjPeerThread(plan, budget) {
   const aName = xsjRoleName(post.roleId);
   xsjMo.replying.set(post.id, aName); xsjMomentsRender();
   try {
-    const reply = await xsjReplyComment({ complete: (s, u, n) => completeOnce(s, u, n, aRoute, { temperature: 0.8 }),
+    const reply = await xsjReplyComment({ ...xsjMemDeps(post.roleId, post), complete: (s, u, n) => completeOnce(s, u, n, aRoute, { temperature: 0.8 }),
       persona: xsjPersonaFor(post.roleId), names: { ...xsjMoNames(), he: aName }, post, comment: c, selfId: post.roleId, now: Date.now(), id: "mc" + uid() });
     post.comments.push(reply);
   } catch (e) { console.warn("[xsj peer reply]", e); }
@@ -15593,7 +15670,7 @@ async function xsjReactToMine(post) {
     xsjMo.replying.set(post.id, name); xsjMomentsRender();
     let c = null;
     try {
-      c = await xsjPeerComment({ complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
+      c = await xsjPeerComment({ ...xsjMemDeps(id, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
         persona: xsjPersonaFor(id), names: xsjMoNames(), post, selfId: id, recentLines: xsjRecentLines(id, Date.now(), name), now: Date.now(), id: "mc" + uid() });
     } catch (e) { console.warn("[xsj mine comment]", e); }
     xsjMo.replying.delete(post.id);
@@ -16456,8 +16533,27 @@ function xsjOpenFriends() {
   body.innerHTML = roles.length ? `<div class="xsj-cells">${roles.sort((a, b) => ((b.xsjReq && b.xsjReq.ts) || 0) - ((a.xsjReq && a.xsjReq.ts) || 0)).map(r =>
       `<div class="xsj-cell xsj-fr-row"><button type="button" class="xsj-fr-who xsj-tap" data-xsj-card="${xsjEsc(r.id)}" data-from="friends">${xsjRoleAvatarHtml(r.id, "sm")}<span><b>${xsjEsc(xsjRoleName(r.id))}</b><small>${xsjEsc(sub(r))}</small></span></button>${state(r)}</div>`).join("")}</div>`
     : "";
-  body.innerHTML += `<p class="xsj-sheet-note xsj-pad">你现有的角色都已经是好友。在 设置 → 角色 里新建角色后，会出现在这里：点「添加」写一句验证消息，TA 会按自己的人设（用 TA 名片里选的模型）决定通不通过，并回你一句。</p>`;
+  body.innerHTML += `<p class="xsj-sheet-note xsj-pad">你现有的角色都已经是好友。在 设置 → 角色与关系 → 角色库 里写个名字、点「＋ 存为新角色」，新角色就会出现在这里：点「添加」写一句验证消息，TA 会按自己的人设（用 TA 名片里选的模型）决定通不通过，并回你一句。</p>`
+    + `<div class="xsj-pad xsj-newrole-wrap"><button type="button" class="xsj-fr-btn xsj-tap xsj-newrole" data-xsj="go-newrole">去新建角色</button></div>`;
   page.hidden = false;
+}
+/** 1.0.122「新的朋友」→ 去新建角色：打开设置 → 角色与关系（盖在小手机上，z 1010），滚到角色库。返回/关闭设置后刷新新的朋友。 */
+function xsjGoNewRole() {
+  if (typeof openSettings !== "function") return;
+  openSettings(true);
+  showSettingsTab("role", false);
+  window.__settingsReturnTo = () => {};   // 设置左上「返回」直接回到小手机（closeSettings 里刷新新的朋友）
+  const list = $("roleList");
+  if (!list) return;
+  // 角色档案折叠着就先展开
+  let title = list.closest(".field")?.previousElementSibling;
+  while (title && !title.classList.contains("section-title")) title = title.previousElementSibling;
+  if (title && title.classList.contains("collapsed")) title.click();
+  setTimeout(() => { try { list.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (_) { list.scrollIntoView(); } }, 60);
+}
+function xsjRefreshFriendsIfOpen() {
+  const page = xsjEl("xsj-friends");
+  if (page && !page.hidden && xsjIsOpen) xsjOpenFriends();
 }
 function xsjOpenFriendForm(roleId) {
   const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
@@ -24677,7 +24773,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.121";
+const APP_VERSION = "1.0.122";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -28477,6 +28573,7 @@ function closeSettings() {
   window.__settingsReturnTo = null;
   $("settings-panel").classList.remove("open");
   showSettingsHome();
+  try { if (typeof xsjRefreshFriendsIfOpen === "function") xsjRefreshFriendsIfOpen(); } catch (_) {}   // 1.0.122 从「新的朋友」去建了角色
 }
 
 const SETTINGS_PAGES = {

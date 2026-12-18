@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.121"') && sw.includes('const CACHE = "role-chat-cache-v522"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.122"') && sw.includes('const CACHE = "role-chat-cache-v523"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 function makeCtx(extra = {}) {
