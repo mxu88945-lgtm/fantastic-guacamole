@@ -5739,11 +5739,36 @@ function readStoredJson(key) {
    settingsLoadFailed 为真时 saveSettings / 云推送全部停手，等下次启动读成功再说。 */
 let settingsLoadFailed = false;
 let conversationsLoadFailed = false;   // 1.0.127 对话没读出来时同样不许拿空列表覆盖
+let settingsBootDone = false;   // 1.0.128 启动没读完设置前 saveSettings 停手：内存里还是默认值，写出去会盖掉真设置
+/* 1.0.128：这份设置里有没有真正的角色数据（名字/人设/记忆）。
+   背景：1.0.126 启动卡住时若有任何 saveSettings 跑过，默认设置（单个「新角色」）会被写回
+   localStorage 并摘掉 overflow 标记；1.0.127 读到这份会因「roles 非空」误判可用、跳过备份恢复，
+   于是对话都在、角色却一直是默认。真数据还在 settingsOverflow / settingsBeforeRoleDedupe 里。 */
+function settingsHasRoleData(s) {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return false;
+  const realName = v => typeof v === "string" && v.trim() && v.trim() !== "新角色";
+  const realText = v => typeof v === "string" && v.trim().length > 0;
+  if (realName(s.aiName) || realText(s.systemPrompt) || realText(s.systemInstruction) || realText(s.memory)) return true;
+  if (Array.isArray(s.memEntries) && s.memEntries.length) return true;
+  return Array.isArray(s.roles) && s.roles.some(r => r && (realName(r.name) || realName(r.aiName)
+    || realText(r.systemPrompt) || realText(r.systemInstruction) || realText(r.memory)
+    || (Array.isArray(r.memEntries) && r.memEntries.length)));
+}
 function storedSettingsUsable(s) {
-  return !!(s && typeof s === "object" && !Array.isArray(s)
-    && ((Array.isArray(s.roles) && s.roles.length)
-      || (Array.isArray(s.providers) && s.providers.length)
-      || (typeof s.aiName === "string" && s.aiName && s.aiName !== "新角色")));
+  if (!s || typeof s !== "object" || Array.isArray(s)) return false;
+  if (settingsHasRoleData(s)) return true;
+  // 只有真配过的接口才算可用；启动时种下的默认「接口 1」（无地址无 Key）不算
+  return Array.isArray(s.providers) && s.providers.some(p => p && (p.baseUrl || p.apiKey));
+}
+/* 1.0.128 从备份恢复时：备份整份为准，但当前这份里真配过的接口 Key 别丢。 */
+function settingsRecoverMerge(recovered, current) {
+  if (!current || !Array.isArray(current.providers) || !Array.isArray(recovered.providers)) return recovered;
+  recovered.providers = recovered.providers.map(p => {
+    if (!p || p.apiKey) return p;
+    const cur = current.providers.find(x => x && (x.id === p.id || (x.name === p.name && x.provider === p.provider)));
+    return cur && cur.apiKey ? { ...p, apiKey: cur.apiKey } : p;
+  });
+  return recovered;
 }
 async function loadState() {
   compactUsageLog();
@@ -5756,12 +5781,15 @@ async function loadState() {
     } catch (e) { console.warn("settings overflow load failed", e); }
   }
   // 1.0.127：主份读不出来/坏了 → 依次试大容量存储整份、1.0.125 迁移前备份，别直接回退默认「新角色」
-  if (!storedSettingsUsable(s)) {
+  // 1.0.128：主份只剩默认「新角色」（角色数据全没了）同样走恢复——备份里有真角色就换回来；
+  // 新装机/真只有默认角色时备份不存在或也没有角色数据，不受影响。
+  if (!storedSettingsUsable(s) || !settingsHasRoleData(s)) {
     for (const backupKey of ["settingsOverflow", "settingsBeforeRoleDedupe"]) {
       try {
         const o = await dbGet(backupKey);
         const recovered = o && o.json ? JSON.parse(o.json) : null;
-        if (storedSettingsUsable(recovered)) { s = recovered; console.warn("[settings] recovered from", backupKey); break; }
+        if (settingsHasRoleData(recovered)) { s = settingsRecoverMerge(recovered, s); console.warn("[settings] recovered from", backupKey); break; }
+        if (!storedSettingsUsable(s) && storedSettingsUsable(recovered)) { s = recovered; console.warn("[settings] recovered from", backupKey); break; }
       } catch (e) { console.warn("[settings] backup load failed", backupKey, e); }
     }
   }
@@ -5999,6 +6027,7 @@ async function loadState() {
   rememberRoleplayCards(Array.isArray(legacyRoleplaySource) ? legacyRoleplaySource : []);
   // Existing scenes are archived on the first library visit (savedRoleplayCards)
   // or before editing/deletion, rather than cloning every template at cold boot.
+  settingsBootDone = true;   // 1.0.128 设置读完了，从这里起才许 saveSettings 落盘
   saveSettings();
   // Reading/migrating in memory is not a new user edit. The next actual edit
   // persists these idempotent defaults; boot must not clone the entire archive
@@ -6478,6 +6507,7 @@ function writeSettingsLocal(json) {
   }
 }
 function saveSettings() {
+  if (!settingsBootDone) { console.warn("[settings] boot not finished; refusing to save defaults over stored settings"); return; }
   if (settingsLoadFailed) { console.warn("[settings] load failed earlier; refusing to overwrite stored settings"); return; }
   mirrorActiveRole();
   const json = settingsJsonForLocal();   // 1.0.124 大字符串只留引用
@@ -26336,7 +26366,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.127";
+const APP_VERSION = "1.0.128";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

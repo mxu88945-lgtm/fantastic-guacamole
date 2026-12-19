@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-19｜启动恢复续：默认「新角色」写回主份时也要从备份换回真角色（1.0.128，sw v529）
+- 起因：1.0.127 上线后她重开仍是「新角色」，但对话都在（设置页 since 日期、对话模型都在）、主题/人设/记忆全是默认——即设置整份是默认值、对话正常加载。最可能的链：1.0.126 启动卡在读 IndexedDB 时，内存里是默认设置，期间任何一次 saveSettings 都会把默认设置（单个种下的「新角色」+ 默认「接口 1」）写回 localStorage 并摘掉 overflow 标记；1.0.127 读到这份时 `storedSettingsUsable` 因 roles 非空误判可用，跳过备份恢复。真设置还在 IndexedDB `settingsOverflow` / `settingsBeforeRoleDedupe` 里，没被动过。
+- 修复：新增 `settingsHasRoleData(s)`（真名字/人设/记忆任一存在，未解析的 sblob 引用也算）；`storedSettingsUsable` 不再把默认角色/默认接口算可用。loadState 里主份不可用**或没有角色数据**都走恢复链，备份有真角色数据才换回来（`settingsRecoverMerge` 保留当前真配过的接口 Key）；新装机/真只有默认角色时备份不存在或同样没角色数据，不受影响。另加 `settingsBootDone`：启动没读完设置前 saveSettings 停手，杜绝默认值再被写回去。
+- 回归：startup-settings-recovery 扩到 30 项；99 个回归文件全过。未真机验证——她划掉重开后应自动恢复顾祁砚/人设/记忆；若仍是新角色，让她看 设置 → 数据与隐私 → 检查更新 的「当前版本」应为 v529，不是就点「强制刷新到最新版」。
+
 ## 2026-12-19｜启动保护：IndexedDB 读取超时 + 读不出来不覆盖（1.0.127，sw v528）
 - 起因：她早上打开 App，首页全是默认「新角色」、一直启动异常。排查：首页是先按默认设置渲染、等 `jyc:app-ready` 再刷新；`dbGet`/`openAppDb` 以前没有超时（只有写有 15 秒），iOS 上 IndexedDB 读卡住（旧连接没关干净/被系统挂起）时 `loadState` 永远等下去，首页就停在默认状态。本地用「IDB open 永不返回」复现了同一症状。
 - 修复：`openAppDb` 5 秒超时 + `onblocked` 当失败；`dbGet` 4 秒超时、丢连接重开重试一次，彻底失败后 20 秒熔断快速失败，别让启动在每个键上各等一轮。`loadSplitConversations` / `sblobResolve` 改并行读。
