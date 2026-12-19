@@ -3388,7 +3388,7 @@
       <div class="xsj-mask xsj-sheet-mask" id="xsj-sheet-mask" hidden>
         <div class="xsj-sheet" id="xsj-sheet">
           <div class="xsj-sheet-head"><strong>外观设置</strong><button type="button" class="xsj-tap" data-xsj="look-close">完成</button></div>
-          <div class="xsj-sheet-group"><button type="button" class="xsj-sheet-row xsj-sheet-link xsj-tap" data-xsj="img-route"><span>朋友圈配图</span><small class="xsj-val" id="xsj-img-val"></small><i class="xsj-chev">›</i></button></div>
+          <div class="xsj-sheet-group"><button type="button" class="xsj-sheet-row xsj-sheet-link xsj-tap" data-xsj="img-route"><span>朋友圈配图</span><small class="xsj-val" id="xsj-img-val"></small><i class="xsj-chev">›</i></button><button type="button" class="xsj-sheet-row xsj-sheet-link xsj-tap" data-xsj="mo-route"><span>朋友圈专用模型</span><small class="xsj-val" id="xsj-mo-route-val"></small><i class="xsj-chev">›</i></button></div>
           <div class="xsj-sheet-group">
           <div class="xsj-sheet-row"><span>我的气泡</span><input type="color" data-xsj-look="meBg" /></div>
           <div class="xsj-sheet-row"><span>我的文字</span><input type="color" data-xsj-look="meFg" /></div>
@@ -5303,6 +5303,8 @@ let settings = {
   imageBaseUrl: "",       // 画图接口地址（留空用当前接口）
   imageApiKey: "",        // 画图 Key（留空用当前接口；不上云）
   imageProviderId: "",    // 1.0.62 画图渠道：同上，不另存 key
+  xsjMoProviderId: "",    // 1.0.130 朋友圈专用模型：渠道 id（空 = 跟各好友的小手机模型）
+  xsjMoModel: "",         // 1.0.130 朋友圈专用模型：模型名（空 = 渠道默认模型）
   memory: "",
   theme: "light",
   themeName: "claude",
@@ -5469,7 +5471,7 @@ let voiceInputState = "idle"; // idle | listening | stopping | transcribing
 let voiceInputBaseText = "";
 let voicePointerStopHandled = false;
 const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activeProviderId",
-  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","mainChatMemoryAutoExtract","mainChatMemoryAutoEvery","visionProviderId","imageProviderId","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
+  "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","mainChatMemoryAutoExtract","mainChatMemoryAutoEvery","visionProviderId","imageProviderId","xsjMoProviderId","xsjMoModel","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
@@ -14050,6 +14052,14 @@ function xsjVoiceNote() {
  * 小手机这条对话该用哪条线路：她在小手机 ⚙ 里选了渠道 → 用那个渠道（模型没选就用渠道默认模型）；
  * 没选（或渠道已删）→ 跟主聊天那条对话一样。只返回 { providerId, model, source }，渠道本身仍在 settings.providers。
  */
+/** 1.0.130 朋友圈专用模型（纯函数）：settings.xsjMoProviderId 指向一个还在的渠道 → { providerId, model }；没设 / 渠道删了 → null（照旧跟各好友）。 */
+function xsjMomentsPick(s, providers) {
+  const id = String((s && s.xsjMoProviderId) || "").trim();
+  if (!id) return null;
+  const profile = (Array.isArray(providers) ? providers : []).find(p => p && p.id === id);
+  if (!profile) return null;
+  return { providerId: profile.id, model: String((s && s.xsjMoModel) || "").trim() || String(profile.model || ""), source: "moments" };
+}
 function xsjPhoneRoute(phone, main, providers) {
   const list = Array.isArray(providers) ? providers : [];
   const pick = phone && phone.xsjRoute && typeof phone.xsjRoute === "object" ? phone.xsjRoute : null;
@@ -15011,6 +15021,55 @@ function xsjStoryPersona(c, names) {
   const text = parts.join("\n\n");
   return text.length > 9000 ? text.slice(0, 9000) : text;
 }
+// ---------- 1.0.130 戏外：故事好友在微信里（私聊 / 群聊 / 通话 / 朋友圈评论 / 好友验证）知道自己是她写的故事里的角色 ----------
+// role.systemPrompt 仍是 xsjStoryPersona 的完整快照（朋友圈发帖用它，带故事味）；聊天时从快照现算戏外版，所以老好友、1.0.129 快照找回的好友不用重加。
+var XSJ_STORY_OFF_REF_MAX = 160;
+var XSJ_STORY_SEC_HEADS = ["你的设定", "故事背景", "你和她", "你记得的事", "档案里记下的事", "故事里最近发生的"];
+/** 把 xsjStoryPersona 写出的快照拆回各段：{ card, world, know, memories:[], summary }；认不出段落时整段当 card。 */
+function xsjStorySplitPersona(text) {
+  const s = String(text || "").replace(/\r\n?/g, "\n");
+  const out = { card: "", world: "", know: "", memories: [], summary: "" };
+  const re = new RegExp("(?:^|\\n\\n)【(" + XSJ_STORY_SEC_HEADS.join("|") + ")】", "g");
+  const hits = [];
+  let m;
+  while ((m = re.exec(s))) hits.push({ head: m[1], at: m.index, body: m.index + m[0].length });
+  if (!hits.length || hits[0].at > 0) out.card = (hits.length ? s.slice(0, hits[0].at) : s).trim();
+  hits.forEach((h, i) => {
+    const body = s.slice(h.body, i + 1 < hits.length ? hits[i + 1].at : s.length).trim();
+    if (h.head === "你的设定") out.card = body;
+    else if (h.head === "故事背景") out.world = body;
+    else if (h.head === "你和她") out.know = body;
+    else if (h.head === "故事里最近发生的") out.summary = body;
+    else out.memories = body.split("\n").map(t => t.replace(/^-\s*/, "").trim()).filter(Boolean);
+  });
+  if (!hits.length && /^你是.{1,40}。$/.test(out.card)) out.card = "";   // 没卡的快照只有「你是X。」
+  return out;
+}
+/** 戏外人设：保留 TA 的设定（性格、语气）；故事背景 / 最近剧情不当成 TA 的生活，只留一句「那出戏是什么」；叫她本名。≤9000 字。 */
+function xsjStoryChatPersona(text, meta, names) {
+  const st = (meta && meta.xsjStory) || meta || {};
+  const name = String((meta && (meta.aiName || meta.name)) || (names && names.he) || "TA").trim() || "TA";
+  const she = String((names && names.she) || "她").trim() || "她";
+  const storyShe = String(st.sheName || "").trim();
+  const title = String(st.title || st.label || "").trim();
+  const sec = xsjStorySplitPersona(text);
+  const parts = [];
+  let who;
+  if (st.kind === "guest") who = "你是" + name + "——她请到主聊天里当过客人的角色" + (title ? "（和" + title + "一起演过）" : "") + "，你自己清楚这一点。";
+  else if (st.kind === "people") who = "你是" + name + "——她在人物档案里写下的人物，你清楚自己是照着这份档案演出来的角色。";
+  else who = "你是" + name + "——她写的故事《" + (title || "剧本") + "》里的角色，你自己清楚这一点。";
+  parts.push("【戏外 · 微信】" + who + "现在是在微信上，这里在故事外面：你们不是在演戏，是戏外私下用手机聊天。你还是你——性格、脾气、说话的语气和习惯都不变；"
+    + "但故事里的剧情、身份和背景不是你现在真实的生活，别把它当成正在发生、或你亲身经历的事来讲。她本人叫" + she + "，在这里就叫她" + she
+    + (storyShe && storyShe !== she ? "（「" + storyShe + "」是她在戏里演的角色，别这样叫她，除非你们在拿那出戏开玩笑）" : "")
+    + "。聊到相关的时候，可以把它说成「我们演的那出戏」「你写的那个故事」，也可以拿戏里的事打趣。");
+  if (sec.card) parts.push("【你在戏里的设定】（只用来保持你的性格和说话方式；里面的身份、经历、关系是戏里的）\n" + xsjStoryClip(sec.card, XSJ_STORY_CARD_MAX));
+  const ref = xsjStoryClip([sec.world, sec.summary].filter(Boolean).join(" ").replace(/\s+/g, " "), XSJ_STORY_OFF_REF_MAX);
+  if (ref) parts.push("【那出戏大概是】" + ref);
+  if (sec.memories.length) parts.push((st.kind === "people" ? "【档案里写的事】" : "【戏里一起经历过的事】") + "（是故事里的，不是你真实的经历；聊起来就当是「我们演过 / 你写过的」）\n"
+    + sec.memories.map(t => "- " + xsjStoryClip(t, 160)).join("\n"));
+  const out = parts.join("\n\n");
+  return out.length > 9000 ? out.slice(0, 9000) : out;
+}
 /** 故事好友角色对象（不进角色库）。头像：短的（链接 / 一个字）放这里，data URL 另存 IndexedDB。 */
 function xsjStoryRole(c, names, id, now = Date.now()) {
   const av = String(c.avatar || "");
@@ -15784,6 +15843,7 @@ function xsjInit() {
     if (favMsg) { const f = (xsjEl("xsj-form-body")._favs || []).find(x => x.id === favMsg.dataset.xsjFavmsg); xsjEl("xsj-form-mask").hidden = true; if (f) xsjSendCard({ kind: "fav", who: f.who, text: f.text }); return; }
     if (act === "card-model") { xsjMpOpen("chat"); return; }   // 1.0.121 模型选择页
     if (act === "img-route") { xsjMpOpen("image"); return; }
+    if (act === "mo-route") { xsjMpOpen("moments"); return; }   // 1.0.130
     if (act === "mp-refresh") { void xsjMpRefresh(); return; }
     const mpRow = t.closest && t.closest("[data-xsj-mpr]");
     if (mpRow) { xsjMpPick(mpRow); return; }
@@ -15983,6 +16043,11 @@ function xsjFillRouteControls() {
     const prof = auxProviderProfile("image");
     iv.textContent = !settings.imageModel && !prof ? "未设置" : xsjRouteLabel(prof ? prof.name : "设置里填的", xsjModelName(settings.imageModel), false);
   }
+  const mv = xsjEl("xsj-mo-route-val");   // 1.0.130 朋友圈专用模型
+  if (mv) {
+    const pick = xsjMomentsPick(settings, settings.providers);
+    mv.textContent = pick ? xsjRouteLabel(providerById(pick.providerId)?.name || "", xsjModelName(pick.model), false) : "跟各好友";
+  }
   if (xsjEl("xsj-mpick") && !xsjEl("xsj-mpick").hidden) xsjMpRender();
 }
 function xsjModelName(id) { try { return id ? (typeof getModelDisplayLabel === "function" && getModelDisplayLabel(id)) || id : ""; } catch (_) { return id || ""; } }
@@ -15990,12 +16055,16 @@ function xsjModelName(id) { try { return id ? (typeof getModelDisplayLabel === "
 const xsjMp = { kind: "chat", pid: null, q: "", busy: false };
 function xsjMpCurrent() {
   if (xsjMp.kind === "image") return { pid: auxProviderProfile("image")?.id || "", model: settings.imageModel || "", follow: false };
+  if (xsjMp.kind === "moments") {   // 1.0.130
+    const pick = xsjMomentsPick(settings, settings.providers);
+    return pick ? { pid: pick.providerId, model: String(settings.xsjMoModel || ""), follow: false } : { pid: "", model: "", follow: true };
+  }
   const phone = phoneConvFor(xsjCardRoleId || settings.activeRoleId, false);
   const r = phone && phone.xsjRoute && providerById(phone.xsjRoute.providerId) ? phone.xsjRoute : null;
   return r ? { pid: r.providerId, model: r.model || "", follow: false } : { pid: "", model: "", follow: true };
 }
 function xsjMpOpen(kind) {
-  xsjMp.kind = kind === "image" ? "image" : "chat"; xsjMp.pid = null; xsjMp.q = "";
+  xsjMp.kind = kind === "image" || kind === "moments" ? kind : "chat"; xsjMp.pid = null; xsjMp.q = "";
   const pg = xsjEl("xsj-mpick"); if (!pg) return;
   pg.hidden = false;
   xsjMpRender();
@@ -16011,10 +16080,12 @@ function xsjMpRender() {
   const cur = xsjMpCurrent(), image = xsjMp.kind === "image";
   const providers = groupedProviders(settings.providers || []).flatMap(g => g.items);
   if (xsjMp.pid === null) {
-    if (title) title.textContent = image ? "朋友圈配图" : "模型";
+    const moments = xsjMp.kind === "moments";
+    if (title) title.textContent = image ? "朋友圈配图" : moments ? "朋友圈专用模型" : "模型";
     if (ref) ref.hidden = true;
     let html = "";
-    if (!image) {
+    if (moments) html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "不单独设（跟各好友）", "", cur.follow, false)}</div>`;
+    else if (!image) {
       const main = (() => { try { const r = xsjRouteFor(xsjCardRoleId || settings.activeRoleId); return r && cur.follow ? xsjModelName(r.model) : ""; } catch (_) { return ""; } })();
       html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "跟主聊天", main, cur.follow, false)}</div>`;
     } else {
@@ -16023,7 +16094,7 @@ function xsjMpRender() {
     html += `<div class="xsj-mp-h">服务</div><div class="xsj-cells">` + (providers.length ? providers.map(pr =>
       xsjMpRow(`data-xsj-mpr="prov" data-pid="${xsjEsc(pr.id)}"`, pr.name || "接口", !cur.follow && cur.pid === pr.id ? (xsjModelName(cur.model) || "默认模型") : "", false, true)).join("")
       : `<div class="xsj-cell xsj-mp-empty">还没有服务，去 设置 → 模型与服务 添加</div>`) + `</div>`;
-    html += `<p class="xsj-sheet-note xsj-card-note">${image ? "和 设置 → 模型与服务 → 文生图 是同一份；没配或生成失败就只发文字。" : "跟主聊天 = 和这个角色的主聊天用同一个模型。选了服务和模型，就只有这个好友在小手机里用它。"}</p>`;
+    html += `<p class="xsj-sheet-note xsj-card-note">${moments ? "选了以后，所有好友发朋友圈、回你的评论、互相评论都用这个模型；私聊还是各自名片里的模型。不选 = 跟各好友。" : image ? "和 设置 → 模型与服务 → 文生图 是同一份；没配或生成失败就只发文字。" : "跟主聊天 = 和这个角色的主聊天用同一个模型。选了服务和模型，就只有这个好友在小手机里用它。"}</p>`;
     body.innerHTML = html;
     return;
   }
@@ -16047,7 +16118,11 @@ function xsjMpRender() {
 }
 function xsjMpPick(el) {
   const kind = el.dataset.xsjMpr;
-  if (kind === "follow") { xsjSetRoute("", ""); xsjMpClose(); return; }
+  if (kind === "follow") {
+    if (xsjMp.kind === "moments") { settings.xsjMoProviderId = ""; settings.xsjMoModel = ""; saveSettings(); showToast("朋友圈：跟各好友的模型"); }   // 1.0.130
+    else xsjSetRoute("", "");
+    xsjMpClose(); return;
+  }
   if (kind === "prov") { xsjMp.pid = el.dataset.pid || ""; xsjMp.q = ""; const b = xsjEl("xsj-mp-body"); if (b) b.innerHTML = ""; xsjMpRender(); return; }
   if (kind !== "model") return;
   const model = el.dataset.model || "";
@@ -16057,6 +16132,12 @@ function xsjMpPick(el) {
     const g = typeof $ === "function" && $("imageModel"); if (g) g.value = settings.imageModel;
     if (typeof renderAuxProviderControls === "function") renderAuxProviderControls();
     showToast("朋友圈配图：" + xsjRouteLabel(auxProviderProfile("image")?.name || "设置里填的", xsjModelName(settings.imageModel), false));
+  } else if (xsjMp.kind === "moments") {   // 1.0.130 朋友圈专用模型
+    if (!xsjMp.pid) return;
+    settings.xsjMoProviderId = xsjMp.pid; settings.xsjMoModel = model.trim();
+    saveSettings();
+    const pick = xsjMomentsPick(settings, settings.providers);
+    showToast("朋友圈专用：" + xsjRouteLabel(providerById(xsjMp.pid)?.name || "", xsjModelName(pick ? pick.model : model), false));
   } else xsjSetRoute(xsjMp.pid, model);
   xsjMpClose();
 }
@@ -16137,13 +16218,14 @@ async function xsjMoDropImgs(p) {
   for (let i = 0; i < (Number(p.photos) || 0); i++) { try { await dbDelete("xsj-mimg:" + p.id + ":" + i); } catch (_) {} xsjMo.imgs.delete(p.id + ":" + i); }
 }
 function xsjNames() { return { she: String(settings.userName || "她").trim() || "她", he: String(settings.aiName || "他").trim() || "他" }; }
-/** 某个好友的人设（TA 的人设 + TA 自己写的卡，≤9000 字）。 */
-function xsjPersonaFor(roleId) {
+/** 某个好友的人设（TA 的人设 + TA 自己写的卡，≤9000 字）。mode "chat"（1.0.130）：故事好友用戏外版（评论 / 好友验证）；发朋友圈不传，保留完整故事背景。 */
+function xsjPersonaFor(roleId, mode) {
   const active = !roleId || roleId === settings.activeRoleId;
   const role = active ? (typeof activeRole === "function" ? activeRole() : null) : xsjRoleById(roleId);
   let text = String((active ? settings.systemPrompt : role && role.systemPrompt) || "");
   try {
     const name = active ? (settings.aiName || "顾祁砚") : (role && (role.aiName || role.name)) || "TA";
+    if (mode === "chat" && xsjIsStory(role)) text = xsjStoryChatPersona(text, role, { she: xsjNames().she, he: name });
     const extra = typeof buildSelfCardPrompt === "function" ? buildSelfCardPrompt(role?.selfCard, settings.selfCardEnabled !== false, name, settings.userName) : "";
     if (extra) text += "\n\n" + extra;
   } catch (_) {}
@@ -16171,6 +16253,14 @@ function xsjRouteFor(roleId, opts = {}) {
   const profile = (r && providerById(r.providerId)) || activeProvider();
   return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
     apiKey: profile?.apiKey || settings.apiKey, model: (r && r.model) || profile?.model || DEFAULTS[profile?.provider || settings.provider]?.model || "" };
+}
+/** 1.0.130 朋友圈的请求线路：设了「朋友圈专用模型」就所有好友的发帖 / 回评 / 互评都用它；没设照旧 xsjRouteFor(roleId)。私聊不走这里。 */
+function xsjMoRouteFor(roleId) {
+  const pick = xsjMomentsPick(settings, settings.providers);
+  const profile = pick && providerById(pick.providerId);
+  if (!profile) return xsjRouteFor(roleId);
+  return { provider: profile.provider || settings.provider, baseUrl: profile.baseUrl || settings.baseUrl, apiKey: profile.apiKey || settings.apiKey,
+    model: pick.model || DEFAULTS[profile.provider || settings.provider]?.model || "", moments: true };
 }
 /**
  * 1.0.122 朋友圈里模型写的 [记忆:…] → 进「这个角色」自己的长期记忆（同主聊天 extractMemorySaves：event 来源、近似去重、绝对日期），
@@ -16242,7 +16332,7 @@ async function xsjPostMoment(auto, roleId, opts = {}) {
   roleId = roleId || settings.activeRoleId || "";
   if (xsjMo.busy) { if (!auto) showToast("有人正在发朋友圈，等一下"); return false; }
   await xsjMomentsEnsure();
-  const route = xsjRouteFor(roleId);
+  const route = xsjMoRouteFor(roleId);
   if (!route.apiKey) { if (!auto) showToast("先在设置里配好聊天接口"); return false; }
   const name = xsjRoleName(roleId);
   xsjMo.busy = name; xsjMo.busyAuto = !!auto; xsjMo.lastTry[roleId] = Date.now();
@@ -16283,13 +16373,13 @@ async function xsjMomentComment(pid, text, replyTo) {
   post.comments.push(comment);
   await xsjMomentsSave();
   if (!responder || xsjMo.replying.has(pid)) { xsjMomentsRender(); return; }
-  const route = xsjRouteFor(responder);
+  const route = xsjMoRouteFor(responder);
   if (!route.apiKey) { xsjMomentsRender(); return; }
   const name = xsjRoleName(responder);
   xsjMo.replying.set(pid, name); xsjMomentsRender();
   try {
     const reply = await xsjReplyComment({ ...xsjMemDeps(responder, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.8 }),
-      persona: xsjPersonaFor(responder), names: { ...xsjMoNames(), he: name }, post, comment, selfId: responder,
+      persona: xsjPersonaFor(responder, "chat"), names: { ...xsjMoNames(), he: name }, post, comment, selfId: responder,
       recentLines: xsjRecentLines(responder, Date.now(), name), now: Date.now(), id: "mc" + uid() });
     post.comments.push(reply);
     await xsjMomentsSave();
@@ -16351,7 +16441,7 @@ async function xsjPeerStep(plan) {
   const post = xsjMo.posts.find(p => p && p.id === plan.pid);
   if (!post) return;
   post.peerTried = [...(Array.isArray(post.peerTried) ? post.peerTried : []), plan.key].slice(-30);   // 失败 / 跳过都不再试同一步
-  const route = xsjRouteFor(plan.commenter);
+  const route = xsjMoRouteFor(plan.commenter);
   if (!route.apiKey) { await xsjMomentsSave(); return; }
   xsjPeerCount();
   const name = xsjRoleName(plan.commenter);
@@ -16360,9 +16450,9 @@ async function xsjPeerStep(plan) {
   let c = null;
   try {
     const complete = (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 });
-    if (target) c = await xsjReplyComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter),
+    if (target) c = await xsjReplyComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter, "chat"),
       names: { ...xsjMoNames(), he: name }, post, comment: target, selfId: plan.commenter, peer: true, now: Date.now(), id: "mc" + uid() });
-    else c = await xsjPeerComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter),
+    else c = await xsjPeerComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter, "chat"),
       names: xsjMoNames(), post, selfId: plan.commenter, now: Date.now(), id: "mc" + uid() });
   } catch (e) { console.warn("[xsj peer comment]", e); }
   finally { xsjMo.replying.delete(post.id); }
@@ -16525,7 +16615,7 @@ async function xsjReactToMine(post) {
   const who = xsjPickMineCommenters(friends, lastChat, xsjMo.social, Date.now());
   for (const id of who) {
     if (!xsjMo.posts.includes(post) || xsjMo.replying.has(post.id)) return;
-    const route = xsjRouteFor(id);
+    const route = xsjMoRouteFor(id);
     if (!route.apiKey) continue;
     const day = xsjDayKey(Date.now());
     if (xsjMo.social.mineDay !== day) { xsjMo.social.mineDay = day; xsjMo.social.mineCount = 0; }
@@ -16536,7 +16626,7 @@ async function xsjReactToMine(post) {
     let c = null;
     try {
       c = await xsjPeerComment({ ...xsjMemDeps(id, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
-        persona: xsjPersonaFor(id), names: xsjMoNames(), post, selfId: id, recentLines: xsjRecentLines(id, Date.now(), name), now: Date.now(), id: "mc" + uid() });
+        persona: xsjPersonaFor(id, "chat"), names: xsjMoNames(), post, selfId: id, recentLines: xsjRecentLines(id, Date.now(), name), now: Date.now(), id: "mc" + uid() });
     } catch (e) { console.warn("[xsj mine comment]", e); }
     xsjMo.replying.delete(post.id);
     if (c && xsjMo.posts.includes(post)) {
@@ -17470,7 +17560,7 @@ async function xsjFriendRequest(roleId, text) {
   showToast("已发送，等 " + name + " 验证…");
   try {
     const res = await xsjAskFriend({ complete: (sys, u, n) => completeOnce(sys, u, n, route, { temperature: 0.7 }),
-      persona: xsjPersonaFor(roleId), names: { she: xsjNames().she, he: name }, text, now: t0 });
+      persona: xsjPersonaFor(roleId, "chat"), names: { she: xsjNames().she, he: name }, text, now: t0 });
     if (res.accept) {
       role.xsjFriend = "friend"; role.xsjReq = { text, ts: t0, status: "accepted", reply: res.reply, seen: false };
       const phone = phoneConvFor(roleId, true);
@@ -17573,7 +17663,7 @@ function xsjOpenStoryForm(key) {
   const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
   if (!c || !mask || !body || xsjStoryBusy.has(key)) return;
   title.textContent = "申请添加朋友";
-  const me = c.sheName || settings.userName || "我";
+  const me = settings.userName || "我";   // 1.0.130 微信是戏外：用她本名
   body.innerHTML = `<label>发送添加朋友申请给 ${xsjEsc(c.name)}<input data-xsj-f="note" maxlength="50" value="${xsjEsc("我是" + me)}"></label>`
     + `<p class="xsj-sheet-note">TA 来自${c.kind === "rp" ? "《" + xsjEsc(c.title || c.label) + "》" : c.kind === "guest" ? "你的客人" : "人物档案"}，会按自己的性格决定通不通过，并回你一句（一次请求，用主聊天的模型；加上后可在 TA 的名片里换）。不会新建主聊天角色，也不会切换顾祁砚。</p>`;
   go.textContent = "发送"; go.dataset.kind = "story"; go.dataset.story = key;
@@ -17587,7 +17677,7 @@ async function xsjStoryRequest(key, text) {
   const route = xsjRouteFor("", { story: true });
   if (!route.apiKey) { showToast("先在设置里配好聊天接口"); return; }
   const names = xsjNames();
-  text = String(text || "").trim().slice(0, 50) || ("我是" + (c.sheName || names.she));
+  text = String(text || "").trim().slice(0, 50) || ("我是" + names.she);
   const t0 = Date.now();
   const role = xsjStoryRole(c, names, uid(), t0);
   if (!settings.xsjStoryReq || typeof settings.xsjStoryReq !== "object") settings.xsjStoryReq = {};
@@ -17596,7 +17686,7 @@ async function xsjStoryRequest(key, text) {
   showToast("已发送，等 " + c.name + " 验证…");
   try {
     const res = await xsjAskFriend({ complete: (sys, u, n) => completeOnce(sys, u, n, route, { temperature: 0.7 }),
-      persona: role.systemPrompt, names: { she: c.sheName || names.she, he: c.name }, text, now: t0 });
+      persona: xsjStoryChatPersona(role.systemPrompt, role, { she: names.she, he: c.name }), names: { she: names.she, he: c.name }, text, now: t0 });   // 1.0.130 戏外
     if (res.accept) {
       role.xsjFriend = "friend"; role.xsjReq = { text, ts: t0, status: "accepted", reply: res.reply, seen: false };
       settings.roles.push(role);
@@ -19508,6 +19598,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     }
   } else {
   systemText = settings.systemPrompt || "";
+  // 1.0.130 故事好友只在小手机里说话（私聊 / 群聊 / 通话）：用戏外人设，叫她本名；朋友圈发帖另走 xsjPersonaFor
+  if (!rpProject && typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole())) {
+    try { systemText = xsjStoryChatPersona(systemText, activeRole(), { she: String(settings.userName || "她").trim() || "她", he: settings.aiName || "" }); }
+    catch (error) { console.warn("[xsj story] off-stage persona skipped", error); }
+  }
   // v366 他自己写的卡：紧跟原卡（原卡不动），只在主聊天；只在他/她改卡时变，稳定前缀照样命中缓存
   if (!rpProject && typeof buildSelfCardPrompt === "function") {
     let selfCardText = "";
@@ -26605,7 +26700,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.129";
+const APP_VERSION = "1.0.130";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

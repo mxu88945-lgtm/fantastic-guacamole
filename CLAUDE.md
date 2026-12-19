@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-19｜小手机：故事好友在微信里「戏外」+ 朋友圈专用模型（1.0.130，sw v531）
+- 戏外（她批准）：剧情里加来的好友（rp / guest / people）在微信私聊、群聊、通话、朋友圈评论、好友验证里知道自己是她写的故事里的角色，微信在故事外面；性格、语气、说话方式照旧，但故事剧情 / 身份 / 背景不当成自己现在的生活；叫她本名（settings.userName，如周惟惟），不叫戏内名（苏禾），除非拿那出戏开玩笑；可以说「我们演的那出戏 / 你写的那个故事」。
+- 做法：`role.systemPrompt` 仍是 `xsjStoryPersona` 的完整快照（朋友圈发帖用它，带故事背景和最近剧情，发心情有故事味）；戏外版运行时现算 `xsjStoryChatPersona(text, role, names)`（`xsjStorySplitPersona` 按【你的设定】【故事背景】【你和她】【你记得的事】【档案里记下的事】【故事里最近发生的】拆回各段 → 卡留着当「你在戏里的设定（只保持性格和说话方式）」、背景 + 剧情合成一句 ≤160 字「那出戏大概是」、guest/people 的记忆标成戏里的事）。所以老好友（1.0.123 起的快照）和 1.0.129 `xsjRoleSnap` 找回的好友都不用重加；戏外文字从不写回 settings / role。
+- 接线：`streamChatOnce` 里 `systemText = settings.systemPrompt` 之后，当前角色是故事好友就换成戏外版（私聊 / 群聊 / 通话同一条管线）；`xsjPersonaFor(roleId, "chat")` 用于回她评论、互评、她动态下的评论、普通好友验证；`xsjPostMoment` 不传 mode = 完整故事人设。故事好友申请：验证用戏外人设、默认验证语「我是 + 她本名」。顾祁砚和普通角色不变。
+- 朋友圈专用模型（她批准）：外观设置「朋友圈配图」下一行「朋友圈专用模型」→ 沿用 #xsj-mpick 选择页（kind "moments"：一级「不单独设（跟各好友）」+ 服务列表，二级模型列表 / 搜索 / ↻ pullProviderModels）。存 `settings.xsjMoProviderId` + `xsjMoModel`（默认空，进 SYNCED_KEYS）。`xsjMomentsPick`（纯函数，渠道删了 = null）+ `xsjMoRouteFor(roleId)`：设了 → 所有好友发帖（自动 / 手动 / 聊完感想）、回她评论、互评（xsjPeerThread → xsjPeerStep）、她动态下的评论都用它；没设 = 旧的 `xsjRouteFor(roleId)`。私聊线路（名片 conv.xsjRoute / 跟主聊天）不受影响。不写死任何渠道 / 模型（她自己选晚晚舟 + DeepSeek 3.2）。
+- 回归：scripts/xsj-offstage-130-regression.mjs（47 项：rp 好友聊天 vs 朋友圈人设输出、老快照 / 1.0.129 快照、guest / people、接线、朋友圈专用线路 vs 私聊）。未真机验证。
+
 ## 2026-12-19｜数据丢失修复：读失败不再当「没有」（1.0.129，sw v530）+ 朋友圈互评放开 + 好友申请 JSON + 表情
 - 起因：她加了霍烬/周竞尧/陆屿/顾荒/顾墨 5 个好友，划掉 App 重开，新好友全没了、只剩顾祁砚和谢聿衡，朋友圈旧动态也没了。未真机复现，原因是推断：启动时 IndexedDB 读失败/超时（1.0.127 几十路并行读 + 超时就 `dropAppDb` 会把别的读一起打断，再触发 20 秒熔断），好几处把「读失败」当成「没有数据」：
   1. `loadSplitConversations` 读不出的对话直接丢掉，下次 convIds 改写就把它们挤出去（键还在 IDB，成孤儿）；整份读不出 → 本机像空的 → `pullCloud` 判 `!hasLocal` 用云端旧那份整份覆盖（云端还没推到新好友，visibilitychange 会取消 20 秒推送），再 `saveSettings` 写回本机。
