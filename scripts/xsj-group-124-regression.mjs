@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.131"') && sw.includes('const CACHE = "role-chat-cache-v532"'), 'version 1.0.124 / sw v525')
+ok(html.includes('const APP_VERSION = "1.0.132"') && sw.includes('const CACHE = "role-chat-cache-v533"'), 'version 1.0.124 / sw v525')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -112,12 +112,12 @@ ok(run('!xsjRowHtml({ id: "m", role: "assistant", content: "嗨" }).includes("xs
 ok(run('xsjRowSig({ role: "assistant", content: "x" }, { sender: { name: "甲", face: "a" } }) !== xsjRowSig({ role: "assistant", content: "x" }, { sender: { name: "乙", face: "a" } })'), 'row cache keyed by sender')
 
 // ---------- 运行时：从不并发、上限、隔离 ----------
-const reply = fn('xsjGroupReply')
+const reply = fn('xsjGroupReply') + fn('xsjGroupSpeak')   // 1.0.132 每个成员的一次发言拆到 xsjGroupSpeak（排队 + 限流重试）
 ok(/for \(let i = 0; i < plan\.order\.length && run\.calls < XSJ_GROUP_CALLS; i\+\+\)/.test(reply), 'loop capped by XSJ_GROUP_CALLS')
 ok(reply.includes('ok = await generateSingleReply()') && !/Promise\.all|allSettled/.test(reply), 'members requested one at a time (await inside loop, no Promise.all)')
 ok(reply.includes('roleplayGroupRun = run') && reply.includes('if (roleplayGroupRun === run) roleplayGroupRun = null'), 'run flag blocks re-entry, always cleared')
 ok(reply.includes('xsjUseRole(id)') && reply.includes('xsjGroupApplyRoute(conv, id)'), 'each member speaks as themselves on their own route')
-ok(reply.includes('if (run.cancelled ||') && reply.includes('else if (turn.outcome !== "skip" && !ok) break;'), 'cancel / error stops the rest')
+ok(reply.includes('if (run.cancelled ||') && reply.includes('else if (res.outcome !== "skip" && !res.ok) break;'), 'cancel / error stops the rest')
 ok(fn('generateReply').includes('if (conv && typeof xsjIsGroup === "function" && xsjIsGroup(conv)) return xsjGroupReply(conv);'), 'generateReply routes groups')
 ok(fn('generateSingleReply').includes('xsjFrom: xsjGroupTurn.roleId') && fn('generateSingleReply').includes('xsjGroupOwnText(assistantMsg.content') && fn('generateSingleReply').includes('if (xsjGT) xsjGT.outcome = "skip"'), 'reply tagged with sender, own text only, skip handled')
 ok(fn('generateSingleReply').includes('!(typeof xsjIsGroup === "function" && xsjIsGroup(replyConv)) && typeof xsjParseLater'), 'no 晚点再回 in groups')
@@ -127,7 +127,7 @@ ok(html.includes('addTurnContext(xsjGroupContextNote(currentConv(), conversation
 ok(fn('xsjSettleBeforeSend').includes('roleplayGroupRun.cancelled = true') && html.includes('(!roleplayGroupRun || roleplayGroupRun.xsjGroup) && replyBusyNow()) await xsjSettleBeforeSend();'), 'she sends mid-round → rest cancelled, her message not dropped')
 ok(fn('xsjBurstFire').includes('if (replyBusyNow())') && html.includes('xsjBurstArm(); return; }'), '1.0.121 burst debounce still in front of group replies')
 ok(html.includes('if (xsjCurGroup()) { showToast("群聊里不能视频通话"); return; }'), 'video call disabled in groups')
-ok(fn('xsjShowMenu').includes('!xsjCurGroup()'), 'no 重新生成 in groups')
+ok(fn('xsjShowMenu').includes('xsjCanRegen(hit.m, xsjCurGroup())'), '1.0.132 群里也能重新生成（只让那个成员重说）')
 ok(fn('xsjClose').includes('if (xsjIsStory(activeRole())) xsjUseRole(xsjHomeRole());'), 'close restores main role (story member last speaker)')
 ok(fn('xsjStoryDelete').includes('c.xsjGroup.members.filter(id => id !== roleId)'), 'deleted story friend leaves groups')
 ok(html.includes("conversations.filter(c => c && c.phone === true && !c.xsjGroup).sort("), 'group never inherits the legacy 小手机 avatar')
@@ -137,7 +137,7 @@ ok(fn('xsjGroupQuit').includes('conversations = conversations.filter(c => c !== 
 for (const id of ['xsj-gpick', 'xsj-ginfo', 'xsj-h-pop', 'xsj-at']) ok(html.includes(`id="${id}"`) && fn('xsjHidePages').includes(`"${id}"`), id + ' markup + hidden with pages')
 ok(css.includes('.xsj-gav') && css.includes('.xsj-from') && !/backdrop-filter/.test(css.slice(css.indexOf('/* 1.0.124 小手机群聊'))), 'css, no new blur')
 
-ok(fn('xsjGroupApplyRoute').includes('main || xsjStoryMainConv()') && fn('xsjGroupApplyRoute').includes('conv.providerId = prof.id'), 'route always reset per member (never inherits the previous member)')
+ok(fn('xsjGroupApplyRoute').includes('xsjMemberRoute(phone || {}, main, xsjStoryMainConv()') && fn('xsjGroupApplyRoute').includes('conv.providerId = prof.id'), 'route always reset per member (never inherits the previous member)')
 
 // ---------- 设置瘦身 ----------
 const sb = html.slice(html.indexOf('var SBLOB_MIN'), html.indexOf('/** 每次启动最多一次'))

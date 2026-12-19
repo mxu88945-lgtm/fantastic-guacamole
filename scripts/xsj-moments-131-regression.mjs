@@ -16,7 +16,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.131"') && sw.includes('const CACHE = "role-chat-cache-v532"'), 'version 1.0.131 / sw v532')
+ok(html.includes('const APP_VERSION = "1.0.132"') && sw.includes('const CACHE = "role-chat-cache-v533"'), 'version 1.0.131 / sw v532')
 
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, Object, Array, String, Set, Map, RegExp, Number, Error })
 const toasts = []
@@ -35,10 +35,12 @@ vm.runInContext(`
     return "下雨还出门？";
   }
   ${fn('xsjMoStripThink')}
+  ${fn('xsjIsRateLimit')}
   ${fn('xsjMoErrText')}
   ${fn('xsjMoMergeOne')}
   ${fn('xsjMoMergePosts')}
   ${fn('xsjMoComplete')}
+  ${fn('xsjMoCompleteOnce')}
   ${fn('xsjMoLivePost')}
   ${fn('xsjMoFailToast')}
 `, ctx)

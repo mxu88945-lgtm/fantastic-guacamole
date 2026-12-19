@@ -13966,7 +13966,7 @@ function xsjBodyHtml(m, opts = {}) {
   }
   const failed = !user && (m.responseState === "error" || m.responseState === "stopped");
   if (!String(inner).replace(/<[^>]*>/g, "").trim() && !/<img/i.test(inner)) {
-    if (failed) inner = "（没发出去，长按重新生成）"; else return html;
+    if (failed) inner = m.xsjErr ? "（没发出去：" + xsjEsc(String(m.xsjErr).slice(0, 40)) + "。长按重新生成）" : "（没发出去，长按重新生成）"; else return html;
   }
   html += `<div class="xsj-bubble${failed ? " failed" : ""}">${inner}</div>`;
   return html;
@@ -14067,6 +14067,94 @@ function xsjPhoneRoute(phone, main, providers) {
   if (profile) return { providerId: profile.id, model: String(pick.model || profile.model || ""), source: "phone" };
   if (main) return { providerId: String(main.providerId || ""), model: String(main.model || ""), source: "main" };
   return null;
+}
+/** 1.0.132 群聊「群聊模型」（纯函数）：conv.xsjGroup.route 指向还在的渠道 → { providerId, model, source:"group" }；没设 / 渠道删了 → null（跟各成员）。 */
+function xsjGroupPick(conv, providers) {
+  const r = conv && conv.xsjGroup && conv.xsjGroup.route && typeof conv.xsjGroup.route === "object" ? conv.xsjGroup.route : null;
+  const id = String((r && r.providerId) || "").trim();
+  if (!id) return null;
+  const profile = (Array.isArray(providers) ? providers : []).find(p => p && p.id === id);
+  if (!profile) return null;
+  return { providerId: profile.id, model: String(r.model || "").trim() || String(profile.model || ""), source: "group" };
+}
+/** 1.0.132 群成员这一句走哪条线路（纯函数）：群聊模型 → TA 名片里选的（phone.xsjRoute）→ TA 主聊天（渠道还在）→ 进小手机前那条主聊天 → 第一个渠道。
+ *  朋友圈专用模型（settings.xsjMoProviderId）从不参与。以前主聊天 providerId 空 / 渠道删了会直接掉到 providers[0]。 */
+function xsjMemberRoute(phone, main, entryMain, providers, groupPick) {
+  const list = Array.isArray(providers) ? providers : [];
+  const find = id => (id ? list.find(p => p && p.id === id) : null) || null;
+  if (groupPick && find(groupPick.providerId)) return { providerId: groupPick.providerId, model: String(groupPick.model || find(groupPick.providerId).model || ""), source: "group" };
+  const pick = phone && phone.xsjRoute && typeof phone.xsjRoute === "object" ? phone.xsjRoute : null;
+  if (pick && find(pick.providerId)) return { providerId: pick.providerId, model: String(pick.model || find(pick.providerId).model || ""), source: "card" };
+  for (const [c, source] of [[main, "main"], [entryMain, "entry"]]) {
+    const prof = c && find(c.providerId);
+    if (prof) return { providerId: prof.id, model: String(c.model || prof.model || ""), source };
+  }
+  const first = list.find(p => p && p.id) || null;
+  return first ? { providerId: first.id, model: String(first.model || ""), source: "first" } : null;
+}
+/** 1.0.132 限流类错误（429 / too frequent / 频繁 / rate limit / RPM…）。 */
+function xsjIsRateLimit(e) {
+  const m = typeof e === "string" ? e : String((e && e.message) || e || "");
+  return /HTTP 429|\b429\b|too\s*frequent|too many requests|rate.?limit|频繁|限流|\bRPM\b|\bTPM\b|请求过多/i.test(m);
+}
+/**
+ * 1.0.132 小手机渠道队列：同一个渠道（baseUrl + key）的小手机请求一个一个来，两次开始之间至少 XSJ_CHAN_GAP_MS；
+ * 前台（她触发的群聊成员回复）排在后台（朋友圈发帖 / 回评 / 互评）前面；她私聊的回复不排队，只在进行中挡住后台。
+ * 被限流 → 这个渠道冷却 XSJ_CHAN_BACKOFF[i] 后自动再试（最多 XSJ_CHAN_BACKOFF.length 次），仍失败才抛给上层显示原因。
+ */
+var XSJ_CHAN_GAP_MS = 10000;
+var XSJ_CHAN_BACKOFF = [20000, 40000];
+const xsjChanState = new Map();
+function xsjChanKey(route) {
+  const base = String((route && route.baseUrl) || "").trim().replace(/\/+$/, "").toLowerCase();
+  const key = String((route && route.apiKey) || "");
+  return base + "|" + key.slice(-10);
+}
+function xsjChanGet(key) {
+  let st = xsjChanState.get(key);
+  if (!st) { st = { busy: false, nextAt: 0, holds: 0, waiters: [], timer: 0 }; xsjChanState.set(key, st); }
+  return st;
+}
+function xsjChanPump(key) {
+  const st = xsjChanGet(key);
+  if (st.busy || !st.waiters.length) return;
+  let i = st.waiters.findIndex(w => w.prio === "fg");
+  if (i < 0) { if (st.holds > 0) return; i = 0; }   // 她的私聊正在请求：后台先等
+  const wait = st.nextAt - Date.now();
+  if (wait > 0) { if (!st.timer) st.timer = setTimeout(() => { st.timer = 0; xsjChanPump(key); }, wait); return; }
+  const w = st.waiters.splice(i, 1)[0];
+  st.busy = true;
+  st.nextAt = Date.now() + XSJ_CHAN_GAP_MS;
+  let done = false;
+  w.resolve(() => { if (done) return; done = true; st.busy = false; xsjChanPump(key); });
+}
+function xsjChanAcquire(key, prio) {
+  return new Promise(resolve => { xsjChanGet(key).waiters.push({ prio: prio === "fg" ? "fg" : "bg", resolve }); xsjChanPump(key); });
+}
+function xsjChanCool(key, ms) {
+  const st = xsjChanGet(key);
+  st.nextAt = Math.max(st.nextAt, Date.now() + (Number(ms) || 0));
+  if (st.timer) { clearTimeout(st.timer); st.timer = 0; }
+  xsjChanPump(key);
+}
+/** 她私聊在请求：后台别插进来；结束后再隔一个间隔。返回 release。 */
+function xsjChanHold(key) {
+  const st = xsjChanGet(key);
+  st.holds++;
+  let done = false;
+  return () => { if (done) return; done = true; st.holds = Math.max(0, st.holds - 1); st.nextAt = Math.max(st.nextAt, Date.now() + XSJ_CHAN_GAP_MS); xsjChanPump(key); };
+}
+/** 排队跑 fn；限流就冷却后再试，最多 XSJ_CHAN_BACKOFF.length 次。onRetry(秒数, 第几次) 可选。 */
+async function xsjChanRun(key, fn, prio, onRetry) {
+  for (let attempt = 0; ; attempt++) {
+    const release = await xsjChanAcquire(key, prio);
+    try { return await fn(); }
+    catch (e) {
+      if (!xsjIsRateLimit(e) || attempt >= XSJ_CHAN_BACKOFF.length) throw e;
+      xsjChanCool(key, XSJ_CHAN_BACKOFF[attempt]);
+      try { if (onRetry) onRetry(Math.round(XSJ_CHAN_BACKOFF[attempt] / 1000), attempt + 1); } catch (_) {}
+    } finally { release(); }
+  }
 }
 
 var XSJ_MOMENT_GAP_MS = 6 * 3600 * 1000;      // 她进朋友圈时，距他上一条超过 6 小时就让他发一条
@@ -14255,10 +14343,11 @@ function xsjMoErrText(e) {
   if (h) {
     const st = Number(h[1]), rawD = String(h[2] || ""), msg = rawD.match(/"message"\s*:\s*"([^"]{1,120})"/);
     const d = (msg ? msg[1] : rawD).replace(/\s+/g, " ").slice(0, 50);
-    const why = st === 401 || st === 403 ? "接口 Key 不对或没权限" : st === 404 || /model[\s\S]{0,20}(?:not|exist|found|invalid)|模型不存在/i.test(d) ? "模型名或地址不对" : st === 429 ? "请求太频繁/额度用完" : st >= 500 ? "接口那边出错" : "接口拒绝了";
+    const why = st !== 429 && xsjIsRateLimit(d) ? "请求太频繁（渠道限流）" : st === 401 || st === 403 ? "接口 Key 不对或没权限" : st === 404 || /model[\s\S]{0,20}(?:not|exist|found|invalid)|模型不存在/i.test(d) ? "模型名或地址不对" : st === 429 ? "请求太频繁/额度用完" : st >= 500 ? "接口那边出错" : "接口拒绝了";
     return why + "（" + st + (d ? " " + d : "") + "）";
   }
   if (/没有返回可用正文|没写出正文|没回出内容|empty/i.test(m)) return "模型没写出正文（思考模型可能把字数用完了）";
+  if (xsjIsRateLimit(m)) return "请求太频繁（渠道限流）";   // 1.0.132
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "网络没连上";
   return m.slice(0, 50) || "未知原因";
 }
@@ -15666,6 +15755,17 @@ function xsjIsLastTurnReply(m) {
   const turn = typeof latestReplyTurn === "function" ? latestReplyTurn() : null;
   return !!(turn && m && m.role === "assistant" && turn.tail.includes(m));
 }
+/** 1.0.132 长按菜单要不要「重新生成」：私聊 = 最后一轮的回复或失败的那条；群聊 = 成员失败的那条，或她最后一句之后成员的回复。 */
+function xsjCanRegen(m, group) {
+  if (!m || m.role !== "assistant" || m._summary) return false;
+  const failed = m.responseState === "error" || m.responseState === "stopped";
+  if (!group) return xsjIsLastTurnReply(m);
+  if (!m.xsjFrom) return false;
+  if (failed) return true;
+  const list = group.messages || [];
+  const at = list.indexOf(m);
+  return at >= 0 && !list.slice(at + 1).some(x => x && x.role === "user" && !x._summary);
+}
 function xsjShowMenu(row) {
   const mid = row && row.dataset.mid; if (!mid) return;
   const hit = xsjMessageById(mid); if (!hit) return;
@@ -15676,7 +15776,7 @@ function xsjShowMenu(row) {
   const items = [["copy", "复制"], ["quote", "引用"], ["fav", "收藏"], ["delete", "删除"]];
   const vbtn = xsjMenuVkey ? row.querySelector(`[data-xsj-vkey="${CSS.escape(xsjMenuVkey)}"]`) : null;
   if (vbtn) { const vt = vbtn.closest(".xsj-vwrap")?.querySelector(".xsj-vtext"); items.unshift(["vt", vt && !vt.hidden ? "隐藏文字" : "转文字"]); }
-  if (xsjIsLastTurnReply(hit.m) && !busy && !xsjCurGroup()) items.push(["regen", "重新生成"]);   // 1.0.124 群里不重新生成（一轮好几个人）
+  if (!busy && xsjCanRegen(hit.m, xsjCurGroup())) items.push(["regen", "重新生成"]);   // 1.0.132 群里：失败的 / 最后一轮的 → 只让那个人重说
   menu.innerHTML = items.map(([k, label]) => `<button type="button" class="xsj-tap" data-xsj-menu="${k}">${label}</button>`).join("");
   mask.hidden = false; menu.hidden = false; xsjMenuShownAt = Date.now();
   const target = row.querySelector(".xsj-bubble, .xsj-img, .xsj-sticker") || row;
@@ -15712,7 +15812,8 @@ async function xsjMenuAction(kind) {
     deleteMessage(hit.idx);
   } else if (kind === "regen") {
     xsjStick = true;
-    try { await regenerate(); } catch (e) { console.warn("[xsj regen]", e); }
+    const g = xsjCurGroup();
+    try { if (g) await xsjGroupRegen(g, hit.m.id); else await regenerate(); } catch (e) { console.warn("[xsj regen]", e); }
   }
 }
 function xsjShowVoice(row) {
@@ -15823,6 +15924,7 @@ function xsjInit() {
     const giM = t.closest && t.closest("[data-xsj-gi-m]");
     if (giM) { if (xsjGiRemove) xsjGroupRemoveMember(giM.dataset.xsjGiM); else xsjOpenCard(giM.dataset.xsjGiM, "ginfo"); return; }
     if (act === "gi-clear") { xsjGroupClear(); return; }
+    if (act === "gi-model") { const c = xsjGroupInfoConv(); if (c) xsjMpOpen("group", c.id); return; }   // 1.0.132
     if (act === "gi-quit") { xsjGroupQuit(); return; }
     const atRow = t.closest && t.closest("[data-xsj-at]");
     if (atRow) { xsjAtPick(atRow.dataset.xsjAt); return; }
@@ -16060,6 +16162,16 @@ function xsjApplyRoute(phone) {
   if (route.model) phone.model = route.model;
   return route;
 }
+/** 1.0.132 小手机私聊（不是群）请求期间挡住同渠道后台；别的对话 → null。 */
+function xsjChanHoldFor(conv) {
+  if (!conv || typeof isPhoneConversation !== "function" || !isPhoneConversation(conv) || xsjIsGroup(conv)) return null;
+  try { return xsjChanHold(xsjChanKey(xsjRequestRoute(conv))); } catch (_) { return null; }
+}
+/** 1.0.132 小手机里一条回复失败：原因（给她看）+ 是不是限流（群聊自动重试用）。 */
+function xsjNoteFail(conv, msg, e) {
+  if (!msg || !conv || typeof isPhoneConversation !== "function" || !isPhoneConversation(conv)) return;
+  try { msg.xsjErr = xsjMoErrText(e); msg.xsjRl = xsjIsRateLimit(e); } catch (_) {}
+}
 function xsjRequestRoute(conv) {
   const profile = conversationProvider(conv);
   return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
@@ -16087,9 +16199,14 @@ function xsjFillRouteControls() {
 }
 function xsjModelName(id) { try { return id ? (typeof getModelDisplayLabel === "function" && getModelDisplayLabel(id)) || id : ""; } catch (_) { return id || ""; } }
 // ----- 1.0.121 模型选择页：一级 = 跟主聊天 / 服务列表；二级 = 这个服务的模型（搜索、✓、右上角刷新） -----
-const xsjMp = { kind: "chat", pid: null, q: "", busy: false };
+const xsjMp = { kind: "chat", pid: null, q: "", busy: false, convId: "" };
 function xsjMpCurrent() {
   if (xsjMp.kind === "image") return { pid: auxProviderProfile("image")?.id || "", model: settings.imageModel || "", follow: false };
+  if (xsjMp.kind === "group") {   // 1.0.132 群聊模型
+    const conv = conversations.find(c => c && c.id === xsjMp.convId && xsjIsGroup(c));
+    const pick = xsjGroupPick(conv, settings.providers);
+    return pick ? { pid: pick.providerId, model: String((conv.xsjGroup.route && conv.xsjGroup.route.model) || ""), follow: false } : { pid: "", model: "", follow: true };
+  }
   if (xsjMp.kind === "moments") {   // 1.0.130
     const pick = xsjMomentsPick(settings, settings.providers);
     return pick ? { pid: pick.providerId, model: String(settings.xsjMoModel || ""), follow: false } : { pid: "", model: "", follow: true };
@@ -16098,13 +16215,13 @@ function xsjMpCurrent() {
   const r = phone && phone.xsjRoute && providerById(phone.xsjRoute.providerId) ? phone.xsjRoute : null;
   return r ? { pid: r.providerId, model: r.model || "", follow: false } : { pid: "", model: "", follow: true };
 }
-function xsjMpOpen(kind) {
-  xsjMp.kind = kind === "image" || kind === "moments" ? kind : "chat"; xsjMp.pid = null; xsjMp.q = "";
+function xsjMpOpen(kind, convId) {
+  xsjMp.kind = kind === "image" || kind === "moments" || kind === "group" ? kind : "chat"; xsjMp.pid = null; xsjMp.q = ""; xsjMp.convId = kind === "group" ? String(convId || "") : "";
   const pg = xsjEl("xsj-mpick"); if (!pg) return;
   pg.hidden = false;
   xsjMpRender();
 }
-function xsjMpClose() { const pg = xsjEl("xsj-mpick"); if (pg) pg.hidden = true; xsjFillRouteControls(); }
+function xsjMpClose() { const pg = xsjEl("xsj-mpick"); if (pg) pg.hidden = true; xsjFillRouteControls(); if (xsjMp.kind === "group" && xsjEl("xsj-ginfo") && !xsjEl("xsj-ginfo").hidden) xsjGroupInfoRender(); }
 const XSJ_CHECK = `<svg class="xsj-ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
 function xsjMpRow(attrs, label, val, on, chev) {
   return `<button type="button" class="xsj-cell xsj-c-row xsj-mp-row xsj-tap" ${attrs}><span>${xsjEsc(label)}</span>${val ? `<small class="xsj-val">${xsjEsc(val)}</small>` : ""}${on ? XSJ_CHECK : chev ? "<em>›</em>" : ""}</button>`;
@@ -16115,11 +16232,12 @@ function xsjMpRender() {
   const cur = xsjMpCurrent(), image = xsjMp.kind === "image";
   const providers = groupedProviders(settings.providers || []).flatMap(g => g.items);
   if (xsjMp.pid === null) {
-    const moments = xsjMp.kind === "moments";
-    if (title) title.textContent = image ? "朋友圈配图" : moments ? "朋友圈专用模型" : "模型";
+    const moments = xsjMp.kind === "moments", groupK = xsjMp.kind === "group";
+    if (title) title.textContent = image ? "朋友圈配图" : moments ? "朋友圈专用模型" : groupK ? "群聊模型" : "模型";
     if (ref) ref.hidden = true;
     let html = "";
-    if (moments) html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "不单独设（跟各好友）", "", cur.follow, false)}</div>`;
+    if (groupK) html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "跟各成员", "", cur.follow, false)}</div>`;
+    else if (moments) html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "不单独设（跟各好友）", "", cur.follow, false)}</div>`;
     else if (!image) {
       const main = (() => { try { const r = xsjRouteFor(xsjCardRoleId || settings.activeRoleId); return r && cur.follow ? xsjModelName(r.model) : ""; } catch (_) { return ""; } })();
       html += `<div class="xsj-cells">${xsjMpRow('data-xsj-mpr="follow"', "跟主聊天", main, cur.follow, false)}</div>`;
@@ -16129,7 +16247,7 @@ function xsjMpRender() {
     html += `<div class="xsj-mp-h">服务</div><div class="xsj-cells">` + (providers.length ? providers.map(pr =>
       xsjMpRow(`data-xsj-mpr="prov" data-pid="${xsjEsc(pr.id)}"`, pr.name || "接口", !cur.follow && cur.pid === pr.id ? (xsjModelName(cur.model) || "默认模型") : "", false, true)).join("")
       : `<div class="xsj-cell xsj-mp-empty">还没有服务，去 设置 → 模型与服务 添加</div>`) + `</div>`;
-    html += `<p class="xsj-sheet-note xsj-card-note">${moments ? "选了以后，所有好友发朋友圈、回你的评论、互相评论都用这个模型；私聊还是各自名片里的模型。不选 = 跟各好友。" : image ? "和 设置 → 模型与服务 → 文生图 是同一份；没配或生成失败就只发文字。" : "跟主聊天 = 和这个角色的主聊天用同一个模型。选了服务和模型，就只有这个好友在小手机里用它。"}</p>`;
+    html += `<p class="xsj-sheet-note xsj-card-note">${groupK ? "选了以后，这个群里所有成员都用这个模型回；跟各成员 = 各自名片里的模型（没选就跟主聊天）。朋友圈专用模型只管朋友圈，不影响群聊。" : moments ? "选了以后，所有好友发朋友圈、回你的评论、互相评论都用这个模型；私聊还是各自名片里的模型。不选 = 跟各好友。" : image ? "和 设置 → 模型与服务 → 文生图 是同一份；没配或生成失败就只发文字。" : "跟主聊天 = 和这个角色的主聊天用同一个模型。选了服务和模型，就只有这个好友在小手机里用它。"}</p>`;
     body.innerHTML = html;
     return;
   }
@@ -16155,6 +16273,7 @@ function xsjMpPick(el) {
   const kind = el.dataset.xsjMpr;
   if (kind === "follow") {
     if (xsjMp.kind === "moments") { settings.xsjMoProviderId = ""; settings.xsjMoModel = ""; saveSettings(); showToast("朋友圈：跟各好友的模型"); }   // 1.0.130
+    else if (xsjMp.kind === "group") xsjSetGroupRoute(xsjMp.convId, "", "");   // 1.0.132
     else xsjSetRoute("", "");
     xsjMpClose(); return;
   }
@@ -16173,8 +16292,19 @@ function xsjMpPick(el) {
     saveSettings();
     const pick = xsjMomentsPick(settings, settings.providers);
     showToast("朋友圈专用：" + xsjRouteLabel(providerById(xsjMp.pid)?.name || "", xsjModelName(pick ? pick.model : model), false));
+  } else if (xsjMp.kind === "group") {   // 1.0.132 群聊模型
+    if (!xsjMp.pid) return;
+    xsjSetGroupRoute(xsjMp.convId, xsjMp.pid, model.trim());
   } else xsjSetRoute(xsjMp.pid, model);
   xsjMpClose();
+}
+/** 1.0.132 群聊模型：存在群对话 conv.xsjGroup.route；空 = 跟各成员。 */
+function xsjSetGroupRoute(convId, providerId, model) {
+  const conv = conversations.find(c => c && c.id === convId && xsjIsGroup(c)); if (!conv) return;
+  if (providerId) conv.xsjGroup.route = { providerId, model: model || "" }; else delete conv.xsjGroup.route;
+  conv.updatedAt = Date.now(); saveConversations();
+  const pick = xsjGroupPick(conv, settings.providers);
+  showToast(pick ? "群聊模型：" + xsjRouteLabel(providerById(pick.providerId)?.name || "", xsjModelName(pick.model), false) : "群聊：跟各成员的模型");
 }
 async function xsjMpRefresh() {
   const profile = xsjMp.pid ? providerById(xsjMp.pid) : null;
@@ -16304,6 +16434,11 @@ function xsjMoRouteFor(roleId) {
 /** 1.0.131 朋友圈所有一次性请求都走这里：max_tokens 至少 XSJ_MO_MIN_TOKENS（思考模型 200 会被想完 → 正文空 → 以前静悄悄没了），
  *  去掉 <think>，还是空就用更大的预算再试一次；仍然空 → 抛「没回出内容」（上层 toast 原因）。 */
 function xsjMoComplete(route, temperature) {
+  const once = xsjMoCompleteOnce(route, temperature);
+  // 1.0.132 同渠道排队（后台）、限流冷却后自动重试
+  return (s, u, n) => typeof xsjChanRun === "function" ? xsjChanRun(xsjChanKey(route), () => once(s, u, n), "bg") : once(s, u, n);
+}
+function xsjMoCompleteOnce(route, temperature) {
   return async (s, u, n) => {
     let out = "";
     try { out = xsjMoStripThink(await completeOnce(s, u, Math.max(Number(n) || 0, XSJ_MO_MIN_TOKENS), route, { temperature })); }
@@ -17834,11 +17969,98 @@ function xsjGroupApplyRoute(conv, roleId) {
   const phone = phoneConvFor(roleId, false);
   const main = xsjIsStory(xsjRoleById(roleId)) ? xsjStoryMainConv()
     : conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === roleId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
-  // 没选模型、也没有主聊天的成员：跟进小手机前那条主聊天（不能沿用上一个成员的线路）
-  const r = xsjPhoneRoute(phone || {}, main || xsjStoryMainConv(), settings.providers);
-  const prof = (r && r.providerId && providerById(r.providerId)) || (settings.providers || [])[0] || null;
-  if (prof) { conv.providerId = prof.id; conv.model = (r && r.providerId === prof.id && r.model) || prof.model || ""; }
+  // 1.0.132 群聊模型（•••）→ 名片 → TA 主聊天 → 进小手机前那条主聊天（不能沿用上一个成员的线路）；朋友圈专用模型不参与
+  const r = xsjMemberRoute(phone || {}, main, xsjStoryMainConv(), settings.providers, xsjGroupPick(conv, settings.providers));
+  const prof = (r && providerById(r.providerId)) || null;
+  if (prof) { conv.providerId = prof.id; conv.model = r.model || prof.model || ""; }
   try { activateConversationRuntime(conv); } catch (_) {}
+  return r;
+}
+/** 1.0.132 群聊信息里给她看：某个成员现在实际走哪条线路（不改任何东西）。 */
+function xsjGroupRouteLabel(conv, roleId) {
+  const phone = phoneConvFor(roleId, false);
+  const main = xsjIsStory(xsjRoleById(roleId)) ? xsjStoryMainConv()
+    : conversations.filter(c => c && !c.phone && !isRoleplayConversation(c) && (c.roleId || "") === roleId).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+  const r = xsjMemberRoute(phone || {}, main, xsjStoryMainConv(), settings.providers, xsjGroupPick(conv, settings.providers));
+  if (!r) return "没有可用渠道";
+  const from = ({ group: "群聊模型", card: "名片", main: "主聊天", entry: "主聊天", first: "第一个渠道" })[r.source] || "";
+  return (providerById(r.providerId)?.name || "接口") + " · " + (xsjModelName(r.model) || "默认模型") + (from ? "（" + from + "）" : "");
+}
+/** 1.0.132 群里一个成员说一次：同渠道排队（前台优先）、限流冷却 20s→40s 自动重试，最后还失败就在气泡/toast 里写原因。 */
+async function xsjGroupSpeak(conv, run, id, o) {
+  xsjUseRole(id);
+  xsjGroupApplyRoute(conv, id);
+  const name = xsjRoleName(id);
+  const route = xsjRequestRoute(conv), key = xsjChanKey(route);
+  let ok = false, mine = [], failed = null, outcome = "";
+  for (let attempt = 0; ; attempt++) {
+    const release = await xsjChanAcquire(key, "fg");
+    if (run.cancelled || currentId !== run.conversationId || chatNavigationRevision !== run.revision) { release(); break; }
+    xsjUseRole(id); xsjGroupApplyRoute(conv, id);   // 排队时别的成员 / 朋友圈可能换过当前角色
+    const turn = { convId: conv.id, roleId: id, name, mode: o.mode, banter: !!o.banter, said: o.said || [], allowSkip: !!o.allowSkip, others: o.others || [], group: o.group, outcome: "" };
+    xsjGroupTurn = turn;
+    xsjSyncTyping();
+    const before = new Set(conv.messages);
+    try { ok = await generateSingleReply(); } finally { xsjGroupTurn = null; release(); }
+    outcome = turn.outcome;
+    const fresh = (conv.messages || []).filter(m => m && !before.has(m) && m.role === "assistant" && m.xsjFrom === id);
+    mine = fresh.filter(m => m.responseState !== "error" && m.responseState !== "stopped");
+    failed = fresh.find(m => m.responseState === "error") || null;
+    if (mine.length || !failed || !failed.xsjRl || attempt >= XSJ_CHAN_BACKOFF.length || run.cancelled) break;
+    const wait = XSJ_CHAN_BACKOFF[attempt];
+    xsjChanCool(key, wait);
+    const at = conv.messages.indexOf(failed); if (at >= 0) conv.messages.splice(at, 1);
+    saveConversations(); xsjScheduleRender();
+    showToast(name + " 被渠道限流了，" + Math.round(wait / 1000) + " 秒后自动重试（第 " + (attempt + 1) + " 次）", 3600);
+  }
+  if (!mine.length && failed) {
+    const label = (providerById(conv.providerId)?.name || "接口") + " · " + (xsjModelName(conv.model) || "默认模型");
+    failed.xsjErrRoute = label;
+    saveConversations(); xsjScheduleRender();
+    showToast(name + " 没回上（" + label + "）：" + (failed.xsjErr || "接口出错"), 5200);
+  }
+  return { ok, mine, failed, outcome, name };
+}
+/** 1.0.132 长按群里某个成员失败的 / 最后一轮的那条 → 只让 TA 重新说一次。 */
+async function xsjGroupRegen(conv, mid) {
+  if (!conv || (typeof replyBusyNow === "function" && replyBusyNow()) || roleplayGroupRun || abortController) return false;
+  const list = conv.messages || [];
+  const at = list.findIndex(m => m && m.id === mid);
+  const m = at >= 0 ? list[at] : null;
+  if (!m || m.role !== "assistant" || !m.xsjFrom) return false;
+  const id = m.xsjFrom;
+  if (!xsjGroupMemberIds(conv, settings.roles).includes(id)) { showToast("TA 已经不在群里了"); return false; }
+  let end = at + 1;
+  while (end < list.length && list[end] && list[end].role === "assistant" && list[end].xsjFrom === id) end++;
+  const removed = list.slice(at, end);
+  invalidateDerivedForRemovedMessages(removed, "xsj-group-regen");
+  list.splice(at, end - at);
+  saveConversations(); xsjNodes.clear(); xsjScheduleRender();
+  let lastUser = -1; for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].role === "user" && !list[i]._summary) { lastUser = i; break; }
+  const said = [];
+  list.slice(lastUser + 1).forEach(x => { if (x && x.role === "assistant" && x.xsjFrom && x.xsjFrom !== id && x.responseState !== "error") said.push({ name: xsjRoleName(x.xsjFrom), text: xsjLineText(x).slice(0, 240) }); });
+  const speakers = xsjGroupSpeakers(conv);
+  const run = { conversationId: conv.id, revision: chatNavigationRevision, cancelled: false, xsjGroup: true, calls: 1 };
+  roleplayGroupRun = run;
+  let res = null;
+  try {
+    res = await xsjGroupSpeak(conv, run, id, { mode: "natural", banter: false, said, allowSkip: false, others: speakers.filter(s => s.id !== id).map(s => s.name), group: xsjGroupNameFor(conv) });
+  } finally {
+    if (roleplayGroupRun === run) roleplayGroupRun = null;
+    xsjGroupTurn = null;
+    setSending(false);
+    xsjSyncTyping();
+  }
+  const wasFailed = removed.every(x => x.responseState === "error" || x.responseState === "stopped");
+  if (!res || !res.mine.length) {   // 没说出来：原来是好好的回复 → 放回去；原来就是失败的 → 留新的失败气泡（带这次的原因），可以再长按
+    if (wasFailed && res && res.failed) return false;
+    if (res && res.failed) { const k = list.indexOf(res.failed); if (k >= 0) list.splice(k, 1); }
+    list.splice(Math.min(at, list.length), 0, ...removed);
+    saveConversations(); xsjNodes.clear(); xsjScheduleRender();
+    return false;
+  }
+  conv.updatedAt = Date.now(); saveConversations(); xsjScheduleRender();
+  return true;
 }
 /** generateReply 里：群聊这一轮，按计划一个一个请（从不并发），每轮最多 XSJ_GROUP_CALLS 次。 */
 async function xsjGroupReply(conv) {
@@ -17856,19 +18078,11 @@ async function xsjGroupReply(conv) {
       if (run.cancelled || currentId !== run.conversationId || chatNavigationRevision !== run.revision) break;
       const id = plan.order[i], sp = speakers.find(s => s.id === id);
       if (!sp) continue;
-      xsjUseRole(id);
-      xsjGroupApplyRoute(conv, id);
-      const turn = { convId: conv.id, roleId: id, name: xsjRoleName(id), mode: plan.mode, banter: plan.banter && i === plan.order.length - 1,
-        said: said.slice(), allowSkip: plan.mode !== "mention" && i > 0, others: speakers.filter(s => s.id !== id).map(s => s.name), group, outcome: "" };
-      xsjGroupTurn = turn;
       run.calls++;
-      xsjSyncTyping();
-      const before = new Set(conv.messages);
-      let ok = false;
-      try { ok = await generateSingleReply(); } finally { xsjGroupTurn = null; }
-      const mine = (conv.messages || []).filter(m => m && !before.has(m) && m.role === "assistant" && m.xsjFrom === id && m.responseState !== "error" && m.responseState !== "stopped");
-      if (mine.length) said.push({ name: turn.name, text: mine.map(m => xsjLineText(m)).filter(Boolean).join(" / ").slice(0, 240) });
-      else if (turn.outcome !== "skip" && !ok) break;   // 出错 / 被打断：后面的人不接着请
+      const res = await xsjGroupSpeak(conv, run, id, { mode: plan.mode, banter: plan.banter && i === plan.order.length - 1,
+        said: said.slice(), allowSkip: plan.mode !== "mention" && i > 0, others: speakers.filter(s => s.id !== id).map(s => s.name), group });
+      if (res.mine.length) said.push({ name: res.name, text: res.mine.map(m => xsjLineText(m)).filter(Boolean).join(" / ").slice(0, 240) });
+      else if (res.outcome !== "skip" && !res.ok) break;   // 出错 / 被打断：后面的人不接着请
       xsjScheduleRender();
     }
   } finally {
@@ -17991,9 +18205,13 @@ function xsjGroupInfoRender() {
     + `<button type="button" class="xsj-gi-m xsj-gi-op xsj-tap" data-xsj="gi-add" aria-label="添加成员"><span class="xsj-av">＋</span><small></small></button>`
     + (ids.length > 2 ? `<button type="button" class="xsj-gi-m xsj-gi-op xsj-tap${xsjGiRemove ? " on" : ""}" data-xsj="gi-remove" aria-label="移出成员"><span class="xsj-av">－</span><small></small></button>` : "") + `</div>`
     + `<div class="xsj-cells"><label class="xsj-cell xsj-gp-name"><span>群聊名称</span><input id="xsj-gi-name" maxlength="30" autocomplete="off" placeholder="${xsjEsc(xsjGroupDefaultName(ids.map(xsjRoleName)))}" value="${xsjEsc(conv.xsjGroup.name || "")}"></label></div>`
+    + (() => { const gp = xsjGroupPick(conv, settings.providers);   // 1.0.132 群聊模型
+      const val = gp ? (providerById(gp.providerId)?.name || "接口") + " · " + (xsjModelName(gp.model) || "默认模型") : "跟各成员";
+      return `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="gi-model"><span>群聊模型</span><small class="xsj-val">${xsjEsc(val)}</small><em>›</em></button></div>`
+        + `<p class="xsj-sheet-note xsj-gi-routes">${ids.map(id => xsjEsc(xsjRoleName(id)) + "：" + xsjEsc(xsjGroupRouteLabel(conv, id))).join("<br>")}</p>`; })()
     + `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="gi-clear"><span>清空聊天记录</span></button></div>`
     + `<button type="button" class="xsj-card-del xsj-tap" data-xsj="gi-quit">删除并退出</button>`
-    + `<p class="xsj-sheet-note">群里每个人用自己的人设、记忆和名片里的模型。她发一句，通常 1–2 个人回，偶尔有人接别人的话；@ 谁就只有谁回。群里不能视频通话。</p>`;
+    + `<p class="xsj-sheet-note">群里每个人用自己的人设和记忆；模型按「群聊模型」，选「跟各成员」就用各自名片里的（没选就跟主聊天）。她发一句，通常 1–2 个人回，偶尔有人接别人的话；@ 谁就只有谁回。群里不能视频通话。</p>`;
 }
 function xsjGroupInfoConv() { const page = xsjEl("xsj-ginfo"); return conversations.find(c => c && c.id === (page && page.dataset.conv) && xsjIsGroup(c)) || null; }
 function xsjGroupRename(value) {
@@ -26769,7 +26987,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.131";
+const APP_VERSION = "1.0.132";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -28477,6 +28695,8 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   };
 
   let replied = false, replyAborted = false;
+  // 1.0.132 小手机私聊：她这条不排队，但请求期间同渠道的朋友圈后台先等
+  const xsjChanRelease = typeof xsjChanHoldFor === "function" ? xsjChanHoldFor(replyConv) : null;
   try {
     // Active-tool loop: if the model writes [搜索:X] (old chats), [联网:X] (web),
     // or [相册:X] (the active role's private album), run it, feed the
@@ -28714,6 +28934,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       const emptyTrace = startMessageTrace(assistantMsg, "thinking", "模型没有返回可显示的正文");
       finishMessageTrace(assistantMsg, emptyTrace.id, "error", "空回复");
       assistantMsg.responseState = "error";
+      if (typeof xsjNoteFail === "function") xsjNoteFail(replyConv, assistantMsg, new Error("没回出内容"));
       bubble.innerHTML = bubbleHtml("assistant", "", "", false,
         assistantMsg.traces, assistantMsg.responseState, assistantMsg);
       showError("模型返回了空回复。可能原因：thinking 模型不支持图片输入、temperature 设置有冲突，或接口限制。请打开浏览器控制台查看详细错误。");
@@ -28916,12 +29137,14 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       if (!(assistantMsg.traces || []).length) startMessageTrace(assistantMsg, "thinking", "");
       finishRunningTraces(assistantMsg, "error", "接口连接中断，可重新生成");
       assistantMsg.responseState = "error";
+      if (typeof xsjNoteFail === "function") xsjNoteFail(replyConv, assistantMsg, e);   // 1.0.132 小手机：失败原因记在这条上
       bubble.innerHTML = bubbleHtml("assistant", assistantMsg.content, assistantMsg.reasoning, false,
         assistantMsg.traces, assistantMsg.responseState, assistantMsg);
       showError(e.message || String(e));
       showToast("❌ " + (e.message || String(e)).slice(0, 80), 5000);
     }
   } finally {
+    if (xsjChanRelease) xsjChanRelease();
     // A queued streaming frame must never overwrite a completed/stopped reply.
     if (paintFrame !== null) cancelAnimationFrame(paintFrame);
     replyAborted = !!(abortController && abortController.signal && abortController.signal.aborted);
