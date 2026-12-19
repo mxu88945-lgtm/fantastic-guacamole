@@ -9,8 +9,8 @@
 - 找回范围（她这次）：没被盖掉的 `xsj-moments` / 孤立对话键会在 1.0.129 启动后自动回来；这次丢的 5 个好友是 1.0.129 之前加的、没有快照，角色本身补不回来（她重新加一次就行，剧情里的人还在）；若 `xsj-moments` 已经被盖掉，旧动态没有备份、找不回。
 - 朋友圈好友互评放开：`XSJ_PEER_GAP_MS` 3 小时 → 20 分钟（两轮之间），`XSJ_PEER_DAY_MAX` 4 → 24 次请求/天，`XSJ_PEER_POST_MS` 24 → 48 小时，新增每轮 ≤3 次（`XSJ_PEER_RUN_MAX`）、每条好友之间 ≤5 句、两人之间 ≤3 句。`xsjPickPeer` 改成一步一步规划：先接话（最后一句是 X 对好友 Y 说的 → Y 回，第一次 80%、第二次 50%），再补评论到 1～2 个好友，新来的约 1/3 直接回别的好友的评论；试过的步记在 `post.peerTried` 不再试。`xsjPeerThread(maxReq)` 一轮一个接一个；`xsjPeerStep` 发一条（回评论走 `xsjReplyComment` + `peer:true` 提示）。触发：进朋友圈、进小手机、`onAppActive`（`xsjPeerAuto`），不需要开着朋友圈，切后台停，没有后台运行。点赞仍不调模型。
 - 好友申请 JSON：她截图微信列表里显示 `{"accept":true,"reply":"通过了…`。模型回的 JSON 被截断（没收尾 `}`），旧 `xsjParseFriendReply` 正则对不上就把整段原文当回复。现在：代码块/截断/前后多话都能取出 accept 和 reply（`xsjJsonField`），看起来像 JSON 就绝不原样用；max tokens 300 → 600。`xsjRepairFriendJson` 在 loadState 里把已存的这种首句（只小手机对话 + role.xsjReq.reply）换成 reply。
-- 表情：截图里「（发了一个表情：哼）」是文字气泡。原因：历史里表情给模型看的是这句话，他照抄回来，`splitReply` 只认 `[表情:x]`。现在 `STICKER_NOTE_RE` 也拆成表情；已经存下的整条这种文字在 `xsjBodyHtml` 显示时换成表情（不改存储）；`xsjPickSticker`：她收藏同名/相近 → 内置 Noto 相近（「哼」= 1f624）→ 她收藏里按名字固定挑一张 → 内置固定挑一张 → 都没有才小文字表情。提示词注明只能写 `[表情:…]`。
-- 回归：新增 scripts/data-loss-129-regression.mjs（26 项，含 vm 模拟读失败→加好友→convIds 不丢不删）；xsj-home 扩到 95 项（互评模拟 40 条动态不死循环、截断 JSON、表情）。100 个回归文件全过。未真机验证。
+- 表情：截图里「（发了一个表情：哼）」是文字气泡。原因：历史里表情给模型看的是这句话，他照抄回来，`splitReply` 只认 `[表情:x]`。现在 `STICKER_NOTE_RE` 也拆成表情；已经存下的整条这种文字在 `xsjBodyHtml` 显示时换成表情、微信列表预览显示 [动画表情]（不改存储）；`xsjPickSticker`：她收藏同名/相近 → 内置 Noto 相近（「哼」= 1f624）→ 她收藏里按名字固定挑一张 → 内置固定挑一张 → 都没有才小文字表情。提示词注明只能写 `[表情:…]`。
+- 回归：新增 scripts/data-loss-129-regression.mjs（26 项，含 vm 模拟读失败→加好友→convIds 不丢不删）；xsj-home 扩到 96 项（互评模拟 40 条动态不死循环、截断 JSON、表情）。100 个回归文件全过。未真机验证。
 
 ## 2026-12-19｜启动恢复续：默认「新角色」写回主份时也要从备份换回真角色（1.0.128，sw v529）
 - 起因：1.0.127 上线后她重开仍是「新角色」，但对话都在（设置页 since 日期、对话模型都在）、主题/人设/记忆全是默认——即设置整份是默认值、对话正常加载。最可能的链：1.0.126 启动卡在读 IndexedDB 时，内存里是默认设置，期间任何一次 saveSettings 都会把默认设置（单个种下的「新角色」+ 默认「接口 1」）写回 localStorage 并摘掉 overflow 标记；1.0.127 读到这份时 `storedSettingsUsable` 因 roles 非空误判可用，跳过备份恢复。真设置还在 IndexedDB `settingsOverflow` / `settingsBeforeRoleDedupe` 里，没被动过。

@@ -14672,6 +14672,7 @@ function xsjPreview(m) {
   let t = xsjLineText(m);
   if (m.role === "assistant" && /^（语音）/.test(t)) t = "[语音]";
   t = t.replace(/[\[【]\s*表情\s*[:：][^\]】]*[\]】]/g, "[动画表情]");
+  t = t.replace(/[（(]\s*发了?\s*(?:一\s*)?个?\s*(?:动画)?(?:表情包?|贴纸)\s*[:：][^）)\n]{0,20}[）)]/g, "[动画表情]");   // 1.0.129 他照抄的「（发了一个表情：哼）」
   return t;
 }
 function xsjLastShowable(conv) {

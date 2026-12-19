@@ -231,6 +231,7 @@ ok(/xsjOpenChat\(role\.id\)\) xsjTab = "chats"/.test(fn('xsjCardGo')), '名片�
   const r1 = run(ctx, 'JSON.stringify(xsjPickSticker("宇宙无敌离谱", favs, XSJ_NOTO))')
   ok(JSON.parse(r1).favId && r1 === run(ctx, 'JSON.stringify(xsjPickSticker("宇宙无敌离谱", favs, XSJ_NOTO))'), 'no match → one of her stickers (stable): ' + r1)
   ok(run(ctx, 'xsjPickSticker("宇宙无敌离谱", [], XSJ_NOTO).noto') && run(ctx, 'xsjPickSticker("宇宙无敌离谱", [], []).small') === true, 'no favs → built-in; nothing at all → small text emoji')
+  ok(run(ctx, 'xsjPreview({ role: "assistant", content: "（发了一个表情：哼）" })') === '[动画表情]', 'chat list preview shows [动画表情]')
   ok(fn('xsjBodyHtml').includes('stickerNoteName(m.content)'), 'old stored text-bubble stickers render as stickers')
   ok(fn('xsjResolveFavSticker').includes('xsjPickSticker('), 'resolver uses the fallback chain')
 }
