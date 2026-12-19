@@ -1,5 +1,17 @@
 # CLAUDE.md
 
+## 2026-12-19｜数据丢失修复：读失败不再当「没有」（1.0.129，sw v530）+ 朋友圈互评放开 + 好友申请 JSON + 表情
+- 起因：她加了霍烬/周竞尧/陆屿/顾荒/顾墨 5 个好友，划掉 App 重开，新好友全没了、只剩顾祁砚和谢聿衡，朋友圈旧动态也没了。未真机复现，原因是推断：启动时 IndexedDB 读失败/超时（1.0.127 几十路并行读 + 超时就 `dropAppDb` 会把别的读一起打断，再触发 20 秒熔断），好几处把「读失败」当成「没有数据」：
+  1. `loadSplitConversations` 读不出的对话直接丢掉，下次 convIds 改写就把它们挤出去（键还在 IDB，成孤儿）；整份读不出 → 本机像空的 → `pullCloud` 判 `!hasLocal` 用云端旧那份整份覆盖（云端还没推到新好友，visibilitychange 会取消 20 秒推送），再 `saveSettings` 写回本机。
+  2. `xsjMomentsEnsure` 读 `xsj-moments` 失败被吞成空列表、`loaded=true`，下次自动发帖/评论保存就把旧动态全盖掉。收藏表情 `xsj-favstk`、收藏消息 `xsj-favmsg` 同理。
+  3. overflow 标记在但 `settingsOverflow` 读失败 → 用的是当时写不进去的旧 localStorage 那份，之后再写回去盖掉好的整份。
+- 修复：`loadSplitConversations` 限 4 路并发，读失败的 id 进 `convMissingIds`：`queueConversationWrite` 存 convIds 时保留（`convIdsToStore`）、绝不删它们的键；启动 6 秒后 `convRecoverMissing` 重读 + `dbKeys()` 扫孤立 `conv:<id>` 键，只加不覆盖不删（最多重试 5 次）。`localDataIncomplete()`（settings/conversations 读失败或还有没读出的对话）时 `pullCloud` 不读云、`schedulePush`/`pushCloudNow` 不推。`pullCloud` 真拉的时候 `cloudMergeRoles` / `cloudMergeConversations`：本机独有的角色、对话（同 id 本机更新的）留着。overflow 读失败 → `settingsLoadFailed`（只读保护）。朋友圈 `xsjMo.loadOk` 只有读成功才为真，`xsjMomentsSave` / `xsjMomentsAuto` 之前停手，读失败期间新生成的按 id 并回去（`xsjMoMergePosts`）；收藏表情/消息同样。好友通过时 TA 的小手机对话里存一份 `xsjRoleSnap`（去掉 data: 图），设置里丢了这个好友就从快照补回（`xsjRestoreSnapRoles`，删掉的好友记在 `settings.xsjDeletedRoleIds` 不补）。
+- 找回范围（她这次）：没被盖掉的 `xsj-moments` / 孤立对话键会在 1.0.129 启动后自动回来；这次丢的 5 个好友是 1.0.129 之前加的、没有快照，角色本身补不回来（她重新加一次就行，剧情里的人还在）；若 `xsj-moments` 已经被盖掉，旧动态没有备份、找不回。
+- 朋友圈好友互评放开：`XSJ_PEER_GAP_MS` 3 小时 → 20 分钟（两轮之间），`XSJ_PEER_DAY_MAX` 4 → 24 次请求/天，`XSJ_PEER_POST_MS` 24 → 48 小时，新增每轮 ≤3 次（`XSJ_PEER_RUN_MAX`）、每条好友之间 ≤5 句、两人之间 ≤3 句。`xsjPickPeer` 改成一步一步规划：先接话（最后一句是 X 对好友 Y 说的 → Y 回，第一次 80%、第二次 50%），再补评论到 1～2 个好友，新来的约 1/3 直接回别的好友的评论；试过的步记在 `post.peerTried` 不再试。`xsjPeerThread(maxReq)` 一轮一个接一个；`xsjPeerStep` 发一条（回评论走 `xsjReplyComment` + `peer:true` 提示）。触发：进朋友圈、进小手机、`onAppActive`（`xsjPeerAuto`），不需要开着朋友圈，切后台停，没有后台运行。点赞仍不调模型。
+- 好友申请 JSON：她截图微信列表里显示 `{"accept":true,"reply":"通过了…`。模型回的 JSON 被截断（没收尾 `}`），旧 `xsjParseFriendReply` 正则对不上就把整段原文当回复。现在：代码块/截断/前后多话都能取出 accept 和 reply（`xsjJsonField`），看起来像 JSON 就绝不原样用；max tokens 300 → 600。`xsjRepairFriendJson` 在 loadState 里把已存的这种首句（只小手机对话 + role.xsjReq.reply）换成 reply。
+- 表情：截图里「（发了一个表情：哼）」是文字气泡。原因：历史里表情给模型看的是这句话，他照抄回来，`splitReply` 只认 `[表情:x]`。现在 `STICKER_NOTE_RE` 也拆成表情；已经存下的整条这种文字在 `xsjBodyHtml` 显示时换成表情（不改存储）；`xsjPickSticker`：她收藏同名/相近 → 内置 Noto 相近（「哼」= 1f624）→ 她收藏里按名字固定挑一张 → 内置固定挑一张 → 都没有才小文字表情。提示词注明只能写 `[表情:…]`。
+- 回归：新增 scripts/data-loss-129-regression.mjs（26 项，含 vm 模拟读失败→加好友→convIds 不丢不删）；xsj-home 扩到 95 项（互评模拟 40 条动态不死循环、截断 JSON、表情）。100 个回归文件全过。未真机验证。
+
 ## 2026-12-19｜启动恢复续：默认「新角色」写回主份时也要从备份换回真角色（1.0.128，sw v529）
 - 起因：1.0.127 上线后她重开仍是「新角色」，但对话都在（设置页 since 日期、对话模型都在）、主题/人设/记忆全是默认——即设置整份是默认值、对话正常加载。最可能的链：1.0.126 启动卡在读 IndexedDB 时，内存里是默认设置，期间任何一次 saveSettings 都会把默认设置（单个种下的「新角色」+ 默认「接口 1」）写回 localStorage 并摘掉 overflow 标记；1.0.127 读到这份时 `storedSettingsUsable` 因 roles 非空误判可用，跳过备份恢复。真设置还在 IndexedDB `settingsOverflow` / `settingsBeforeRoleDedupe` 里，没被动过。
 - 修复：新增 `settingsHasRoleData(s)`（真名字/人设/记忆任一存在，未解析的 sblob 引用也算）；`storedSettingsUsable` 不再把默认角色/默认接口算可用。loadState 里主份不可用**或没有角色数据**都走恢复链，备份有真角色数据才换回来（`settingsRecoverMerge` 保留当前真配过的接口 Key）；新装机/真只有默认角色时备份不存在或同样没角色数据，不受影响。另加 `settingsBootDone`：启动没读完设置前 saveSettings 停手，杜绝默认值再被写回去。

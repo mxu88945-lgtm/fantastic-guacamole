@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.128"') && sw.includes('const CACHE = "role-chat-cache-v529"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.129"') && sw.includes('const CACHE = "role-chat-cache-v530"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 function makeCtx(extra = {}) {
@@ -72,6 +72,19 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
   r = run(ctx, 'xsjParseFriendReply("{\\"accept\\":false,\\"reply\\":\\"我们不熟\\"}")')
   ok(r.accept === false && r.reply === '我们不熟', 'decline JSON parsed')
   ok(run(ctx, 'xsjParseFriendReply("婉拒：抱歉").accept') === false && run(ctx, 'xsjParseFriendReply("好呀").accept') === true, 'plain-text fallback')
+  // 1.0.129 她截图里的：截断的 JSON（没有收尾）原样进了微信列表
+  r = run(ctx, 'xsjParseFriendReply(' + JSON.stringify('{"accept":true,"reply":"通过了，顾里那边的事我听说了') + ')')
+  ok(r.accept === true && r.reply === '通过了，顾里那边的事我听说了', 'truncated JSON → reply text: ' + JSON.stringify(r))
+  r = run(ctx, 'xsjParseFriendReply(' + JSON.stringify('好的。\n```json\n{"accept": false, "reply": "不熟，不加"}\n```\n以上') + ')')
+  ok(r.accept === false && r.reply === '不熟，不加', 'fenced JSON with extra text around')
+  r = run(ctx, 'xsjParseFriendReply(' + JSON.stringify('{"accept":true,"reply":"通过了。"} [记忆:x]}') + ')')
+  ok(r.accept === true && r.reply === '通过了。', 'extra braces after JSON')
+  ok(!/accept|[{}]/.test(run(ctx, 'xsjParseFriendReply(' + JSON.stringify('{"accept":true,') + ').reply')), 'never raw JSON as the reply')
+  run(ctx, `var rc = [{ phone: true, messages: [{ role: "user", content: "我是惟惟" }, { role: "assistant", content: ${JSON.stringify('{"accept":true,"reply":"通过了。找我')} }, { role: "assistant", content: "正常一句" }] }, { phone: false, messages: [{ role: "assistant", content: ${JSON.stringify('{"accept":true}')} }] }];
+    var rr = [{ id: "h", xsjReq: { status: "accepted", reply: ${JSON.stringify('{"accept":true,"reply":"通过了')} } }];`)
+  ok(run(ctx, 'xsjRepairFriendJson(rc, rr)') === 2 && run(ctx, 'rc[0].messages[1].content') === '通过了。找我' && run(ctx, 'rc[0].messages[2].content') === '正常一句' && run(ctx, 'rr[0].xsjReq.reply') === '通过了', 'stored JSON friend lines repaired on load (phone chats only)')
+  ok(run(ctx, 'rc[1].messages[0].content') === '{"accept":true}', 'main chat never touched')
+  ok(html.includes('xsjRepairFriendJson(conversations, settings.roles)'), 'repair runs in loadState')
   const calls = []
   ctx.fake = async (system, user) => { calls.push({ system, user }); return '{"accept":true,"reply":"嗯，通过了"}' }
   const out = await vm.runInContext('xsjAskFriend({ complete: fake, persona: "你是陆既明。", names: { she: "惟惟", he: "陆既明" }, text: "我是惟惟", now: Date.UTC(2026, 11, 17, 8) })', ctx)
@@ -91,11 +104,40 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
   ok(run(ctx, `xsjPickAutoPosters([], ["g","l","s","x"], ${now}, {}).length`) === 2, 'even with many friends only 2')
   ok(run(ctx, `xsjPickPeer(posts, ["g"], ${now}, {})`) === null, 'one friend → no peer comments')
   const plan = run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, {})`)
-  ok(plan && plan.pid === 'c' && plan.commenter !== 's', 'newest post in 24h, commenter is another friend: ' + JSON.stringify(plan))
-  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { lastPeer: ${now - 3600e3} })`) === null, 'peer gap 3h')
-  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { day: xsjDayKey(${now}), dayCount: 4 })`) === null, 'peer day cap 4')
+  ok(plan && plan.pid === 'c' && plan.commenter !== 's' && plan.key === 'c>' + plan.commenter, 'newest post first, commenter is another friend: ' + JSON.stringify(plan))
+  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { lastPeer: ${now - 600e3} })`) === null, '1.0.129 peer gap 20 min between runs')
+  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { lastPeer: ${now - 600e3} }, { ignoreGap: true })`) !== null, 'later steps of the same run ignore the gap')
+  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { lastPeer: ${now - 25 * 60e3} })`) !== null, 'after 20 min a new run may start')
+  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { day: xsjDayKey(${now}), dayCount: 24 })`) === null && run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, { day: xsjDayKey(${now}), dayCount: 23 })`) !== null, 'peer day cap 24')
+  ok(run(ctx, `xsjPickPeer([{ id: "old", roleId: "g", ts: ${now - 50 * 3600e3}, text: "x", comments: [] }], ["g","l","s"], ${now}, {})`) === null, 'posts older than 48h are left alone')
+  // 模拟：一条动态反复规划 → 1~2 个好友评论、作者会回、两人之间 ≤3 句、整条 ≤5 句，永不死循环
+  {
+    let total = 0, withPeer = 0, maxLines = 0, authorReplied = 0, pairOk = true
+    for (let k = 0; k < 40; k++) {
+      run(ctx, `var sim = [{ id: "p${k}x", roleId: "g", ts: ${now - 3600e3}, text: "下雨了", comments: [] }]`)
+      let steps = 0
+      for (;;) {
+        const st = run(ctx, `JSON.stringify(xsjPickPeer(sim, ["g","l","s"], ${now}, {}, { ignoreGap: true }))`)
+        if (st === 'null') break
+        const p = JSON.parse(st)
+        run(ctx, `(() => { const post = sim[0]; const t = ${JSON.stringify(p.replyTo)} ? post.comments.find(c => c.id === ${JSON.stringify(p.replyTo)}) : null;
+          post.peerTried = [...(post.peerTried || []), ${JSON.stringify(p.key)}];
+          post.comments.push({ id: "m" + post.comments.length, who: ${JSON.stringify(p.commenter)}, text: "嗯", replyTo: t ? t.id : null, replyToWho: t ? xsjMoWho(t, post) : "" }); })()`)
+        if (++steps > 20) throw new Error('peer planner loops')
+      }
+      const cs = run(ctx, 'JSON.stringify(sim[0].comments)'); const arr = JSON.parse(cs)
+      total++; if (arr.length) withPeer++; maxLines = Math.max(maxLines, arr.length)
+      if (arr.some(c => c.who === 'g')) authorReplied++
+      const pairs = {}
+      for (const c of arr) { const to = c.replyToWho || (c.who !== 'g' ? 'g' : ''); const key = [c.who, to].sort().join('-'); pairs[key] = (pairs[key] || 0) + 1 }
+      if (Object.values(pairs).some(n => n > 3)) pairOk = false
+    }
+    ok(withPeer === total, '1.0.129 every friend post gets at least one peer comment')
+    ok(maxLines <= 5 && pairOk, '≤5 friend lines per post, ≤3 between two people: ' + maxLines)
+    ok(authorReplied >= total / 2, 'author usually talks back: ' + authorReplied + '/' + total)
+  }
   run(ctx, 'posts[2].comments.push({ id: "pc", who: "g", text: "哈" }); posts[0].comments.push({ id: "uc", who: "user", text: "嗯" })')
-  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, {}).pid`) === 'a', 'a post that already has a friend comment is not picked again (her comment does not count)')
+  ok(run(ctx, `xsjPickPeer(posts, ["g","l","s"], ${now}, {}).pid`) === 'c', 'a post with one friend comment can still get a reply / second commenter')
   ok(run(ctx, `xsjPeerLikes("p1", "g", ["g","l","s"]).includes("g")`) === false && run(ctx, `JSON.stringify(xsjPeerLikes("p1","g",["g","l","s"])) === JSON.stringify(xsjPeerLikes("p1","g",["g","l","s"]))`), 'free likes: never the author, deterministic')
   run(ctx, 'var post = { id: "q", roleId: "g", comments: [{ id: "c1", who: "l", text: "啧" }, { id: "c2", who: "user", text: "哈" }] }')
   ok(run(ctx, 'xsjCommentResponder(post, "c1", ["g","l"])') === 'l', 'she replies to 陆 under 顾\'s post → only 陆 answers')
@@ -103,9 +145,13 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
   ok(run(ctx, 'xsjCommentResponder(post, "c1", ["g"])') === 'g' && run(ctx, 'xsjCommentResponder(post, null, ["l"])') === '', 'non-friend never answers')
   const auto = fn('xsjMomentsAuto')
   ok(auto.includes('XSJ_MO_AUTO_BUDGET') && auto.includes('await xsjPostMoment(true, id)') && !auto.includes('Promise.all') && auto.includes('if (xsjMo.autoRunning) return'), 'auto work is one-at-a-time, budgeted, never re-entered')
-  ok(/XSJ_MO_AUTO_BUDGET = 3;/.test(html) && /XSJ_PEER_GAP_MS = 3 \* 3600 \* 1000;/.test(html) && /XSJ_PEER_DAY_MAX = 4;/.test(html), 'budget constants')
-  const peer = fn('xsjPeerThread')
-  ok(peer.indexOf('xsjMo.social.lastPeer = Date.now()') < peer.indexOf('await xsjPeerComment') && peer.includes('budget < 2'), 'peer gap is set before the call (fail = no retry); reply-back only if budget left')
+  ok(/XSJ_MO_AUTO_BUDGET = 3;/.test(html) && /XSJ_PEER_GAP_MS = 20 \* 60 \* 1000;/.test(html) && /XSJ_PEER_DAY_MAX = 24;/.test(html) && /XSJ_PEER_RUN_MAX = 3;/.test(html), 'budget constants (1.0.129)')
+  const peer = fn('xsjPeerThread'), step = fn('xsjPeerStep')
+  ok(peer.indexOf('xsjMo.social.lastPeer = Date.now()') < peer.indexOf('await xsjPeerStep') && peer.includes('did < maxReq') && !peer.includes('Promise.all') && peer.includes('if (xsjMo.peerRunning) return'), 'run: gap set before the call, ≤3 steps one at a time, never re-entered')
+  ok(!peer.includes('xsjMo.open') && peer.includes('document.hidden'), 'runs without the moments page open, stops in background')
+  ok(step.includes('post.peerTried') && step.indexOf('post.peerTried') < step.indexOf('completeOnce'), 'a tried step is recorded before the call (no retry loop)')
+  ok(step.includes('xsjReplyComment') && step.includes('peer: true') && step.includes('xsjPeerComment'), 'friends reply to each other via the comment prompt')
+  ok(fn('onAppActive').includes('xsjPeerAuto()') && fn('xsjOpen').includes('xsjPeerAuto('), 'runs on app activity / 小手机 open')
   ok(!fn('xsjMomentComment').includes('xsjPeerThread') && !fn('xsjReplyComment').includes('xsjPeerThread'), 'a comment never starts a chain')
 }
 
@@ -169,4 +215,23 @@ has('const SEL = "#send-btn, .xsj-tap, ', 'pointerup one-tap selector covers .xs
 ok(/inFlightReplyMessages\.has\(m\)[^\n]*Number\(m\.ts\) - 1/.test(fn('xsjBackHome')), 'leaving while he is still typing: the in-flight reply still counts as unread')
 ok(/xsjOpenChat\(role\.id\)\) xsjTab = "chats"/.test(fn('xsjCardGo')), '名片「发消息」→ back lands on the 微信 tab')
 
+
+// ---------- 1.0.129 表情：他照抄「（发了一个表情：哼）」也显示成表情 ----------
+{
+  const ctx = makeCtx({ emojiForName: n => '😤' })
+  const at = html.indexOf('var STICKER_NOTE_RE'), end = html.indexOf('// Split a finished reply', at)
+  vm.runInContext(html.slice(at, end) + fn('splitReply') + fn('xsjPickSticker'), ctx)
+  const segs = run(ctx, 'JSON.stringify(splitReply("周惟惟，你数数那列表[next]（发了一个表情：哼）[next]十二点半了！", true, true))')
+  ok(segs === JSON.stringify([{ kind: 'text', text: '周惟惟，你数数那列表' }, { kind: 'sticker', name: '哼' }, { kind: 'text', text: '十二点半了！' }]), 'sticker note → sticker segment: ' + segs)
+  ok(run(ctx, 'splitReply("(发了个表情:摸摸头)", true, true)[0].kind') === 'sticker' && run(ctx, 'splitReply("[表情:哼]", true, true)[0].name') === '哼', 'half-width / short forms + old [表情:] tag')
+  ok(run(ctx, 'stickerNoteName("（发了一个表情：哼）")') === '哼' && run(ctx, 'stickerNoteName("我说（发了一个表情：哼）好")') === '', 'stored whole-message note recognised, mixed text left alone')
+  ok(run(ctx, 'xsjPickSticker("哼", [], XSJ_NOTO).noto') === '1f624', '哼 → built-in animated 1f624')
+  ctx.favs = [{ id: 'f1', name: '委屈巴巴' }, { id: 'f2', name: '开心' }]
+  ok(run(ctx, 'xsjPickSticker("委屈", favs, XSJ_NOTO).favId') === 'f1', 'closest fav by name first')
+  const r1 = run(ctx, 'JSON.stringify(xsjPickSticker("宇宙无敌离谱", favs, XSJ_NOTO))')
+  ok(JSON.parse(r1).favId && r1 === run(ctx, 'JSON.stringify(xsjPickSticker("宇宙无敌离谱", favs, XSJ_NOTO))'), 'no match → one of her stickers (stable): ' + r1)
+  ok(run(ctx, 'xsjPickSticker("宇宙无敌离谱", [], XSJ_NOTO).noto') && run(ctx, 'xsjPickSticker("宇宙无敌离谱", [], []).small') === true, 'no favs → built-in; nothing at all → small text emoji')
+  ok(fn('xsjBodyHtml').includes('stickerNoteName(m.content)'), 'old stored text-bubble stickers render as stickers')
+  ok(fn('xsjResolveFavSticker').includes('xsjPickSticker('), 'resolver uses the fallback chain')
+}
 console.log(`xsj-home regression: ${checks} checks passed`)

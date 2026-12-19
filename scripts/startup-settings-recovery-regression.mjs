@@ -17,7 +17,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 
-ok(html.includes('const APP_VERSION = "1.0.128"') && sw.includes('const CACHE = "role-chat-cache-v529"'), 'version 1.0.128 / sw v529')
+ok(html.includes('const APP_VERSION = "1.0.129"') && sw.includes('const CACHE = "role-chat-cache-v530"'), 'version 1.0.128 / sw v529')
 
 // ---------- dbGet / openAppDb 必须有超时 ----------
 const dbGetSrc = fn('dbGet')
@@ -58,8 +58,8 @@ ok(loadSrc.includes('settingsBootDone = true'), '1.0.128 boot flag set once sett
 // ---------- 读失败时绝不覆盖 ----------
 ok(fn('saveSettings').includes('settingsLoadFailed'), 'saveSettings refuses to overwrite when load failed')
 ok(fn('saveSettings').includes('settingsBootDone'), '1.0.128 saveSettings refuses to save defaults before boot finished')
-ok(fn('schedulePush').includes('settingsLoadFailed'), 'schedulePush stops when load failed')
-ok(fn('pushCloudNow').includes('settingsLoadFailed'), 'pushCloudNow stops when load failed (cloud backup stays intact)')
+ok(fn('schedulePush').includes('localDataIncomplete()') && fn('localDataIncomplete').includes('settingsLoadFailed') && fn('localDataIncomplete').includes('conversationsLoadFailed') && fn('localDataIncomplete').includes('convMissingIds.size'), 'schedulePush stops when load failed / incomplete (1.0.129)')
+ok(fn('pushCloudNow').includes('localDataIncomplete()'), 'pushCloudNow stops when load failed (cloud backup stays intact)')
 
 ok(fn('saveConversations').includes('conversationsLoadFailed'), 'saveConversations refuses to overwrite when load failed')
 ok(dbGetSrc.includes('idbBrokenUntil'), 'dbGet circuit-breaks after a hard failure so boot does not stall per key')

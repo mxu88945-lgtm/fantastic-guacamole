@@ -5616,6 +5616,15 @@ async function dbDelete(key) {
     tx.onabort = () => reject(tx.error || new Error("IndexedDB delete aborted"));
   });
 }
+/** 1.0.129 列出所有键（找回孤立的 conv:<id>）。失败抛错。 */
+async function dbKeys() {
+  const db = await openAppDb();
+  return withTimeout(new Promise((resolve, reject) => {
+    const req = db.transaction(DB_STORE, "readonly").objectStore(DB_STORE).getAllKeys();
+    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result.map(String) : []);
+    req.onerror = () => reject(req.error || new Error("IndexedDB keys failed"));
+  }), 8000, "IndexedDB keys timeout");
+}
 // v305：每个对话单独存一个键（conv:<id>），保存时只写改过的那几个。
 // 以前所有对话连同图片存成一个 "conversations" 大值，每发一句就整份复制重写，
 // 长剧场 + 图片时 iPhone 内存被挤爆（重复出现问题 / 白屏）。旧的 "conversations"
@@ -5623,6 +5632,15 @@ async function dbDelete(key) {
 const CONV_KEY_PREFIX = "conv:";
 const convSavedMeta = new WeakMap();      // conv 对象 → 上次写入时的签名
 let convSavedIds = null;                  // 上次写入的 id 顺序（字符串）
+/* 1.0.129 数据丢失修复：启动时没读出来的对话 id。它们仍在 IndexedDB 里，
+   保存时 convIds 一律保留这些 id、绝不删它们的键，后台重读成功再放回列表。 */
+const convMissingIds = new Set();
+/** 1.0.129 纯函数：要写进 convIds 的 id = 当前列表 + 没读出来的（保持原顺序，不重复）。 */
+function convIdsToStore(listIds, missing) {
+  const out = [...listIds];
+  for (const id of missing || []) if (id && !out.includes(id)) out.push(id);
+  return out;
+}
 const convForceDirty = new Set();         // 原地改了内容（如压缩旧图）的对话 id
 let convSplitOk = false;                  // 拆分没成功（例如空间不够）就继续按旧方式整份保存，保证不丢
 function convSignature(conv) {
@@ -5643,7 +5661,7 @@ function queueConversationWrite(snapshot, selectedId) {
       localStorage.removeItem("jyc_conversations");
       return;
     }
-    const ids = list.map(c => c.id);
+    const ids = convIdsToStore(list.map(c => c.id), convMissingIds);   // 1.0.129 没读出来的对话 id 不许从 convIds 里掉出去
     for (const conv of list) {
       if (!conv || !conv.id) continue;
       const sig = convSignature(conv);
@@ -5657,7 +5675,7 @@ function queueConversationWrite(snapshot, selectedId) {
     if (idsKey !== convSavedIds) {
       const before = convSavedIds ? JSON.parse(convSavedIds) : [];
       await dbPut("convIds", ids);
-      for (const gone of before) if (!ids.includes(gone)) { try { await dbDelete(CONV_KEY_PREFIX + gone); } catch (_) {} }
+      for (const gone of before) if (!ids.includes(gone) && !convMissingIds.has(gone)) { try { await dbDelete(CONV_KEY_PREFIX + gone); } catch (_) {} }
       convSavedIds = idsKey;
     }
     await dbPut("currentId", selectedId || "");
@@ -5668,18 +5686,63 @@ function queueConversationWrite(snapshot, selectedId) {
   });
   return dbWriteQueue;
 }
+/** 1.0.129 纯函数：找回时要读的对话 id：没读出来的 + IndexedDB 里有 conv:<id> 键但不在列表里的。 */
+function convRecoverIds(keys, knownIds, missing) {
+  const known = new Set(knownIds || []);
+  const out = [...(missing || [])].filter(id => !known.has(id));
+  for (const k of keys || []) {
+    if (!String(k).startsWith(CONV_KEY_PREFIX)) continue;
+    const id = String(k).slice(CONV_KEY_PREFIX.length);
+    if (id && !known.has(id) && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+let convRecoverTries = 0;
+async function convRecoverMissing() {
+  if (conversationsLoadFailed || !convSplitOk) return;
+  let keys = [];
+  try { keys = await dbKeys(); } catch (e) { console.warn("[conv recover] keys", e); }
+  const ids = convRecoverIds(keys, conversations.map(c => c && c.id), convMissingIds);
+  let got = 0;
+  for (const id of ids) {
+    try {
+      const conv = await dbGet(CONV_KEY_PREFIX + id);
+      convMissingIds.delete(id);
+      if (conv && conv.id && Array.isArray(conv.messages) && !conversations.some(c => c && c.id === conv.id)) {
+        conversations.push(conv); convSavedMeta.set(conv, { sig: convSignature(conv), msgs: conv.messages }); got++;
+      }
+    } catch (_) {}
+  }
+  const restoredRoles = typeof xsjRestoreSnapRoles === "function" ? xsjRestoreSnapRoles(settings, conversations) : 0;
+  if (got || restoredRoles) {
+    console.warn("[conv recover] restored", got, "conversations,", restoredRoles, "friends");
+    try { if (restoredRoles) saveSettings(); saveConversations(); renderConvList(); } catch (_) {}
+    try { if (typeof xsjIsOpen !== "undefined" && xsjIsOpen && typeof xsjScheduleRender === "function") xsjScheduleRender(); } catch (_) {}
+    try { showToast("找回了 " + (got ? got + " 段对话" : "") + (got && restoredRoles ? "、" : "") + (restoredRoles ? restoredRoles + " 个好友" : ""), 3600); } catch (_) {}
+  }
+  if (convMissingIds.size && ++convRecoverTries < 5) setTimeout(() => { void convRecoverMissing(); }, 15000);
+  else if (!convMissingIds.size && cloudUser) schedulePush();
+}
 async function loadSplitConversations() {
   const ids = await dbGet("convIds");
   if (!Array.isArray(ids)) return null;
-  // 1.0.127：并行读，别一条一条等（对话多时串行读是启动慢/卡的来源之一）
-  const loaded = await Promise.all(ids.map(async id => {
-    try { return await dbGet(CONV_KEY_PREFIX + id); } catch (_) { return null; }
+  // 1.0.127 并行读；1.0.129 限 4 路并发（几十路同时读 + 超时 dropAppDb 会把别的读也一起打断、触发熔断），
+  // 读失败的 id 记进 convMissingIds：保存时保留、后台重读，绝不当成「没有这条对话」。
+  const loaded = new Array(ids.length).fill(null), failed = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, ids.length) }, async () => {
+    while (next < ids.length) {
+      const i = next++;
+      try { loaded[i] = await dbGet(CONV_KEY_PREFIX + ids[i]); } catch (_) { failed.push(ids[i]); }
+    }
   }));
   const out = [];
-  for (const conv of loaded) {
+  loaded.forEach((conv, i) => {
     if (conv && conv.id) { out.push(conv); convSavedMeta.set(conv, { sig: convSignature(conv), msgs: conv.messages }); }
-  }
-  convSavedIds = JSON.stringify(out.map(c => c.id));
+  });
+  failed.forEach(id => convMissingIds.add(id));
+  if (failed.length) console.warn("[conversations] not read this boot, kept for retry:", failed.length);
+  convSavedIds = JSON.stringify(convIdsToStore(out.map(c => c.id), convMissingIds));
   convSplitOk = true;
   return out;
 }
@@ -5739,6 +5802,8 @@ function readStoredJson(key) {
    settingsLoadFailed 为真时 saveSettings / 云推送全部停手，等下次启动读成功再说。 */
 let settingsLoadFailed = false;
 let conversationsLoadFailed = false;   // 1.0.127 对话没读出来时同样不许拿空列表覆盖
+let settingsOverflowReadFailed = false;   // 1.0.129
+let pendingFriendJsonRepair = false;      // 1.0.129
 let settingsBootDone = false;   // 1.0.128 启动没读完设置前 saveSettings 停手：内存里还是默认值，写出去会盖掉真设置
 /* 1.0.128：这份设置里有没有真正的角色数据（名字/人设/记忆）。
    背景：1.0.126 启动卡住时若有任何 saveSettings 跑过，默认设置（单个「新角色」）会被写回
@@ -5778,7 +5843,7 @@ async function loadState() {
     try {
       const o = await dbGet("settingsOverflow");
       if (o && o.json) s = JSON.parse(o.json);
-    } catch (e) { console.warn("settings overflow load failed", e); }
+    } catch (e) { console.warn("settings overflow load failed", e); settingsOverflowReadFailed = true; }
   }
   // 1.0.127：主份读不出来/坏了 → 依次试大容量存储整份、1.0.125 迁移前备份，别直接回退默认「新角色」
   // 1.0.128：主份只剩默认「新角色」（角色数据全没了）同样走恢复——备份里有真角色就换回来；
@@ -5793,6 +5858,9 @@ async function loadState() {
       } catch (e) { console.warn("[settings] backup load failed", backupKey, e); }
     }
   }
+  // 1.0.129：整份在大容量存储（overflow 标记在）却没读出来 → 手里的 localStorage 那份是旧的（当时写不进去），
+  // 拿它当真会把新加的好友等丢掉、再写回去盖掉好的整份。保护：这次不许落盘/上传。
+  if (settingsOverflowReadFailed) { settingsLoadFailed = true; console.warn("[settings] overflow copy unreadable; using stale local copy read-only"); }
   if (hadStoredSettings && !storedSettingsUsable(s)) {
     settingsLoadFailed = true;
     console.warn("[settings] stored settings unreadable; protecting originals, not overwriting");
@@ -5917,6 +5985,8 @@ async function loadState() {
     saveConversations();
   }
   if (!conversations.find(c => c.id === currentId)) currentId = conversations[0].id;
+  // 1.0.129 好友申请首句被存成原样 JSON 的修好（只改那几条）
+  try { if (typeof xsjRepairFriendJson === "function" && xsjRepairFriendJson(conversations, settings.roles)) { conversations.forEach(c => c && c.phone === true && convForceDirty.add(c.id)); pendingFriendJsonRepair = true; } } catch (e) { console.warn("[xsj friend json repair]", e); }
   // 1.0.116 上次关 App 时停在小手机：开机回主聊天（小手机从主页再进）
   if (currentConv()?.phone === true) {
     // 1.0.119 多角色：回进小手机前的那条主聊天（可能是另一个角色的），开机下面会把角色切回它
@@ -6029,6 +6099,7 @@ async function loadState() {
   // or before editing/deletion, rather than cloning every template at cold boot.
   settingsBootDone = true;   // 1.0.128 设置读完了，从这里起才许 saveSettings 落盘
   saveSettings();
+  if (pendingFriendJsonRepair) { pendingFriendJsonRepair = false; saveConversations(); }   // 1.0.129
   // Reading/migrating in memory is not a new user edit. The next actual edit
   // persists these idempotent defaults; boot must not clone the entire archive
   // or mark it newer than the cloud merely because it was opened.
@@ -6657,6 +6728,8 @@ async function pullCloud(navigationAtStart) {
   if (navigationAtStart == null) navigationAtStart = chatNavigationRevision;
   const client = await getSb();
   if (!client || !cloudUser) return;
+  // 1.0.129：本机这次没读全（不是真没数据）→ 绝不拿云端那份覆盖，等下次读全再同步
+  if (localDataIncomplete()) { console.warn("[cloud] local data incomplete; skip pull/push"); return; }
   const { data, error } = await client.from("chats").select("payload, updated_at")
     .eq("user_id", cloudUser.id).maybeSingle();
   if (error) { showToast("同步读取失败：" + error.message); return; }
@@ -6680,13 +6753,18 @@ async function pullCloud(navigationAtStart) {
     applyingCloud = true;
     rememberRoleplayCards(conversations);
     if (mergeRoleplayCardLibrary(payload.roleplayCards)) void persistRoleplayCardLibrary();
+    const localConvsBefore = Array.isArray(conversations) ? conversations.slice() : [];   // 1.0.129
     conversations = payload.conversations;
     // remember local API keys so the (key-less) cloud copy doesn't wipe them
     const localKeys = {};
     (settings.providers || []).forEach(p => { localKeys[p.id] = p.apiKey; });
+    const localRolesBefore = Array.isArray(settings.roles) ? settings.roles.slice() : [];   // 1.0.129
     if (payload.settings) { try { roleMirrorLoad(payload.settings); } catch (e) { console.warn("[role dedupe] cloud", e); } }   // 1.0.125 两份记忆不一样按 id 合并
     if (payload.settings) for (const k of SYNCED_KEYS)
       if (payload.settings[k] !== undefined) settings[k] = payload.settings[k];
+    // 1.0.129：云端那份比本机刚加的好友/角色旧时，本机独有的角色和对话留着（按 id 并集），不被云端整份抹掉
+    settings.roles = cloudMergeRoles(settings.roles, localRolesBefore);
+    conversations = cloudMergeConversations(conversations, localConvsBefore);
     // Old cloud snapshots were written while task cards were forcibly disabled.
     // Migrate that snapshot too, otherwise a newer cloud timestamp could switch
     // them straight back off after the local one-time repair above.
@@ -6740,8 +6818,27 @@ async function pullCloud(navigationAtStart) {
     showToast("☁️ 已从云端同步");
   }
 }
+/** 1.0.129 本机数据这次没完整读出来：不许从云端覆盖、也不许上传（上传的是残缺的那份）。 */
+function localDataIncomplete() { return !!(settingsLoadFailed || conversationsLoadFailed || convMissingIds.size); }
+/** 1.0.129 纯函数：云端角色为主，本机独有的（id 云端没有）接在后面。 */
+function cloudMergeRoles(cloudRoles, localRoles) {
+  const out = Array.isArray(cloudRoles) ? cloudRoles.slice() : [];
+  for (const r of Array.isArray(localRoles) ? localRoles : []) if (r && r.id && !out.some(x => x && x.id === r.id)) out.push(r);
+  return out;
+}
+/** 1.0.129 纯函数：云端对话为主；本机独有的保留；同 id 时本机更新（updatedAt 更大）就用本机的。 */
+function cloudMergeConversations(cloudConvs, localConvs) {
+  const out = (Array.isArray(cloudConvs) ? cloudConvs : []).slice();
+  for (const c of Array.isArray(localConvs) ? localConvs : []) {
+    if (!c || !c.id || !Array.isArray(c.messages) || !c.messages.length) continue;
+    const i = out.findIndex(x => x && x.id === c.id);
+    if (i < 0) out.push(c);
+    else if ((Number(c.updatedAt) || 0) > (Number(out[i].updatedAt) || 0)) out[i] = c;
+  }
+  return out;
+}
 function schedulePush() {
-  if (applyingCloud || !cloudUser || settingsLoadFailed) return;
+  if (applyingCloud || !cloudUser || localDataIncomplete()) return;
   clearTimeout(pushTimer);
   // 整份对话上云很吃内存，合并成至少间隔 20 秒一次。
   const wait = Math.max(6000, 20000 - (Date.now() - lastCloudPushAt));
@@ -6754,7 +6851,7 @@ document.addEventListener("visibilitychange", () => {
   else if (cloudUser && !applyingCloud) schedulePush();
 });
 function pushCloudNow() {
-  if (!cloudUser || settingsLoadFailed) return Promise.resolve();
+  if (!cloudUser || localDataIncomplete()) return Promise.resolve();
   const userId = cloudUser.id;
   const configAtQueueTime = cloudConfigSignature();
   const syncedSettings = {};
@@ -13809,6 +13906,11 @@ function xsjStickerPartHtml(p) {
 /** 一条消息里给她看的那部分（不含心声、引用标签）。opts.status：红包/转账卡的状态。 */
 function xsjBodyHtml(m, opts = {}) {
   const user = m.role === "user";
+  // 1.0.129 以前存下来的「（发了一个表情：哼）」文字气泡 → 显示成表情（不改存储）
+  if (!user && typeof m.content === "string" && typeof stickerNoteName === "function" && typeof xsjResolveFavSticker === "function") {
+    const nm = stickerNoteName(m.content);
+    if (nm) return `<div class="xsj-sticker">${xsjStickerPartHtml(xsjResolveFavSticker(nm))}</div>`;
+  }
   const parts = Array.isArray(m.content) ? m.content : null;
   let html = "";
   const card = xsjCardOf(m);
@@ -14179,7 +14281,7 @@ function xsjCommentPrompt(persona, names, post, comment, recentLines, opts = {})
   const cName = commenter === "user" ? names.she : xsjMoName(commenter, names);
   const where = authorIsSelf ? "你的朋友圈" : xsjMoName(String(post.roleId || ""), names) + "的朋友圈";
   const rules = "【朋友圈评论】" + cName + "在" + where + "下面" + (to === self || (!to && authorIsSelf) ? "回复了你" : "评论了")
-    + "。你在评论区回" + cName + "一句：口语、短（不超过 40 字），像微信朋友圈里的回复，不写旁白动作，不用 [next]，不带名字前缀。只输出回复内容本身。";
+    + "。你在评论区回" + cName + "一句" + (opts.peer ? "（你们是朋友在评论区闲聊，按你和" + cName + "的关系来；可以接着逗、也可以一句收住）" : "") + "：口语、短（不超过 40 字），像微信朋友圈里的回复，不写旁白动作，不用 [next]，不带名字前缀。只输出回复内容本身。";
   const system = [String(persona || "").trim(), rules].filter(Boolean).join("\n\n");
   const user = [
     (authorIsSelf ? "【你这条动态】" : "【" + xsjMoName(String(post.roleId || ""), names) + "的这条动态】")
@@ -14194,7 +14296,7 @@ function xsjCommentPrompt(persona, names, post, comment, recentLines, opts = {})
 function xsjPeerCommentPrompt(persona, names, post, recentLines) {
   const author = xsjMoName(String(post.roleId || ""), names);
   const rules = "【朋友圈】你刷到了" + author + "发的朋友圈。像朋友那样在下面评论一句：不超过 30 字，口语，可以调侃、关心或接话；按你的人设和你跟" + author
-    + "的关系来（不熟就客气点）。不写旁白动作，不带名字前缀，只输出评论本身；实在不想评论就只输出「跳过」。";
+    + "的关系来（不熟就客气点）。评论区里已经有别人的评论时，可以顺着别人的话接（知道是谁说的）。不写旁白动作，不带名字前缀，只输出评论本身；实在不想评论就只输出「跳过」。";
   const system = [String(persona || "").trim(), rules].filter(Boolean).join("\n\n");
   const user = ["【" + author + "的动态】" + xsjMomentLine(post, names, { showAuthor: false }),
     recentLines && recentLines.length ? "【你们最近聊的】\n" + recentLines.slice(-6).join("\n") : "",
@@ -14228,7 +14330,7 @@ async function xsjCreateMoment(deps) {
 /** 他回她的评论，返回他那条评论（回复格式：顾祁砚 回复 她：…）。 */
 async function xsjReplyComment(deps) {
   const names = deps.names || { she: "她", he: "他" };
-  const p = xsjCommentPrompt(deps.persona, names, deps.post, deps.comment, deps.recentLines || [], { selfId: deps.selfId || "" });
+  const p = xsjCommentPrompt(deps.persona, names, deps.post, deps.comment, deps.recentLines || [], { selfId: deps.selfId || "", peer: !!deps.peer });
   const raw = await deps.complete(xsjWithMemRule(p.system, deps.memOk), p.user, 300);
   const got = xsjMemAfter(raw, deps);
   const text = xsjParseCommentReply(got.text, names.he);
@@ -14477,7 +14579,7 @@ function xsjCardsNote() {
   return "【聊天卡片】她发来的【红包】【转账】【位置】【个人名片】【收藏】【音乐】【视频通话】【礼物】是微信里的卡片，像真人一样自然回应卡片内容。红包/转账由你决定收下还是退回：在那条回复最前面写 [收下红包] / [退回红包]（转账写 [收下转账] / [退回转账]），每张只写一次；你自己不能发红包、转账或卡片。";
 }
 function xsjStickerNote() {
-  return "【表情】偶尔（不常）可以单独发一条 `[表情:简短描述]`，比如 [表情:摸摸头]；别嵌在句子中间，别每轮都发，发了也不用解释。"
+  return "【表情】偶尔（不常）可以单独发一条 `[表情:简短描述]`，比如 [表情:摸摸头]（只能用这个写法，别写成「（发了一个表情：…）」）；别嵌在句子中间，别每轮都发，发了也不用解释。"
     + "会动的内置表情可以直接用这些名字：" + XSJ_NOTO.map(x => x[1]).join("、") + "。";
 }
 function xsjFavTurnNote(list) {
@@ -14529,9 +14631,12 @@ function xsjLaterNote() {
 // ---------- 1.0.119 小手机首页（微信/通讯录/发现/我）+ 多角色好友 + 共用朋友圈节流（纯函数，回归会 eval） ----------
 var XSJ_MO_AUTO_POSTERS = 2;                  // 一次进朋友圈最多让 2 个好友自动发
 var XSJ_MO_AUTO_BUDGET = 3;                   // 一次进朋友圈自动请求（发帖 + 好友互评）总共最多 3 次
-var XSJ_PEER_GAP_MS = 3 * 3600 * 1000;        // 好友之间互评：两次之间至少隔 3 小时
-var XSJ_PEER_DAY_MAX = 4;                     // 好友之间互评：一天最多 4 次请求
-var XSJ_PEER_POST_MS = 24 * 3600 * 1000;      // 只评 24 小时内的动态
+var XSJ_PEER_GAP_MS = 20 * 60 * 1000;         // 1.0.129 好友之间互评：两轮之间至少隔 20 分钟（以前 3 小时）
+var XSJ_PEER_DAY_MAX = 24;                    // 1.0.129 好友之间互评：一天最多 24 次请求（以前 4）
+var XSJ_PEER_POST_MS = 48 * 3600 * 1000;      // 1.0.129 评 48 小时内的动态（以前 24）
+var XSJ_PEER_RUN_MAX = 3;                     // 1.0.129 一轮最多 3 次请求（一个接一个）
+var XSJ_PEER_POST_LINES = 5;                  // 1.0.129 一条动态下好友之间最多 5 句（她的不算）
+var XSJ_PEER_PAIR_LINES = 3;                  // 1.0.129 两个人之间来回最多 3 句（B 评 → A 回 → B 再接）
 var XSJ_AUTO_SPACING_MS = 1200;               // 自动请求一个接一个，中间停一下，从不并发
 function xsjIsFriend(role) { return !!role && role.xsjFriend === "friend"; }
 /** 第一次用 1.0.119：她现有的角色全都已经是好友（顾祁砚不会掉出列表）。以后新建的角色要加好友。 */
@@ -14610,6 +14715,7 @@ function xsjFriendPrompt(persona, names, text, now = Date.now()) {
   return { system, user };
 }
 function xsjParseFriendReply(raw) {
+  // 1.0.129：代码块 / 截断（没收尾 } 或 "）/ 前后多话都要能取出 accept 和 reply；绝不把 JSON 原样当回复
   let s = String(raw || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
   let accept = null, reply = "";
   const m = s.match(/\{[\s\S]*\}/);
@@ -14622,14 +14728,36 @@ function xsjParseFriendReply(raw) {
     } catch (_) {}
   }
   if (accept == null) {
-    accept = !/(婉拒|拒绝|不通过|不加|accept"?\s*:\s*false)/i.test(s);
-    if (!reply) reply = m ? "" : s;
+    const am = s.match(/["“]?\s*accept\s*["”]?\s*[:：]\s*["“]?\s*(true|false|是|否|yes|no)/i);
+    if (am) accept = /^(true|是|yes)$/i.test(am[1]);
   }
+  if (!reply) { const f = xsjJsonField(s, "reply|text|content"); if (f) reply = f.v; }
+  const jsonish = xsjLooksJson(s) || /["“]\s*(?:accept|reply)\s*["”]\s*[:：]/i.test(s);
+  if (accept == null) accept = !/(婉拒|拒绝|不通过|不加|accept"?\s*:\s*false)/i.test(s);
+  if (!reply && !jsonish) reply = s;
   return { accept, reply: xsjCleanLine(reply, 60) };
+}
+/** 1.0.129 存下来的好友首句是一段 JSON（{"accept":true,"reply":"…）→ 换成里面的 reply。返回改了几条。 */
+function xsjRepairFriendJson(convs, roles) {
+  let n = 0;
+  for (const c of Array.isArray(convs) ? convs : []) {
+    if (!c || c.phone !== true || !Array.isArray(c.messages)) continue;
+    for (const m of c.messages) {
+      if (!m || m.role !== "assistant" || typeof m.content !== "string") continue;
+      if (!/^\s*(?:```(?:json)?\s*)?\{?\s*["“]\s*(?:accept|reply)\s*["”]\s*[:：]/i.test(m.content)) continue;
+      const r = xsjParseFriendReply(m.content);
+      m.content = r.reply || "我通过了你的朋友验证请求，现在我们可以开始聊天了"; n++;
+    }
+  }
+  for (const r of Array.isArray(roles) ? roles : []) {
+    const q = r && r.xsjReq;
+    if (q && typeof q.reply === "string" && /["“]\s*(?:accept|reply)\s*["”]\s*[:：]/i.test(q.reply)) { q.reply = xsjParseFriendReply(q.reply).reply; n++; }
+  }
+  return n;
 }
 async function xsjAskFriend(deps) {
   const p = xsjFriendPrompt(deps.persona, deps.names, deps.text, deps.now || Date.now());
-  const raw = await deps.complete(p.system, p.user, 300);
+  const raw = await deps.complete(p.system, p.user, 600);   // 1.0.129 300 时有的模型 JSON 被截断
   if (!String(raw || "").trim()) throw new Error("没有回应");
   const out = xsjParseFriendReply(raw);
   if (!out.reply) out.reply = out.accept ? "我通过了你的朋友验证请求，现在我们可以开始聊天了" : "抱歉，暂时不加了。";
@@ -14643,24 +14771,52 @@ function xsjPickAutoPosters(posts, friendIds, now = Date.now(), lastTry = {}, ma
     .sort((a, b) => last(a) - last(b)).slice(0, Math.max(0, max));
 }
 function xsjDayKey(now = Date.now()) { const d = new Date(now); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+function xsjPeerHash(str) { let h = 0; for (const ch of String(str || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
 /**
- * 好友互评（不花她发起的请求，所以卡得很死）：至少两个好友；距上次互评 ≥3 小时；当天互评请求 <4；
- * 只挑 24 小时内、还没有任何好友评论过的那条最新动态，由一个还没评论过的好友来评。没有 → null。
+ * 1.0.129 好友互评规划（纯函数）：下一步谁在哪条动态下说一句。返回 { pid, commenter, replyTo, key } 或 null。
+ * 全局：至少两个好友；距上一轮 ≥20 分钟（opts.ignoreGap = 同一轮里的后几步）；当天 <24 次请求。
+ * 每条（48 小时内、好友发的）动态：好友之间最多 5 句；先接话——最后一句是好友 X 对 Y 说的、Y 是好友、两人之间 <3 句 → Y 回 X
+ * （第 1 次回 80%、第 2 次 50%，按 id 固定）；再补评论——还没评论过的其他好友，补到 1～2 个人（按动态 id 固定），
+ * 新来的人有时（约 1/3）直接回别的好友的评论。试过的（post.peerTried）不再试。
  */
-function xsjPickPeer(posts, friendIds, now = Date.now(), social = {}) {
+function xsjPickPeer(posts, friendIds, now = Date.now(), social = {}, opts = {}) {
   const ids = Array.isArray(friendIds) ? friendIds : [];
   if (ids.length < 2) return null;
   social = social || {};
-  if (social.lastPeer && now - social.lastPeer < XSJ_PEER_GAP_MS) return null;
+  if (!opts.ignoreGap && social.lastPeer && now - social.lastPeer < XSJ_PEER_GAP_MS) return null;
   if (social.day === xsjDayKey(now) && (Number(social.dayCount) || 0) >= XSJ_PEER_DAY_MAX) return null;
-  const cand = (Array.isArray(posts) ? posts : []).filter(p => p && p.text && ids.includes(p.roleId) && now - (Number(p.ts) || 0) < XSJ_PEER_POST_MS
-    && !(p.comments || []).some(c => { const w = xsjMoWho(c, p); return w !== "user" && w !== p.roleId; }))
+  const cand = (Array.isArray(posts) ? posts : []).filter(p => p && p.text && ids.includes(p.roleId) && now - (Number(p.ts) || 0) < XSJ_PEER_POST_MS)
     .sort((a, b) => (b.ts || 0) - (a.ts || 0));
   for (const post of cand) {
-    const others = ids.filter(id => id !== post.roleId);
+    const author = String(post.roleId);
+    const tried = new Set(Array.isArray(post.peerTried) ? post.peerTried : []);
+    const comments = (post.comments || []).filter(c => c && c.text);
+    const lines = comments.filter(c => xsjMoWho(c, post) !== "user");
+    if (lines.length >= XSJ_PEER_POST_LINES) continue;
+    const last = comments[comments.length - 1];
+    if (last && xsjMoWho(last, post) !== "user") {
+      const from = xsjMoWho(last, post);
+      const to = xsjMoWhoTo(last, post) || (from !== author ? author : "");
+      if (to && to !== "user" && to !== from && ids.includes(to)) {
+        const pair = lines.filter(c => { const w = xsjMoWho(c, post), t = xsjMoWhoTo(c, post) || (w !== author ? author : "");
+          return (w === from && t === to) || (w === to && t === from); }).length;
+        const key = to + ">" + last.id;
+        const chance = pair <= 1 ? 8 : 5;
+        if (pair < XSJ_PEER_PAIR_LINES && !tried.has(key) && xsjPeerHash(key) % 10 < chance) return { pid: post.id, commenter: to, replyTo: last.id, key };
+      }
+    }
+    const others = ids.filter(id => id !== author);
     if (!others.length) continue;
-    let h = 0; for (const ch of String(post.id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    return { pid: post.id, commenter: others[h % others.length] };
+    const commented = new Set(lines.map(c => xsjMoWho(c, post)).filter(w => w !== author));
+    const h = xsjPeerHash(post.id);
+    const target = Math.min(others.length, others.length >= 2 ? 1 + (h % 2) : 1);
+    if (commented.size >= target) continue;
+    const fresh = others.filter(id => !commented.has(id) && !tried.has("c>" + id));
+    if (!fresh.length) continue;
+    const who = fresh[h % fresh.length];
+    const peerTop = lines.filter(c => xsjMoWho(c, post) !== author && !c.replyTo);
+    const replyTo = peerTop.length && xsjPeerHash(post.id + "|" + who) % 3 === 0 ? peerTop[peerTop.length - 1].id : null;
+    return { pid: post.id, commenter: who, replyTo, key: "c>" + who };
   }
   return null;
 }
@@ -14864,6 +15020,29 @@ function xsjStoryRole(c, names, id, now = Date.now()) {
     mailbox: [], privateDiary: [], specialDays: [], commitmentLedger: [], timeCapsules: [], bedsideNotes: [], songAnnotations: [],
     xsjStory: { key: c.key, kind: c.kind, label: c.label || "", title: c.title || "", sheName: c.sheName || "", addedAt: now },
   };
+}
+/** 1.0.129 好友快照：去掉大图（data: 地址），存进 TA 的小手机对话。 */
+function xsjRoleSnapOf(role) {
+  if (!role || !role.id) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(role)) {
+    if (typeof v === "string" && /^data:/i.test(v)) continue;
+    out[k] = v;
+  }
+  out.xsjFriend = "friend";
+  return JSON.parse(JSON.stringify(out));
+}
+/** 1.0.129 纯函数：小手机对话里有好友快照、但角色表里没有这个好友（也不是她删掉的）→ 补回去。返回补了几个。 */
+function xsjRestoreSnapRoles(s, convs) {
+  if (!s || !Array.isArray(s.roles)) return 0;
+  const dead = new Set(Array.isArray(s.xsjDeletedRoleIds) ? s.xsjDeletedRoleIds : []);
+  let n = 0;
+  for (const c of Array.isArray(convs) ? convs : []) {
+    const snap = c && c.phone === true && c.xsjRoleSnap;
+    if (!snap || !snap.id || snap.id !== c.roleId || dead.has(snap.id) || s.roles.some(r => r && r.id === snap.id)) continue;
+    s.roles.push(JSON.parse(JSON.stringify(snap))); n++;
+  }
+  return n;
 }
 /** 主 App 的「家」角色：当前角色是故事好友时，回到 preferId（进小手机前的角色）或第一个普通角色。 */
 function xsjHomeRoleId(roles, activeId, preferId) {
@@ -15207,7 +15386,7 @@ async function xsjOpen() {
   document.documentElement.setAttribute("data-xsj", "");
   xsjApplyLook();
   void xsjLoadImages();
-  void xsjMomentsEnsure().then(() => xsjScheduleRender());
+  void xsjMomentsEnsure().then(() => { xsjScheduleRender(); xsjPeerAuto(4000); });   // 1.0.129 进小手机也顺手互评一轮
   void xsjFavEnsure();
   xsjShowHome("chats");
   return true;
@@ -15901,7 +16080,8 @@ function xsjSetRoute(providerId, model) {
   showToast(providerId ? xsjRoleName(phone.roleId) + " 在小手机里用这个模型" : xsjRoleName(phone.roleId) + " 跟主聊天用同一个模型");
 }
 // ----- 朋友圈 -----
-const xsjMo = { loaded: false, loading: null, posts: [], lastTry: {}, open: false, busy: false, replying: new Map(), imgs: new Map(), target: null, popPid: "",
+const xsjMo = { loaded: false, loadOk: false, loading: null, posts: [], lastTry: {}, open: false, busy: false, replying: new Map(), imgs: new Map(), target: null, popPid: "",
+  peerRunning: false, peerTimer: 0,   // 1.0.129
   filterRole: "", social: { lastPeer: 0, day: "", dayCount: 0, mineDay: "", mineCount: 0 }, seenAt: 0, autoRunning: false,   // 1.0.119 大家共用 + 互评节流
   skipAt: {}, busyAuto: false, cover: "" };   // 1.0.121 TA 自己决定不发的时间 / 自动发时不挂「正在发」/ 相册封面（IndexedDB xsj-mcover）
 let xsjCamTimer = 0, xsjCamLong = 0, xsjChatEnter = null;
@@ -15911,13 +16091,21 @@ function xsjMomentsEnsure() {
     try {
       const v = await dbGet("xsj-moments");
       if (v && typeof v === "object") {
-        xsjMo.posts = Array.isArray(v.posts) ? v.posts : []; xsjMo.lastTry = v.lastTry && typeof v.lastTry === "object" ? v.lastTry : {};
+        // 1.0.129：读失败期间新生成的（只在内存里）并进来，不丢
+        xsjMo.posts = xsjMoMergePosts(Array.isArray(v.posts) ? v.posts : [], xsjMo.posts); xsjMo.lastTry = v.lastTry && typeof v.lastTry === "object" ? v.lastTry : {};
         if (v.social && typeof v.social === "object") xsjMo.social = { lastPeer: Number(v.social.lastPeer) || 0, day: String(v.social.day || ""), dayCount: Number(v.social.dayCount) || 0,
           mineDay: String(v.social.mineDay || ""), mineCount: Number(v.social.mineCount) || 0 };
         xsjMo.skipAt = v.skipAt && typeof v.skipAt === "object" ? v.skipAt : {};
         xsjMo.seenAt = Number(v.seenAt) || Date.now();
       }
-    } catch (_) {}
+      xsjMo.loadOk = true;
+    } catch (e) {
+      // 1.0.129 数据丢失修复：读失败 ≠ 没有朋友圈。以前这里吞掉错误当空列表，下一次保存就把旧动态全盖掉了。
+      // 现在：不标 loaded（下次再读）、xsjMomentsSave 停手。
+      console.warn("[xsj moments] load failed; not overwriting", e);
+      xsjMo.loading = null;
+      return xsjMo.posts;
+    }
     try { const c = await dbGet("xsj-mcover"); if (typeof c === "string" && /^data:image\//.test(c)) xsjMo.cover = c; } catch (_) {}
     xsjMo.posts.forEach(p => { if (p && xsjLooksJson(p.text)) p.text = xsjMomentText(p.text) || "…"; });   // 1.0.121 旧的坏数据（JSON 原样存进来的）修好
     xsjMo.posts.forEach(p => { if (p && p.img === "pending") p.img = ""; });   // 上次没生成完的图不再等
@@ -15926,7 +16114,14 @@ function xsjMomentsEnsure() {
   })();
   return xsjMo.loading;
 }
+/** 1.0.129 纯函数：按 id 合并（stored 为主，extra 里 stored 没有的补进来）。 */
+function xsjMoMergePosts(stored, extra) {
+  const out = (Array.isArray(stored) ? stored : []).slice();
+  for (const p of Array.isArray(extra) ? extra : []) if (p && p.id && !out.some(x => x && x.id === p.id)) out.push(p);
+  return out;
+}
 async function xsjMomentsSave() {
+  if (!xsjMo.loadOk) { console.warn("[xsj moments] not loaded yet; refusing to overwrite stored moments"); return; }   // 1.0.129
   const all = [...xsjMo.posts].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const keep = all.slice(0, XSJ_MOMENT_MAX), drop = all.slice(XSJ_MOMENT_MAX);
   xsjMo.posts = keep;
@@ -16106,6 +16301,7 @@ async function xsjMomentsAuto() {
   xsjMo.autoRunning = true;
   try {
     await xsjMomentsEnsure();
+    if (!xsjMo.loadOk) return;   // 1.0.129 没读出旧动态时不自动发/评（免得以为大家都没发过）
     let budget = XSJ_MO_AUTO_BUDGET;
     const pool = xsjMo.filterRole ? [xsjMo.filterRole].filter(id => xsjIsFriend(xsjRoleById(id))) : xsjFriendIds();
     const posters = xsjPickAutoPosters(xsjMo.posts, pool, Date.now(), xsjMo.lastTry, xsjMo.filterRole ? 1 : XSJ_MO_AUTO_POSTERS, xsjMo.skipAt);
@@ -16115,9 +16311,8 @@ async function xsjMomentsAuto() {
       await xsjPostMoment(true, id);
       await new Promise(r => setTimeout(r, XSJ_AUTO_SPACING_MS));
     }
-    if (budget <= 0 || !xsjMo.open || !xsjIsOpen || xsjMo.filterRole) return;
-    const plan = xsjPickPeer(xsjMo.posts, xsjFriendIds(), Date.now(), xsjMo.social);
-    if (plan) await xsjPeerThread(plan, budget);
+    if (xsjMo.filterRole) return;
+    await xsjPeerThread();   // 1.0.129 互评有自己的节流（每轮 ≤3、20 分钟一轮、一天 ≤24），不再只用发帖剩下的预算
   } catch (e) { console.warn("[xsj moments auto]", e); }
   finally { xsjMo.autoRunning = false; }
 }
@@ -16126,43 +16321,63 @@ function xsjPeerCount() {
   if (xsjMo.social.day !== day) { xsjMo.social.day = day; xsjMo.social.dayCount = 0; }
   xsjMo.social.dayCount++;
 }
-/** 好友 B 评论 A 的动态（1 次请求）；预算还够才让 A 回 B 一句（再 1 次），到此为止。 */
-async function xsjPeerThread(plan, budget) {
+/**
+ * 1.0.129 好友互评一轮：最多 XSJ_PEER_RUN_MAX 次请求，一个接一个（从不并发），中间停一下。
+ * 只在 App 前台跑（进小手机 / 进朋友圈 / 回到 App 时触发），不需要她正开着朋友圈；切后台就停。
+ */
+async function xsjPeerThread(maxReq = XSJ_PEER_RUN_MAX) {
+  if (xsjMo.peerRunning) return 0;
+  xsjMo.peerRunning = true;
+  let did = 0;
+  try {
+    await xsjMomentsEnsure();
+    if (!xsjMo.loadOk) return 0;
+    while (did < maxReq) {
+      if (typeof document !== "undefined" && document.hidden) break;
+      const plan = xsjPickPeer(xsjMo.posts, xsjFriendIds(), Date.now(), xsjMo.social, { ignoreGap: did > 0 });
+      if (!plan) break;
+      if (did === 0) xsjMo.social.lastPeer = Date.now();   // 不管成没成，20 分钟内不再开新一轮
+      did++;
+      await xsjPeerStep(plan);
+      if (did < maxReq) await new Promise(r => setTimeout(r, XSJ_AUTO_SPACING_MS * 2));
+    }
+  } catch (e) { console.warn("[xsj peer run]", e); }
+  finally { xsjMo.peerRunning = false; }
+  return did;
+}
+/** 一步：plan.commenter 在 plan.pid 下面评论一句（plan.replyTo = 回某条评论）。1 次请求。 */
+async function xsjPeerStep(plan) {
   const post = xsjMo.posts.find(p => p && p.id === plan.pid);
   if (!post) return;
-  xsjMo.social.lastPeer = Date.now();   // 不管成没成，3 小时内不再互评
+  post.peerTried = [...(Array.isArray(post.peerTried) ? post.peerTried : []), plan.key].slice(-30);   // 失败 / 跳过都不再试同一步
   const route = xsjRouteFor(plan.commenter);
   if (!route.apiKey) { await xsjMomentsSave(); return; }
   xsjPeerCount();
-  const cName = xsjRoleName(plan.commenter);
-  xsjMo.replying.set(post.id, cName); xsjMomentsRender();
+  const name = xsjRoleName(plan.commenter);
+  const target = plan.replyTo ? (post.comments || []).find(c => c && c.id === plan.replyTo) : null;
+  xsjMo.replying.set(post.id, name); xsjMomentsRender();
   let c = null;
   try {
-    c = await xsjPeerComment({ ...xsjMemDeps(plan.commenter, post), complete: (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 }),
-      persona: xsjPersonaFor(plan.commenter), names: xsjMoNames(), post, selfId: plan.commenter, now: Date.now(), id: "mc" + uid() });
+    const complete = (s, u, n) => completeOnce(s, u, n, route, { temperature: 0.85 });
+    if (target) c = await xsjReplyComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter),
+      names: { ...xsjMoNames(), he: name }, post, comment: target, selfId: plan.commenter, peer: true, now: Date.now(), id: "mc" + uid() });
+    else c = await xsjPeerComment({ ...xsjMemDeps(plan.commenter, post), complete, persona: xsjPersonaFor(plan.commenter),
+      names: xsjMoNames(), post, selfId: plan.commenter, now: Date.now(), id: "mc" + uid() });
   } catch (e) { console.warn("[xsj peer comment]", e); }
-  xsjMo.replying.delete(post.id);
+  finally { xsjMo.replying.delete(post.id); }
   if (c) {
     post.comments = Array.isArray(post.comments) ? post.comments : [];
     post.comments.push(c);
     post.likes = Array.isArray(post.likes) ? post.likes : [];
-    if (!post.likes.includes(plan.commenter)) post.likes.push(plan.commenter);
+    if (plan.commenter !== post.roleId && !post.likes.includes(plan.commenter)) post.likes.push(plan.commenter);
   }
   await xsjMomentsSave(); xsjMomentsRender();
-  if (!c || budget < 2 || !xsjMo.open || !xsjIsOpen || !xsjIsFriend(xsjRoleById(post.roleId))) return;
-  if ((Number(xsjMo.social.dayCount) || 0) >= XSJ_PEER_DAY_MAX) return;
-  await new Promise(r => setTimeout(r, XSJ_AUTO_SPACING_MS));
-  const aRoute = xsjRouteFor(post.roleId);
-  if (!aRoute.apiKey) return;
-  xsjPeerCount();
-  const aName = xsjRoleName(post.roleId);
-  xsjMo.replying.set(post.id, aName); xsjMomentsRender();
-  try {
-    const reply = await xsjReplyComment({ ...xsjMemDeps(post.roleId, post), complete: (s, u, n) => completeOnce(s, u, n, aRoute, { temperature: 0.8 }),
-      persona: xsjPersonaFor(post.roleId), names: { ...xsjMoNames(), he: aName }, post, comment: c, selfId: post.roleId, now: Date.now(), id: "mc" + uid() });
-    post.comments.push(reply);
-  } catch (e) { console.warn("[xsj peer reply]", e); }
-  finally { xsjMo.replying.delete(post.id); await xsjMomentsSave(); xsjMomentsRender(); }
+}
+/** 1.0.129 App 在前台时（回到 App / 进小手机）顺手跑一轮好友互评；节流全在 xsjPickPeer 里。 */
+function xsjPeerAuto(delay = 9000) {
+  if (typeof settingsBootDone !== "undefined" && !settingsBootDone) return;
+  if (xsjFriendIds().length < 2 || xsjMo.peerRunning || xsjMo.peerTimer) return;
+  xsjMo.peerTimer = setTimeout(() => { xsjMo.peerTimer = 0; if (!document.hidden && !xsjMo.autoRunning) void xsjPeerThread(); }, delay);
 }
 function xsjMomentsRender() {
   if (!xsjMo.open) return;
@@ -16595,13 +16810,14 @@ function xsjRenderPlusPanel() {
 function xsjFavEnsure() {
   if (xsjFav.loaded) return Promise.resolve(xsjFav.list);
   if (!xsjFav.loading) xsjFav.loading = (async () => {
-    try { const v = await dbGet("xsj-favstk"); xsjFav.list = Array.isArray(v) ? v.filter(s => s && s.id && s.dataUrl) : []; } catch (_) { xsjFav.list = []; }
+    try { const v = await dbGet("xsj-favstk"); xsjFav.list = xsjMoMergePosts(Array.isArray(v) ? v.filter(s => s && s.id && s.dataUrl) : [], xsjFav.list); xsjFav.loadOk = true; }
+    catch (_) { xsjFav.loading = null; return xsjFav.list; }   // 1.0.129 读失败：下次再读，保存停手
     xsjFav.loaded = true; xsjNodes.clear(); xsjScheduleRender();
     return xsjFav.list;
   })();
   return xsjFav.loading;
 }
-async function xsjFavSave() { try { await dbPut("xsj-favstk", xsjFav.list); } catch (e) { console.warn("[xsj fav]", e); showToast("表情没存上"); } }
+async function xsjFavSave() { if (!xsjFav.loadOk) { showToast("表情收藏还没读出来，这次先不存"); return; } try { await dbPut("xsj-favstk", xsjFav.list); } catch (e) { console.warn("[xsj fav]", e); showToast("表情没存上"); } }
 var xsjEmojiTab = "fav";   // 1.0.120 😊 面板：fav = 她收藏的；noto = 内置动态表情
 function xsjRenderFavPanel() {
   const box = xsjEl("xsj-emoji-grid");
@@ -16657,10 +16873,19 @@ function xsjFavSend(id) {
 }
 /** 他 [表情:x]：小手机里先配她的收藏，没有就小文字表情（不生图）。 */
 function xsjResolveFavSticker(name) {
-  const hit = xsjMatchFav(name, xsjFav.list);
+  return xsjPickSticker(name, xsjFav.list, typeof XSJ_NOTO !== "undefined" ? XSJ_NOTO : []);
+}
+/** 1.0.129 纯函数：她收藏的同名/相近 → 内置动态表情相近 → 她收藏里按名字固定挑一张 → 内置里固定挑一张 → 都没有才是小文字表情。 */
+function xsjPickSticker(name, favs, noto) {
+  const fav = Array.isArray(favs) ? favs.filter(s => s && s.id) : [];
+  const hit = xsjMatchFav(name, fav);
   if (hit) return { type: "sticker", name: hit.name, favId: hit.id, emoji: emojiForName(hit.name) };
-  const noto = xsjMatchNoto(name);   // 1.0.120 没对上她的收藏 → 内置动态表情
-  return noto ? xsjNotoPart(noto[0]) : { type: "sticker", name, emoji: emojiForName(name), small: true };
+  const n = xsjMatchNoto(name);   // 1.0.120 没对上她的收藏 → 内置动态表情
+  if (n) { const part = xsjNotoPart(n[0]); if (part) return part; }
+  let h = 0; for (const ch of String(name || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  if (fav.length) { const f = fav[h % fav.length]; return { type: "sticker", name: f.name, favId: f.id, emoji: emojiForName(f.name) }; }
+  if (Array.isArray(noto) && noto.length) { const part = xsjNotoPart(noto[h % noto.length][0]); if (part) return part; }
+  return { type: "sticker", name, emoji: emojiForName(name), small: true };
 }
 // ----- ⊕ 宫格 -----
 function xsjSendCard(card) {
@@ -16721,7 +16946,8 @@ function xsjSubmitForm() {
 // 收藏的消息（长按 → 收藏），IndexedDB "xsj-favmsg"
 async function xsjFavMsgList() { try { const v = await dbGet("xsj-favmsg"); return Array.isArray(v) ? v : []; } catch (_) { return []; } }
 async function xsjFavMsgAdd(m) {
-  const list = await xsjFavMsgList();
+  let list;   // 1.0.129 读失败不当空列表（不然一收藏就把以前的全盖掉）
+  try { const v = await dbGet("xsj-favmsg"); list = Array.isArray(v) ? v : []; } catch (_) { showToast("收藏读不出来，这次先不存，稍后再试"); return; }
   const text = xsjLineText(m);
   if (!text) { showToast("这条没有能收藏的文字"); return; }
   list.unshift({ id: "fm" + uid(), who: m.role === "user" ? (settings.userName || "我") : (settings.aiName || "他"), text, ts: Date.now() });
@@ -17248,6 +17474,7 @@ async function xsjFriendRequest(roleId, text) {
       role.xsjFriend = "friend"; role.xsjReq = { text, ts: t0, status: "accepted", reply: res.reply, seen: false };
       const phone = phoneConvFor(roleId, true);
       phone.xsjSeenAt = t0;
+      phone.xsjRoleSnap = xsjRoleSnapOf(role);   // 1.0.129 好友本身也在对话里留一份，设置丢了能从这里找回
       phone.messages.push({ id: uid(), role: "user", content: text, ts: t0, xsjFriendReq: true });
       phone.messages.push({ id: uid(), role: "assistant", content: res.reply, ts: Date.now() });
       phone.updatedAt = Date.now();
@@ -17375,6 +17602,7 @@ async function xsjStoryRequest(key, text) {
       delete settings.xsjStoryReq[key];
       const phone = phoneConvFor(role.id, true);
       phone.xsjSeenAt = t0;
+      phone.xsjRoleSnap = xsjRoleSnapOf(role);   // 1.0.129 好友本身也在对话里留一份，设置丢了能从这里找回
       phone.messages.push({ id: uid(), role: "user", content: text, ts: t0, xsjFriendReq: true });
       phone.messages.push({ id: uid(), role: "assistant", content: res.reply, ts: Date.now() });
       phone.updatedAt = Date.now();
@@ -17410,6 +17638,7 @@ async function xsjStoryDelete(roleId) {
     if (back) switchConversation(back.id, false);
   }
   settings.roles = (settings.roles || []).filter(r => r && r.id !== roleId);
+  settings.xsjDeletedRoleIds = [...(Array.isArray(settings.xsjDeletedRoleIds) ? settings.xsjDeletedRoleIds : []), roleId].slice(-200);   // 1.0.129 删掉的不被找回
   conversations = conversations.filter(c => !(c && c.phone === true && (c.roleId || "") === roleId));
   conversations.forEach(c => { if (xsjIsGroup(c) && c.xsjGroup.members.includes(roleId)) c.xsjGroup.members = c.xsjGroup.members.filter(id => id !== roleId); });   // 1.0.124 也退出 TA 在的群
   try { await dbDelete("xsj-avatar-ai:" + roleId); } catch (_) {}
@@ -26260,6 +26489,13 @@ function resolveSticker(name) {
   if (up) return { type: "sticker", name: up.name, dataUrl: up.dataUrl };
   return { type: "sticker", name: name, emoji: emojiForName(name) };
 }
+/** 1.0.129 历史里表情给模型看的写法「（发了一个表情：x）」；他照抄回来时认出来。 */
+var STICKER_NOTE_RE = /[（(]\s*发了?\s*(?:一\s*)?个?\s*(?:动画)?(?:表情包?|贴纸)\s*[:：]\s*([^）)\n]{1,20}?)\s*[）)]/g;
+/** 整条就是一个「（发了一个表情：x）」→ x；否则 ""。 */
+function stickerNoteName(text) {
+  const m = String(text || "").trim().match(/^[（(]\s*发了?\s*(?:一\s*)?个?\s*(?:动画)?(?:表情包?|贴纸)\s*[:：]\s*([^）)\n]{1,20}?)\s*[）)]$/);
+  return m ? m[1].trim() : "";
+}
 // Split a finished reply into ordered segments — text bubbles and standalone stickers.
 // multi: honor [next] separators; sticker: pull [表情包:x] tokens into their own bubble.
 function splitReply(text, multi, sticker) {
@@ -26270,6 +26506,8 @@ function splitReply(text, multi, sticker) {
   if (multi) t = t.replace(/\s*\[\s*(?:next|下一条|下一句|下一段)\s*\]\s*/gi, MARK);
   if (sticker) t = t.replace(/\[\s*(?:表情包|表情|贴纸|sticker)\s*[:：]\s*([^\]\n]+?)\s*\]/gi,
     (m, name) => MARK + STK + name.trim() + MARK);
+  // 1.0.129：模型照着历史里的「（发了一个表情：哼）」写回来——也当表情，不再显示成一句文字
+  if (sticker) t = t.replace(STICKER_NOTE_RE, (m, name) => MARK + STK + name.trim() + MARK);
   const segs = [];
   for (let p of t.split(MARK)) {
     if (!p) continue;
@@ -26366,7 +26604,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.128";
+const APP_VERSION = "1.0.129";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27894,6 +28132,7 @@ function onAppActive() {
   roleWakePullInbox();
   maybeNotifyTimeCapsules();
   notionAutoSync();
+  try { if (typeof xsjPeerAuto === "function") xsjPeerAuto(); } catch (_) {}   // 1.0.129 朋友圈好友互评（前台、节流）
   if (maybeReadMailbox()) return;
   if (maybeCycleReminder()) return;
 }
@@ -30761,6 +31000,7 @@ async function init() {
   }, 1500);
   window.__jycMark?.("启动：读取记录");
   await loadState();
+  setTimeout(() => { void convRecoverMissing(); }, 6000);   // 1.0.129 没读出来的对话 / 孤立的对话键，后台找回（只加不删不覆盖）
   if (settingsLoadFailed || conversationsLoadFailed) setTimeout(() => { try { showToast("数据这次没读出来，原数据已保护好没动它。把 App 划掉重开一次试试", 6000); } catch (_) {} }, 800);
   scheduleMainChatRecallIndexWarmup();
   scheduleMemoryHealthCheck();

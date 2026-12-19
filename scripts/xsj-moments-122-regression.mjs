@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.128"') && sw.includes('const CACHE = "role-chat-cache-v529"'), 'version 1.0.122 / sw v523')
+ok(html.includes('const APP_VERSION = "1.0.129"') && sw.includes('const CACHE = "role-chat-cache-v530"'), 'version 1.0.122 / sw v523')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -78,10 +78,10 @@ const run = code => vm.runInContext(code, ctx)
   ok(save.includes('post.memBy.push(roleId)') && save.includes('xsjMemOpen(post, roleId)'), 'cap recorded on post')
   ok(!save.includes('activeRoleId =') && !list.includes('activeRoleId ='), 'never switches active role (mirrorActiveRole would clobber)')
   ok(list.includes('role.memEntries') && list.includes('role.memory'), 'writes friend role memEntries, converts legacy text first')
-  const post = fn('xsjPostMoment'), cm = fn('xsjMomentComment'), peer = fn('xsjPeerThread'), mine = fn('xsjReactToMine')
+  const post = fn('xsjPostMoment'), cm = fn('xsjMomentComment'), peer = fn('xsjPeerStep'), mine = fn('xsjReactToMine')
   ok(post.includes('xsjMemDeps(roleId, null, memHold)') && post.includes('xsjMemSave(roleId, memHold.mem, post)'), 'new post memory saved once post exists')
   ok(cm.includes('xsjMemDeps(responder, post)'), 'reply to her comment wired')
-  ok(peer.includes('xsjMemDeps(plan.commenter, post)') && peer.includes('xsjMemDeps(post.roleId, post)'), 'peer thread wired')
+  ok(peer.includes('xsjMemDeps(plan.commenter, post)'), 'peer step wired (comment + reply both use the speaker)')
   ok(mine.includes('xsjMemDeps(id, post)'), 'comments on her posts wired')
 }
 

@@ -17,7 +17,7 @@ function fn(name, src = html) {
   const end = s0.startsWith('\n  ') ? '\n  }\n' : '\n}\n'
   return src.slice(at + 1, src.indexOf(end, at) + end.length)
 }
-ok(html.includes('const APP_VERSION = "1.0.128"') && sw.includes('const CACHE = "role-chat-cache-v529"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.129"') && sw.includes('const CACHE = "role-chat-cache-v530"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, String, settings: { userName: '惟惟', aiName: '顾祁砚' } })
@@ -49,7 +49,7 @@ ok(run('xsjStickerNote()').includes('会动的内置表情') && run('xsjStickerN
   ok(h.includes('class="xsj-stk-img xsj-noto"') && h.includes('data-noto="1f917"') && h.includes('fonts.gstatic.cn') && h.includes('alt="🤗"'), 'noto sticker renders as animated img with glyph alt')
   ok(run('xsjStickerPartHtml({ type: "sticker", name: "摸摸头", favId: "f1" })').includes('data:image/gif'), 'her favourite still wins over noto')
 }
-ok(/xsjMatchNoto\(name\)/.test(fn('xsjResolveFavSticker')) && fn('xsjResolveFavSticker').indexOf('xsjMatchFav') < fn('xsjResolveFavSticker').indexOf('xsjMatchNoto'), 'his [表情:] → her favourite → noto → small text')
+ok(/xsjMatchNoto\(name\)/.test(fn('xsjPickSticker')) && fn('xsjPickSticker').indexOf('xsjMatchFav') < fn('xsjPickSticker').indexOf('xsjMatchNoto') && fn('xsjResolveFavSticker').includes('xsjPickSticker'), 'his [表情:] → her favourite → noto → any of hers → any built-in → small text (1.0.129)')
 ok(fn('xsjCapNoto').includes('XSJ_NOTO_ANIM_MAX') && fn('xsjRender').includes('xsjCapNoto(list)'), 'only the newest 8 noto images animate')
 has('im.classList.contains("xsj-noto")', 'noto load error → other CDN → system glyph')
 has('data-xsj-etab="noto"', '😊 panel has a second page for the built-in set')

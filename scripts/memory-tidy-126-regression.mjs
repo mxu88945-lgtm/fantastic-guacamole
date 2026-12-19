@@ -8,7 +8,7 @@ let checks = 0
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++ }
 const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++ }
 
-ok(html.includes('const APP_VERSION = "1.0.128"') && sw.includes('const CACHE = "role-chat-cache-v529"'), 'version 1.0.126 / sw v527')
+ok(html.includes('const APP_VERSION = "1.0.129"') && sw.includes('const CACHE = "role-chat-cache-v530"'), 'version 1.0.126 / sw v527')
 
 const fnSrc = name => {
   const start = html.indexOf('function ' + name + '(')
