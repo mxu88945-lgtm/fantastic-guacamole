@@ -14343,7 +14343,7 @@ function xsjMoErrText(e) {
   if (h) {
     const st = Number(h[1]), rawD = String(h[2] || ""), msg = rawD.match(/"message"\s*:\s*"([^"]{1,120})"/);
     const d = (msg ? msg[1] : rawD).replace(/\s+/g, " ").slice(0, 50);
-    const why = st !== 429 && xsjIsRateLimit(d) ? "请求太频繁（渠道限流）" : st === 401 || st === 403 ? "接口 Key 不对或没权限" : st === 404 || /model[\s\S]{0,20}(?:not|exist|found|invalid)|模型不存在/i.test(d) ? "模型名或地址不对" : st === 429 ? "请求太频繁/额度用完" : st >= 500 ? "接口那边出错" : "接口拒绝了";
+    const why = st !== 429 && xsjIsRateLimit(m.replace(/HTTP \d{3}/g, "")) ? "请求太频繁（渠道限流）" : st === 401 || st === 403 ? "接口 Key 不对或没权限" : st === 404 || /model[\s\S]{0,20}(?:not|exist|found|invalid)|模型不存在/i.test(d) ? "模型名或地址不对" : st === 429 ? "请求太频繁/额度用完" : st >= 500 ? "接口那边出错" : "接口拒绝了";
     return why + "（" + st + (d ? " " + d : "") + "）";
   }
   if (/没有返回可用正文|没写出正文|没回出内容|empty/i.test(m)) return "模型没写出正文（思考模型可能把字数用完了）";

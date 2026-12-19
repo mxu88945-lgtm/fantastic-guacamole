@@ -141,3 +141,11 @@ ok(html.includes('if (act === "gi-model") { const c = xsjGroupInfoConv(); if (c)
 ok(fn('xsjMpRender').includes('"跟各成员"') && fn('xsjMpPick').includes('xsjSetGroupRoute(xsjMp.convId, xsjMp.pid'), 'picker sets group route')
 ok(fn('xsjSetGroupRoute').includes('delete conv.xsjGroup.route'), 'follow clears group route')
 console.log(`xsj group 132 regression: ${checks} checks passed`)
+// 聊天流式错误的格式（chatRequestError）：「接口请求失败（HTTP 400）｜路线｜Request too frequent」也要认成限流
+{
+  const ctx2 = vm.createContext({ String, RegExp, Number })
+  vm.runInContext(fn('xsjIsRateLimit') + fn('xsjMoErrText'), ctx2)
+  const t = vm.runInContext('xsjMoErrText', ctx2)(new Error('接口请求失败（HTTP 400）｜晚晚舟｜Request too frequent, please retry later'))
+  if (!/频繁/.test(t)) throw new Error('stream 400 too frequent reason: ' + t)
+  console.log('xsj group 132 regression: stream error reason ok')
+}
