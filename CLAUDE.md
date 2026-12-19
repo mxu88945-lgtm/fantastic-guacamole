@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-19｜启动保护：IndexedDB 读取超时 + 读不出来不覆盖（1.0.127，sw v528）
+- 起因：她早上打开 App，首页全是默认「新角色」、一直启动异常。排查：首页是先按默认设置渲染、等 `jyc:app-ready` 再刷新；`dbGet`/`openAppDb` 以前没有超时（只有写有 15 秒），iOS 上 IndexedDB 读卡住（旧连接没关干净/被系统挂起）时 `loadState` 永远等下去，首页就停在默认状态。本地用「IDB open 永不返回」复现了同一症状。
+- 修复：`openAppDb` 5 秒超时 + `onblocked` 当失败；`dbGet` 4 秒超时、丢连接重开重试一次，彻底失败后 20 秒熔断快速失败，别让启动在每个键上各等一轮。`loadSplitConversations` / `sblobResolve` 改并行读。
+- 设置恢复链：主份（localStorage / settingsOverflow）读不出来或不可用（`storedSettingsUsable`）时，依次试 `settingsOverflow`、`settingsBeforeRoleDedupe`（1.0.125 迁移前备份），不再直接回退默认「新角色」。
+- 防覆盖：存过设置/对话但这次没读出来 → `settingsLoadFailed` / `conversationsLoadFailed`，`saveSettings` / `saveConversations` / 云推送全部停手，绝不拿默认值/空列表盖掉本地和云端原数据；启动后弹提示让她划掉重开。新装机（没存过）不受影响。
+- 回归：新增 scripts/startup-settings-recovery-regression.mjs；99 个回归文件全过。jsdom 实测：健康数据三种存法（新格式+sblob 引用 / overflow 整份 / 旧格式两份）都正常启动；IDB 卡死场景修复前停在「新角色」，修复后能进首页且角色名恢复。未真机验证。
+
 ## 2026-12-19｜记忆收纳员：自动提炼更克制 + 近似查重 + 每周整理（1.0.126，sw v527）
 - 自动提炼阈值：主聊天 `mainChatMemoryAutoEvery` 默认 40 → 100 条；`migrateMainChatMemoryAutoEvery` 只把还停在旧默认 40 的改成 100，她自己设的别的数不动。
 - 提炼提示词更严：只记一个月后仍重要的事，每次最多 6 条；提炼时把已有记忆列表一起给模型，能更新原条就原地更新（🔒 锁定、⭐ 置顶、她最近亲手加/改过的条目不动）。

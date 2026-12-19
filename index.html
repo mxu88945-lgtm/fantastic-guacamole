@@ -5556,7 +5556,9 @@ function dropAppDb() {
 function openAppDb() {
   if (appDb) return Promise.resolve(appDb);
   if (!("indexedDB" in window)) return Promise.reject(new Error("IndexedDB unavailable"));
-  return new Promise((resolve, reject) => {
+  // 1.0.127：iOS 上 open 偶尔既不 success 也不 error（旧连接没关干净时 blocked），
+  // 以前没超时 → loadState 永远等下去，首页停在默认「新角色」。现在 5 秒超时当失败。
+  return withTimeout(new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -5569,15 +5571,27 @@ function openAppDb() {
       appDb = db; resolve(db);
     };
     req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
-  });
+    req.onblocked = () => reject(new Error("IndexedDB open blocked"));
+  }), 5000, "IndexedDB open timeout");
 }
+let idbBrokenUntil = 0;   // 1.0.127 熔断：读彻底失败后 20 秒内快速失败，别让启动在每个键上各等一轮超时
 async function dbGet(key) {
-  const db = await openAppDb();
-  return new Promise((resolve, reject) => {
-    const req = db.transaction(DB_STORE, "readonly").objectStore(DB_STORE).get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error || new Error("IndexedDB read failed"));
-  });
+  // 1.0.127：读也要超时（以前只有写有）。卡住就丢掉连接重开再读一次，
+  // 两次都卡才当失败抛给调用方走兜底，绝不让启动无限等下去。
+  if (Date.now() < idbBrokenUntil) throw new Error("IndexedDB read unavailable (circuit open)");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const db = await openAppDb();
+      return await withTimeout(new Promise((resolve, reject) => {
+        const req = db.transaction(DB_STORE, "readonly").objectStore(DB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error("IndexedDB read failed"));
+      }), 4000, "IndexedDB read timeout");
+    } catch (error) {
+      dropAppDb();
+      if (attempt === 1) { idbBrokenUntil = Date.now() + 20000; throw error; }
+    }
+  }
 }
 async function dbPut(key, value) {
   const db = await openAppDb();
@@ -5657,9 +5671,12 @@ function queueConversationWrite(snapshot, selectedId) {
 async function loadSplitConversations() {
   const ids = await dbGet("convIds");
   if (!Array.isArray(ids)) return null;
+  // 1.0.127：并行读，别一条一条等（对话多时串行读是启动慢/卡的来源之一）
+  const loaded = await Promise.all(ids.map(async id => {
+    try { return await dbGet(CONV_KEY_PREFIX + id); } catch (_) { return null; }
+  }));
   const out = [];
-  for (const id of ids) {
-    const conv = await dbGet(CONV_KEY_PREFIX + id);
+  for (const conv of loaded) {
     if (conv && conv.id) { out.push(conv); convSavedMeta.set(conv, { sig: convSignature(conv), msgs: conv.messages }); }
   }
   convSavedIds = JSON.stringify(out.map(c => c.id));
@@ -5718,14 +5735,39 @@ function readStoredJson(key) {
     return null;
   }
 }
+/* 1.0.127 启动保护：存过的设置这次没读出来时，绝不拿默认值覆盖本地/云端。
+   settingsLoadFailed 为真时 saveSettings / 云推送全部停手，等下次启动读成功再说。 */
+let settingsLoadFailed = false;
+let conversationsLoadFailed = false;   // 1.0.127 对话没读出来时同样不许拿空列表覆盖
+function storedSettingsUsable(s) {
+  return !!(s && typeof s === "object" && !Array.isArray(s)
+    && ((Array.isArray(s.roles) && s.roles.length)
+      || (Array.isArray(s.providers) && s.providers.length)
+      || (typeof s.aiName === "string" && s.aiName && s.aiName !== "新角色")));
+}
 async function loadState() {
   compactUsageLog();
+  const hadStoredSettings = !!(readStoredText("jyc_settings") || readStoredText("jyc_settings_overflow_at"));
   let s = readStoredJson("jyc_settings");
   if (readStoredText("jyc_settings_overflow_at")) {
     try {
       const o = await dbGet("settingsOverflow");
       if (o && o.json) s = JSON.parse(o.json);
     } catch (e) { console.warn("settings overflow load failed", e); }
+  }
+  // 1.0.127：主份读不出来/坏了 → 依次试大容量存储整份、1.0.125 迁移前备份，别直接回退默认「新角色」
+  if (!storedSettingsUsable(s)) {
+    for (const backupKey of ["settingsOverflow", "settingsBeforeRoleDedupe"]) {
+      try {
+        const o = await dbGet(backupKey);
+        const recovered = o && o.json ? JSON.parse(o.json) : null;
+        if (storedSettingsUsable(recovered)) { s = recovered; console.warn("[settings] recovered from", backupKey); break; }
+      } catch (e) { console.warn("[settings] backup load failed", backupKey, e); }
+    }
+  }
+  if (hadStoredSettings && !storedSettingsUsable(s)) {
+    settingsLoadFailed = true;
+    console.warn("[settings] stored settings unreadable; protecting originals, not overwriting");
   }
   if (s) { try { await sblobResolve(s); } catch (e) { console.warn("[settings blob] resolve failed", e); } }   // 1.0.124 引用换回头像/长人设原文
   // 1.0.125 当前角色的记忆/人设只存一份：新格式挂回角色；旧格式（两份）先核对，不一样按 id 合并，并把旧的整份留一个备份
@@ -5804,14 +5846,14 @@ async function loadState() {
   const legacyCurrent = readStoredText("jyc_current") || null;
   // Do not parse a second legacy transcript beside the canonical IDB snapshot.
   let legacyRoleplaySource = null;
-  let stored = null;
-  try { stored = await loadSplitConversations(); } catch (e) { console.warn("IndexedDB split load failed", e); }
+  let stored = null, convLoadThrew = false;
+  try { stored = await loadSplitConversations(); } catch (e) { convLoadThrew = true; console.warn("IndexedDB split load failed", e); }
   if (!Array.isArray(stored)) {
     // 第一次用 v305：从旧的整份 "conversations" 拆开（旧值保留不删，当备份）。
     try {
       stored = await dbGet("conversations");
       if (Array.isArray(stored)) await splitLegacyConversations(stored);
-    } catch (e) { console.warn("IndexedDB legacy load/split failed", e); }
+    } catch (e) { convLoadThrew = true; console.warn("IndexedDB legacy load/split failed", e); }
   }
   if (Array.isArray(stored)) {
     conversations = stored;
@@ -5826,7 +5868,12 @@ async function loadState() {
       currentId = legacyCurrent;
       try { conversations = await migrateConversationsToDb(cs, currentId); }
       catch (e) { console.warn("IndexedDB migration deferred", e); }
-    } else currentId = legacyCurrent;
+    } else {
+      currentId = legacyCurrent;
+      // 1.0.127：IndexedDB 读失败（不是真没数据）→ 标记保护，saveConversations 停手，
+      // 别把空列表写回去盖掉她真正的对话；下次启动读成功就恢复。
+      if (convLoadThrew) conversationsLoadFailed = true;
+    }
   }
 
   // migrate old single-conversation storage
@@ -6372,13 +6419,14 @@ async function sblobResolve(root) {
   };
   walk(root, 0);
   let missing = 0;
-  for (const [node, k, key] of hits) {
+  // 1.0.127：并行换回，别一个一个等（头像多时串行读拖启动）
+  await Promise.all(hits.map(async ([node, k, key]) => {
     try {
       const v = await dbGet(key);
       if (typeof v === "string") { node[k] = v; sblobKeyOf.set(v, key); sblobSaved.add(key); }
       else missing++;
     } catch (_) { missing++; }
-  }
+  }));
   if (missing) console.warn("[settings blob] missing", missing);
   return { refs: hits.length, missing };
 }
@@ -6430,6 +6478,7 @@ function writeSettingsLocal(json) {
   }
 }
 function saveSettings() {
+  if (settingsLoadFailed) { console.warn("[settings] load failed earlier; refusing to overwrite stored settings"); return; }
   mirrorActiveRole();
   const json = settingsJsonForLocal();   // 1.0.124 大字符串只留引用
   const now = Date.now();
@@ -6461,6 +6510,7 @@ function flushConversationSave() {
   queueConversationWrite(conversations, currentId);
 }
 function saveConversations() {
+  if (conversationsLoadFailed) { console.warn("[conversations] load failed earlier; refusing to overwrite stored conversations"); return; }
   // The global raw-text recall index is a rebuildable runtime layer. Invalidate
   // only the conversation being edited; stored messages remain the source of truth.
   if (typeof invalidateMainChatRecallIndex === "function") invalidateMainChatRecallIndex(currentConv());
@@ -6661,7 +6711,7 @@ async function pullCloud(navigationAtStart) {
   }
 }
 function schedulePush() {
-  if (applyingCloud || !cloudUser) return;
+  if (applyingCloud || !cloudUser || settingsLoadFailed) return;
   clearTimeout(pushTimer);
   // 整份对话上云很吃内存，合并成至少间隔 20 秒一次。
   const wait = Math.max(6000, 20000 - (Date.now() - lastCloudPushAt));
@@ -6674,7 +6724,7 @@ document.addEventListener("visibilitychange", () => {
   else if (cloudUser && !applyingCloud) schedulePush();
 });
 function pushCloudNow() {
-  if (!cloudUser) return Promise.resolve();
+  if (!cloudUser || settingsLoadFailed) return Promise.resolve();
   const userId = cloudUser.id;
   const configAtQueueTime = cloudConfigSignature();
   const syncedSettings = {};
@@ -26286,7 +26336,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.126";
+const APP_VERSION = "1.0.127";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30681,6 +30731,7 @@ async function init() {
   }, 1500);
   window.__jycMark?.("启动：读取记录");
   await loadState();
+  if (settingsLoadFailed || conversationsLoadFailed) setTimeout(() => { try { showToast("数据这次没读出来，原数据已保护好没动它。把 App 划掉重开一次试试", 6000); } catch (_) {} }, 800);
   scheduleMainChatRecallIndexWarmup();
   scheduleMemoryHealthCheck();
   if (typeof scheduleMemoryTidy === "function") scheduleMemoryTidy();   // 1.0.126 每周空闲时整理记忆
