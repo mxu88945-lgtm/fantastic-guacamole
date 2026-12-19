@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-19｜朋友圈：她发的动态「某某正在回复…」一闪就没（1.0.131，sw v532）
+- 现象（她真机）：自己发朋友圈，顾祁砚点赞成功，下面「XX 正在回复…」约 2 秒后消失、没有评论；动态本身还在。她的朋友圈专用模型是 晚晚舟 DeepSeek V3.2（私聊正常，发帖也正常）。
+- 原因（WebKit 复现，真机未验证）：好友评论一次性请求只给 max_tokens 200（发帖 1200）。思考模型先把 200 全花在 reasoning_content / <think> 上 → 正文空 → completeOnce 抛「记忆接口没有返回可用正文」→ xsjReactToMine / xsjPeerStep 只 console.warn，「正在回复」被删掉、什么都不显示。另一种：中转把思考写进 content 的 <think>…，会被当评论显示出来。
+- 修：`xsjMoComplete(route, temp)` 包住朋友圈所有一次性请求（发帖 / 回她 / 互评 / 评她的动态）：max_tokens ≥ XSJ_MO_MIN_TOKENS 1200、`xsjMoStripThink` 去 <think>（没收尾的整段丢）、还空就 2400 再试一次、仍空抛「没回出内容」。xsjPeerComment 空回复 = 错误（「跳过」才是不评）。失败 toast「X 没回上：原因」（`xsjMoErrText`：Key/权限、模型名或地址、频繁/额度、接口出错、网络、思考模型没写出正文）。
+- 防丢：在路上的评论按 id 挂回（`xsjMoLivePost`，posts 被 xsjMomentsEnsure 重读换掉也行）；她自己的动态不在了（又不是她删的，xsjMo.deleted）就放回去；`xsjMoMergePosts` 同 id 两份合并评论 / 点赞（`xsjMoMergeOne`）。
+- 回归 scripts/xsj-moments-131-regression.mjs；WebKit 脚本 /workspace/work/perf-wk/xsj131.mjs <dist> reasoning|think|reload|fail。
+
 ## 2026-12-19｜小手机：故事好友在微信里「戏外」+ 朋友圈专用模型（1.0.130，sw v531）
 - 戏外（她批准）：剧情里加来的好友（rp / guest / people）在微信私聊、群聊、通话、朋友圈评论、好友验证里知道自己是她写的故事里的角色，微信在故事外面；性格、语气、说话方式照旧，但故事剧情 / 身份 / 背景不当成自己现在的生活；叫她本名（settings.userName，如周惟惟），不叫戏内名（苏禾），除非拿那出戏开玩笑；可以说「我们演的那出戏 / 你写的那个故事」。
 - 做法：`role.systemPrompt` 仍是 `xsjStoryPersona` 的完整快照（朋友圈发帖用它，带故事背景和最近剧情，发心情有故事味）；戏外版运行时现算 `xsjStoryChatPersona(text, role, names)`（`xsjStorySplitPersona` 按【你的设定】【故事背景】【你和她】【你记得的事】【档案里记下的事】【故事里最近发生的】拆回各段 → 卡留着当「你在戏里的设定（只保持性格和说话方式）」、背景 + 剧情合成一句 ≤160 字「那出戏大概是」、guest/people 的记忆标成戏里的事）。所以老好友（1.0.123 起的快照）和 1.0.129 `xsjRoleSnap` 找回的好友都不用重加；戏外文字从不写回 settings / role。

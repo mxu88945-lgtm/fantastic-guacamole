@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.130"') && sw.includes('const CACHE = "role-chat-cache-v531"'), 'version 1.0.120 / sw v521')
+ok(html.includes('const APP_VERSION = "1.0.131"') && sw.includes('const CACHE = "role-chat-cache-v532"'), 'version 1.0.120 / sw v521')
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
 function makeCtx(extra = {}) {
@@ -149,7 +149,7 @@ const run = (ctx, code) => vm.runInContext(code, ctx)
   const peer = fn('xsjPeerThread'), step = fn('xsjPeerStep')
   ok(peer.indexOf('xsjMo.social.lastPeer = Date.now()') < peer.indexOf('await xsjPeerStep') && peer.includes('did < maxReq') && !peer.includes('Promise.all') && peer.includes('if (xsjMo.peerRunning) return'), 'run: gap set before the call, ≤3 steps one at a time, never re-entered')
   ok(!peer.includes('xsjMo.open') && peer.includes('document.hidden'), 'runs without the moments page open, stops in background')
-  ok(step.includes('post.peerTried') && step.indexOf('post.peerTried') < step.indexOf('completeOnce'), 'a tried step is recorded before the call (no retry loop)')
+  ok(step.includes('post.peerTried') && step.indexOf('post.peerTried') < step.indexOf('xsjMoComplete'), 'a tried step is recorded before the call (no retry loop)')
   ok(step.includes('xsjReplyComment') && step.includes('peer: true') && step.includes('xsjPeerComment'), 'friends reply to each other via the comment prompt')
   ok(fn('onAppActive').includes('xsjPeerAuto()') && fn('xsjOpen').includes('xsjPeerAuto('), 'runs on app activity / 小手机 open')
   ok(!fn('xsjMomentComment').includes('xsjPeerThread') && !fn('xsjReplyComment').includes('xsjPeerThread'), 'a comment never starts a chain')

@@ -16,7 +16,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.130"') && sw.includes('const CACHE = "role-chat-cache-v531"'), 'version 1.0.129 / sw v530')
+ok(html.includes('const APP_VERSION = "1.0.131"') && sw.includes('const CACHE = "role-chat-cache-v532"'), 'version 1.0.129 / sw v530')
 
 // ---------- 对话：读失败的 id 保留、不删、后台找回 ----------
 {
@@ -89,7 +89,7 @@ ok(html.includes('const APP_VERSION = "1.0.130"') && sw.includes('const CACHE = 
   ok(fn('xsjMomentsAuto').includes('if (!xsjMo.loadOk) return'), 'no auto posting while old posts unread')
   ok(fn('xsjFavSave').includes('xsjFav.loadOk') && fn('xsjFavMsgAdd').includes('catch (_) { showToast'), 'sticker / message favourites: same rule')
   const ctx = vm.createContext({})
-  vm.runInContext(fn('xsjMoMergePosts'), ctx)
+  vm.runInContext(fn('xsjMoMergeOne') + fn('xsjMoMergePosts'), ctx)   // 1.0.131 同 id 合并评论
   ok(vm.runInContext('xsjMoMergePosts([{id:"a"},{id:"b"}], [{id:"b"},{id:"n"}]).map(p => p.id).join()', ctx) === 'a,b,n', 'posts made while unread merged in after load')
 }
 
