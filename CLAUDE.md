@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 2026-12-19｜小手机群聊：重新生成、群聊模型、同渠道排队 + 限流重试（1.0.132，sw v533）
+- 现象（她真机，群「赛博俱乐部」）：谢聿衡那条回复失败，气泡写「（没发出去，长按重新生成）」，但长按只有 复制/引用/收藏/删除；报错是 晚晚舟 DeepSeek 3.2「too frequent」（限流）；群里没有模型选择。
+- 群用 3.2 的原因（她确认）：她主聊天渠道是 晚晚舟 3.2，群成员没在名片选模型 → 跟主聊天。朋友圈专用模型没有漏：`xsjMomentsPick` / `xsjMoRouteFor` 只在朋友圈 4 处请求和朋友圈选择页里用，群 / 私聊线路函数从不读 `xsjMoProviderId`（回归锁住）。限流多半是朋友圈后台请求和群成员回复同时打同一个渠道（推断）。
+- 线路（`xsjMemberRoute`，纯函数）：群聊模型（`conv.xsjGroup.route`）→ 名片（phone.xsjRoute）→ TA 主聊天（渠道还在）→ 进小手机前那条主聊天 → 第一个渠道。以前主聊天 providerId 空 / 渠道删了直接掉到 providers[0]。
+- 群聊模型：••• 聊天信息里「群聊模型」行（默认「跟各成员」），复用 1.0.121 模型选择页（`xsjMpOpen("group", convId)`、`xsjSetGroupRoute`）；下面一行行写每个成员现在实际走的「渠道 · 模型（来源）」（`xsjGroupRouteLabel`）。
+- 重新生成：长按菜单 `xsjCanRegen` —— 私聊照旧（最后一轮）；群里成员失败的那条、或她最后一句之后成员的回复 → `xsjGroupRegen` 删掉 TA 那几条（连着的同一人），只让 TA 重说一次（mode natural、不许跳过、带这一轮别人说过的话）；没说出来就把原来的放回去（原来就是失败的 → 留新的失败气泡）。失败气泡写原因「（没发出去：原因。长按重新生成）」（msg.xsjErr，`xsjNoteFail`）。
+- 渠道队列：`xsjChanRun / xsjChanAcquire / xsjChanHold`，key = baseUrl + key 尾 10 位。同渠道一个一个来、两次开始至少 `XSJ_CHAN_GAP_MS` 10s；前台（群成员回复，`xsjGroupSpeak`）排在后台（朋友圈 `xsjMoComplete` 全部）前面；她私聊不排队，请求期间挡住后台（`xsjChanHoldFor` 在 generateSingleReply）。限流（`xsjIsRateLimit`：429 / too frequent / 频繁 / rate limit / RPM…）→ 渠道冷却 `XSJ_CHAN_BACKOFF` 20s→40s 自动重试（最多 2 次，toast「X 被渠道限流了，N 秒后自动重试」），仍失败 toast「X 没回上（渠道 · 模型）：原因」。`xsjMoErrText` 也认流式错误格式「接口请求失败（HTTP 400）｜…｜too frequent」。
+- 回归 scripts/xsj-group-132-regression.mjs（+ 124 / 131 跟着改）；WebKit 脚本 /workspace/work/perf-wk/xsj132.mjs <dist>（fake fetch：400 too frequent、自动重试、长按重新生成、群聊模型、@所有人 间隔与不并发、朋友圈模型不影响群）。未真机验证。
+
 ## 2026-12-19｜朋友圈：她发的动态「某某正在回复…」一闪就没（1.0.131，sw v532）
 - 现象（她真机）：自己发朋友圈，顾祁砚点赞成功，下面「XX 正在回复…」约 2 秒后消失、没有评论；动态本身还在。她的朋友圈专用模型是 晚晚舟 DeepSeek V3.2（私聊正常，发帖也正常）。
 - 原因（WebKit 复现，真机未验证）：好友评论一次性请求只给 max_tokens 200（发帖 1200）。思考模型先把 200 全花在 reasoning_content / <think> 上 → 正文空 → completeOnce 抛「记忆接口没有返回可用正文」→ xsjReactToMine / xsjPeerStep 只 console.warn，「正在回复」被删掉、什么都不显示。另一种：中转把思考写进 content 的 <think>…，会被当评论显示出来。

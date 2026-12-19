@@ -3,7 +3,8 @@
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
 ## 当前状态（2026-12-19 CST，Hark 写）
-- 线上版本：**1.0.131**（sw v532）。朋友圈：她发的动态「某某正在回复…」一闪就没——朋友圈专用模型是思考模型（DeepSeek V3.2），评论只给 200 token 被思考用完、正文空、错误被吞。现在朋友圈一次性请求统一走 `xsjMoComplete`（≥1200 token、去 <think>、空了 2400 再试），失败 toast「X 没回上：原因」，在路上的评论按 id 挂回、她的动态不丢。回归 scripts/xsj-moments-131-regression.mjs。未真机验证。
+- 线上版本：**1.0.132**（sw v533）。小手机群聊：失败气泡长按有「重新生成」（只让那个成员重说，`xsjGroupRegen`）；••• 里「群聊模型」（默认跟各成员，`conv.xsjGroup.route`），下面列出每个成员实际走的渠道 · 模型；同一渠道的小手机请求排队（10s 间隔，群成员优先于朋友圈后台，私聊不排队但挡住后台），限流 20s→40s 自动重试，失败气泡/toast 写原因。群用 3.2 是因为她主聊天在晚晚舟 3.2（她确认），朋友圈专用模型只在朋友圈。回归 scripts/xsj-group-132-regression.mjs。未真机验证。
+- 1.0.131（sw v532）。朋友圈：她发的动态「某某正在回复…」一闪就没——朋友圈专用模型是思考模型（DeepSeek V3.2），评论只给 200 token 被思考用完、正文空、错误被吞。现在朋友圈一次性请求统一走 `xsjMoComplete`（≥1200 token、去 <think>、空了 2400 再试），失败 toast「X 没回上：原因」，在路上的评论按 id 挂回、她的动态不丢。回归 scripts/xsj-moments-131-regression.mjs。未真机验证。
 - 1.0.130（sw v531）。小手机故事好友「戏外」：微信私聊 / 群聊 / 通话 / 朋友圈评论 / 好友验证里 TA 知道自己是她写的故事里的角色，性格语气不变，剧情不当成自己的生活，叫她本名；人设运行时由快照现算（`xsjStoryChatPersona`，role.systemPrompt 不改），朋友圈发帖仍用完整故事人设。外观设置新增「朋友圈专用模型」（`settings.xsjMoProviderId/xsjMoModel`，`xsjMoRouteFor`）：设了以后朋友圈所有请求都用它，私聊不变，空 = 旧行为。回归 scripts/xsj-offstage-130-regression.mjs。未真机验证。
 - 1.0.129（sw v530）。数据丢失修复：她加 5 个好友后重开全没了、朋友圈旧动态也没了（推断：启动 IDB 读失败被当成「没有」→ 云端旧份覆盖 / 空朋友圈写回）。现在读失败的对话 id 保留不删、后台找回孤立 conv 键；本机没读全不拉不推云；拉云时本机独有角色/对话保留；朋友圈/收藏没读成功不许保存；好友通过时对话里存 `xsjRoleSnap` 可补回。另：朋友圈好友互评放开（20 分钟一轮、每轮≤3、每天≤24、48 小时内、来回≤3 句）；好友申请截断 JSON 不再原样显示且旧的自动修；「（发了一个表情：x）」显示成表情。详见 CLAUDE.md。**未真机**。
 - 线上版本：**1.0.128**（sw v529）。1.0.127 后她重开仍是「新角色」但对话都在：默认设置疑在 1.0.126 卡住期间被 saveSettings 写回 localStorage，1.0.127 又因 roles 非空误判可用、跳过备份恢复。现在主份没有真角色数据（settingsHasRoleData）也走恢复链，从 settingsOverflow/settingsBeforeRoleDedupe 换回真角色；启动没读完前 saveSettings 停手（settingsBootDone）。99 回归全过，未真机验证——她划掉重开应自动恢复；仍不对就看 设置 → 数据与隐私 → 检查更新 当前版本应 v529，不对点强制刷新。详见 CLAUDE.md 1.0.128。
