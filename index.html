@@ -4555,6 +4555,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
               <button class="icon-btn" style="font-size:12px;" onclick="organizeMemories(this)">✨ 检查重复与冲突</button>
               <button class="icon-btn" style="font-size:12px;" onclick="extractMainChatMemoriesNow(this)">🧠 提炼本窗记忆</button>
+              <button class="icon-btn" style="font-size:12px;" onclick="tidyMemoriesNow(this)">🧹 立即整理</button>
               <button class="icon-btn" style="font-size:12px;" onclick="fixMemUserWord()">🔁 修正记忆称呼</button>
             </div>
             <div style="margin-top:10px;border:1px solid var(--border);border-radius:12px;overflow:hidden;">
@@ -4581,7 +4582,7 @@
                 <input type="checkbox" id="mainChatMemoryAutoExtract" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
                 <span>🧠 主聊天自动提炼长期记忆</span>
               </label>
-              <p class="hint" style="margin:0;padding:0 12px 12px;">每攒够 40 条新对话，空闲时自动把值得记住的事实写进记忆库（只记事实，不记情绪；额度不足就跳过，不硬调）。</p>
+              <p class="hint" style="margin:0;padding:0 12px 12px;">每攒够 100 条新对话，空闲时自动把一个月后还重要的事写进记忆库（偏好、关系、重要事件、约定、健康；不记心情、三餐、天气和闲聊，已经记过的只更新原条）。每个角色的记忆每周空闲时自动整理一次：合并重复、精简琐碎，🔒锁定和⭐核心不动，整理前留快照可撤销。</p>
             </div>
           </div>
         </div>
@@ -5380,7 +5381,7 @@ let settings = {
   peopleProfiles: [],     // v354 人物档案：[{id,name,aliases,background,events:[{id,date,text,hitCount,lastUsedAt}]}]，全局、随云同步
   semanticRecallEnabled: false,   // v355 语义召回（向量）：默认关；关着时召回和 v354 完全一样
   mainChatMemoryAutoExtract: true, // 主聊天自动提炼长期事实：每攒够 mainChatMemoryAutoEvery 条新对话，空闲时自动写进记忆库
-  mainChatMemoryAutoEvery: 40,    // 主聊天自动提炼阈值（条）
+  mainChatMemoryAutoEvery: 100,   // 主聊天自动提炼阈值（条）；1.0.126 从 40 提到 100，旧默认 40 自动迁移
   memSummaryStale: false,         // 记忆改过、人物速写还没同步（本地标记，不上云）
   notionConflicts: [],            // Notion 与本地说法不一致的条目，待用户点一下采纳或忽略（本地，不上云）
   semanticRecallProviderId: "",   // 向量渠道：复用该渠道的 baseUrl + apiKey，不另存 key
@@ -5909,6 +5910,7 @@ async function loadState() {
   // Older installs defaulted transcript search to every persona. Keep the
   // feature, but make the safe boundary explicit: same persona, all windows.
   // The user can still select “全部聊天窗口” in settings when wanted.
+  migrateMainChatMemoryAutoEvery(settings);   // 1.0.126 还停在旧默认 40 的改成 100，她自己设的别的数不动
   if (!settings.historyRecallScopeV2) {
     settings.historyRecallScope = "role";
     settings.historyRecallScopeV2 = true;
@@ -15919,7 +15921,7 @@ function xsjMemSave(roleId, text, post) {
     if (!list) return false;
     post.memBy = Array.isArray(post.memBy) ? post.memBy : [];
     post.memBy.push(roleId);   // 这条动态这个角色记过一次了（重复的也算，不再问）
-    if (memoryFactNearDuplicate(t, list.filter(memoryEntryIsActive))) return false;
+    if (memoryFindNearDuplicate(t, list, { names: memoryDedupeNames() })) return false;   // 1.0.126
     const now = Date.now(), kind = inferMemoryKind(t);
     list.push(normalizeMemoryEntry({
       id: uid(), text: t, core: false, source: "event", status: "active", recordedAt: now, updatedAt: now,
@@ -20470,6 +20472,330 @@ function memoryFactNearDuplicate(text, existingItems) {
     return tokenShared / Math.max(1, Math.min(ta.size, tb.size)) >= 0.76;
   });
 }
+/* mem-tidy:start — 1.0.126 记忆别再囤：近似查重、提炼时更新原条、每周整理。纯函数在前，回归脚本 eval 这一段（再加上 memoryFactNearDuplicate / memTokens） */
+const MEM_TIDY_EVERY_MS = 7 * 86400000;          // 每个角色的记忆库最多每 7 天自动整理一次
+const MEM_TIDY_HAND_GUARD_MS = 30 * 86400000;    // 她 30 天内亲手加/改过的条目不碰
+const MEM_TIDY_BACKOFF_MS = 24 * 3600000;        // 失败后先等 1 天，连续失败翻倍（最多 7 天）
+const MEM_TIDY_SNAPSHOT_KEEP = 2;                // IndexedDB 里留最近 2 次整理前的快照
+const MEM_TIDY_BATCH_ITEMS = 50;                 // 每次请求最多 50 条
+const MEM_TIDY_BATCH_CHARS = 5200;               // 每次请求最多约 5200 字
+const MEM_TIDY_MAX_BATCHES_AUTO = 6;             // 自动整理一次最多 6 次请求（所有角色合计）
+const MEM_TIDY_MAX_BATCHES_MANUAL = 12;          // 「立即整理」最多 12 次请求
+const MEM_TIDY_MIN_ENTRIES = 12;                 // 少于 12 条可整理的就不自动整理
+const MEM_TIDY_PRUNE_OLD_MS = 90 * 86400000;     // 旧版/已合并的历史行 90 天后清掉（已归档的不动，可恢复）
+const MAIN_CHAT_MEMORY_AUTO_EVERY_LEGACY = 40;
+const MAIN_CHAT_MEMORY_AUTO_EVERY_NEW = 100;
+/** 自动提炼阈值：旧默认 40 一律按新默认 100 算（设置里没有改它的入口，40 只可能是旧默认）；她自己设的别的数照用。 */
+function mainChatMemoryAutoThreshold(value, fallback = MAIN_CHAT_MEMORY_AUTO_EVERY_NEW) {
+  const n = Number(value);
+  const v = !n || n === MAIN_CHAT_MEMORY_AUTO_EVERY_LEGACY ? fallback : n;
+  return Math.max(10, Math.min(200, v));
+}
+/** 一次性迁移：还停在旧默认 40（或没填）的改成 100；别的数不动。返回是否改了。 */
+function migrateMainChatMemoryAutoEvery(s, fallback = MAIN_CHAT_MEMORY_AUTO_EVERY_NEW) {
+  if (!s || s.mainChatMemoryAutoEveryV2) return false;
+  const n = Number(s.mainChatMemoryAutoEvery);
+  const changed = !n || n === MAIN_CHAT_MEMORY_AUTO_EVERY_LEGACY;
+  if (changed) s.mainChatMemoryAutoEvery = fallback;
+  s.mainChatMemoryAutoEveryV2 = true;
+  return changed;
+}
+function memoryEntryTextOf(e) { return String(e && e.text !== undefined ? e.text : e && e.content !== undefined ? e.content : e || ""); }
+function memoryEntryActiveRow(e) { return !!e && (!e.status || e.status === "active"); }
+/** 查重用的归一化：去掉称呼（她的名字、他的名字、她/他/老婆…）和所有标点空白。 */
+function memoryDedupeKey(text, names) {
+  let s = String(text || "").toLowerCase();
+  (names || []).forEach(n => { n = String(n || "").trim().toLowerCase(); if (n.length >= 2) s = s.split(n).join(""); });
+  return s.replace(/(?:她们|他们|我们|自己|老婆|宝宝|用户|她|他|我|你)/g, "").replace(/[^\p{L}\p{N}]+/gu, "");
+}
+function memoryDedupeDigits(text) { return (String(text || "").match(/\d+/g) || []).join(","); }
+function memoryDedupeBigrams(key) {
+  const out = new Set();
+  for (let i = 0; i < key.length - 1; i++) out.add(key.slice(i, i + 2));
+  if (!out.size && key) out.add(key);
+  return out;
+}
+function memoryDedupeDice(a, b) {
+  if (!a.size || !b.size) return 0;
+  let shared = 0; a.forEach(x => { if (b.has(x)) shared++; });
+  return 2 * shared / (a.size + b.size);
+}
+const MEMORY_DEDUPE_NEGATION = /(?:不|没|无|未|别|勿|讨厌|拒绝|禁止|不能|不要)/;
+/**
+ * 1.0.126 存记忆前的本地近似查重：返回已有的那条（找不到 = null）。
+ * 先走老的 memoryFactNearDuplicate，再按「去掉称呼和标点」的文字比一次（Dice ≥ 0.8）。
+ * 两条写了不同的数字（日期、数量）就不算重复：12月6日和12月8日各闪一次腰是两件事；数量变了该走「更新原条」。
+ * 否定词不一致（喜欢 / 不喜欢）也不算重复。只和「当前有效」的条目比；客人记忆用 content 字段也能比。
+ */
+function memoryFindNearDuplicate(text, list, opts = {}) {
+  const raw = String(text || "").trim();
+  const key = memoryDedupeKey(raw, opts.names);
+  if (!key) return null;
+  const grams = memoryDedupeBigrams(key), digits = memoryDedupeDigits(raw), neg = MEMORY_DEDUPE_NEGATION.test(raw);
+  for (const e of list || []) {
+    if (!memoryEntryActiveRow(e)) continue;
+    const old = memoryEntryTextOf(e).trim();
+    if (!old) continue;
+    const oldKey = memoryDedupeKey(old, opts.names);
+    if (!oldKey) continue;
+    if (oldKey === key) return e;
+    const oldDigits = memoryDedupeDigits(old);
+    if (digits !== oldDigits) continue;
+    if (neg !== MEMORY_DEDUPE_NEGATION.test(old)) continue;
+    if (typeof memoryFactNearDuplicate === "function" && memoryFactNearDuplicate(raw, [old])) return e;
+    if (memoryDedupeDice(grams, memoryDedupeBigrams(oldKey)) >= 0.8) return e;
+  }
+  return null;
+}
+/** 提炼时给模型看的「已有相关记忆」：按关键词和这批对话最相关的 + 最新几条，编号 m1…（不发真实 id）。 */
+function memoryRelatedForExtract(list, queryText, maxItems = 30, maxChars = 2600) {
+  const active = (list || []).filter(memoryEntryActiveRow);
+  const toks = typeof memTokens === "function" ? memTokens(String(queryText || "").slice(-12000)) : new Set();
+  const scored = active.map((e, i) => {
+    const t = typeof memTokens === "function" ? memTokens(e.text) : new Set();
+    let n = 0; toks.forEach(q => { if (t.has(q)) n++; });
+    return { e, i, n };
+  });
+  const picked = [], seen = new Set();
+  const take = row => { if (!row || seen.has(row.e.id) || picked.length >= maxItems) return; seen.add(row.e.id); picked.push(row.e); };
+  scored.filter(r => r.n >= 2).sort((a, b) => b.n - a.n || b.i - a.i).slice(0, Math.max(0, maxItems - 6)).forEach(take);
+  scored.slice(-6).reverse().forEach(take);
+  scored.filter(r => r.e.locked || r.e.core).slice(-6).forEach(take);
+  const rows = []; let used = 0;
+  picked.forEach((e, idx) => {
+    const line = String(e.text || "").replace(/\s+/g, " ").slice(0, 110);
+    if (used + line.length > maxChars && rows.length) return;
+    used += line.length;
+    rows.push({ sid: "m" + (idx + 1), entry: e, line: line + (e.locked || e.core ? "［锁定］" : "") });
+  });
+  return rows;
+}
+/** 她（不是模型）最近亲手加/改过的条目：source manual / manual-edit 且 30 天内动过。 */
+function memoryHandTouchedRecently(e, now = Date.now()) {
+  return !!e && (e.source === "manual" || e.source === "manual-edit")
+    && now - Number(e.updatedAt || e.recordedAt || 0) < MEM_TIDY_HAND_GUARD_MS;
+}
+/** 整理和「提炼时更新原条」都不能碰的：🔒 锁定、⭐ 核心、她最近亲手改过的、已经不是有效条目的。 */
+function memoryTidyProtected(e, now = Date.now()) {
+  if (!memoryEntryActiveRow(e)) return true;
+  if (e.locked || e.core) return true;
+  return memoryHandTouchedRecently(e, now);
+}
+/** 提炼器说「这是 mN 的更新」：原地改那一条（id、记录时间、命中次数都留着，旧文字进 history，最多 5 版）。 */
+function memoryUpdateInPlace(e, text, now = Date.now(), extra = {}) {
+  const v = String(text || "").trim();
+  if (!e || !v || memoryTidyProtected(e, now)) return false;
+  if (memoryDedupeKey(v) === memoryDedupeKey(e.text)) return false;
+  e.history = Array.isArray(e.history) ? e.history : [];
+  e.history.push({ text: e.text, at: e.updatedAt || e.recordedAt || now });
+  if (e.history.length > 5) e.history = e.history.slice(-5);
+  e.text = v.slice(0, 1600);
+  if (typeof inferMemoryKind === "function") e.kind = inferMemoryKind(e.text);
+  if (typeof localMemoryTags === "function") e.tags = localMemoryTags(e.text, e.kind);
+  e.updatedAt = now;
+  e.autoUpdatedAt = now;
+  const ids = [].concat(e.sourceIds || [], extra.sourceMessageIds || []).filter(Boolean).map(String);
+  if (ids.length) e.sourceIds = [...new Set(ids)].slice(-60);
+  return true;
+}
+/** 每周闸门（每个记忆库各算各的）：7 天内整理过 / 失败退避中 → 不跑。手动「立即整理」不看 7 天，只看是否正在退避外的运行。 */
+function memoryTidyGate(state, now = Date.now(), opts = {}) {
+  const s = state || {};
+  if (opts.manual) return { ok: true };
+  if (s.lastAt && now - s.lastAt < MEM_TIDY_EVERY_MS) return { ok: false, reason: "recent" };
+  if (s.failAt) {
+    const wait = Math.min(MEM_TIDY_EVERY_MS, MEM_TIDY_BACKOFF_MS * Math.pow(2, Math.max(0, Math.min(3, (Number(s.fails) || 1) - 1))));
+    if (now - s.failAt < wait) return { ok: false, reason: "backoff" };
+  }
+  return { ok: true };
+}
+/** 本地先找「长得像」的簇（倒排二元组，不做 n² 全比），整理时让它们进同一批给模型看。 */
+function memoryTidyClusters(pool, names) {
+  const keys = pool.map(e => memoryDedupeBigrams(memoryDedupeKey(e.text, names)));
+  const index = new Map();
+  keys.forEach((grams, i) => grams.forEach(g => { if (!index.has(g)) index.set(g, []); index.get(g).push(i); }));
+  const parent = pool.map((_, i) => i);
+  const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  keys.forEach((grams, i) => {
+    const counts = new Map();
+    grams.forEach(g => { const list = index.get(g); if (!list || list.length > 80) return; list.forEach(j => { if (j > i) counts.set(j, (counts.get(j) || 0) + 1); }); });
+    counts.forEach((shared, j) => {
+      if (shared / Math.max(1, Math.min(grams.size, keys[j].size)) >= 0.5) parent[find(j)] = find(i);
+    });
+  });
+  const groups = new Map();
+  pool.forEach((e, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(e); });
+  return [...groups.values()].filter(g => g.length >= 2);
+}
+/**
+ * 分批：先放本地找到的相似簇（合并的主要来源），再按记录时间从游标往后补一些普通条目（给「精简琐碎」用）。
+ * 返回 { batches: [[entry…]…], cursorNext }。受保护的条目一律不进批。
+ */
+function memoryTidyBatches(list, now = Date.now(), opts = {}) {
+  const maxBatches = Math.max(0, Number(opts.maxBatches) || MEM_TIDY_MAX_BATCHES_AUTO);
+  const pool = (list || []).filter(e => !memoryTidyProtected(e, now));
+  const batches = []; let cur = [], chars = 0;
+  const seen = new Set();
+  const flush = () => { if (cur.length) batches.push(cur); cur = []; chars = 0; };
+  const push = e => {
+    if (seen.has(e.id) || batches.length >= maxBatches) return false;
+    const len = Math.min(240, String(e.text || "").length) + 40;
+    if (cur.length && (cur.length >= MEM_TIDY_BATCH_ITEMS || chars + len > MEM_TIDY_BATCH_CHARS)) { flush(); if (batches.length >= maxBatches) return false; }
+    cur.push(e); seen.add(e.id); chars += len; return true;
+  };
+  for (const group of memoryTidyClusters(pool, opts.names)) {
+    if (group.length > MEM_TIDY_BATCH_ITEMS) group.length = MEM_TIDY_BATCH_ITEMS;
+    if (cur.length + group.length > MEM_TIDY_BATCH_ITEMS) flush();
+    group.forEach(push);
+  }
+  // 游标 = 上次补到的那条 [记录时间, id]（同一毫秒的也分得开）；旧格式的数字也认。
+  const cur0 = Array.isArray(opts.cursor) ? opts.cursor : [Number(opts.cursor) || 0, ""];
+  const pos = e => [Number(e.recordedAt) || 0, String(e.id || "")];
+  const cmp = (a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+  const rest = pool.filter(e => !seen.has(e.id)).sort((a, b) => cmp(pos(a), pos(b)));
+  let after = rest.filter(e => cmp(pos(e), cur0) > 0);
+  if (!after.length) after = rest;   // 到头了就从最早的重新来
+  let cursorNext = cur0, reachedEnd = !after.length;
+  for (let i = 0; i < after.length; i++) {
+    if (!push(after[i])) break;
+    cursorNext = pos(after[i]);
+    if (i === after.length - 1) reachedEnd = true;
+  }
+  flush();
+  if (reachedEnd) cursorNext = [0, ""];
+  return { batches: batches.slice(0, maxBatches), cursorNext };
+}
+/** 模型回的整理方案 → 只留合法的：id 必须在这一批、不受保护、每条只能用一次；删除最多三成，常用（命中 ≥5）或重要（≥0.85）的不删。 */
+function memoryTidyValidatePlan(plan, shortIds, now = Date.now()) {
+  const out = { merge: [], fold: [], drop: [] };
+  if (!plan || typeof plan !== "object") return out;
+  const used = new Set();
+  const resolve = sid => { const e = shortIds.get(String(sid || "").trim()); return e && !used.has(e.id) && !memoryTidyProtected(e, now) ? e : null; };
+  ["merge", "fold"].forEach(kind => {
+    (Array.isArray(plan[kind]) ? plan[kind] : []).forEach(g => {
+      const entries = [...new Set((Array.isArray(g?.ids) ? g.ids : []).map(resolve).filter(Boolean))];
+      const text = String(g?.text || "").replace(/\s+/g, " ").trim().slice(0, kind === "merge" ? 400 : 160);
+      if (entries.length < 2 || !text) return;
+      entries.forEach(e => used.add(e.id));
+      out[kind].push({ ids: entries.map(e => e.id), text });
+    });
+  });
+  const cap = Math.floor(shortIds.size * 0.3);
+  (Array.isArray(plan.drop) ? plan.drop : []).forEach(sid => {
+    const e = resolve(sid);
+    if (!e || out.drop.length >= cap) return;
+    if ((Number(e.hitCount) || 0) >= 5 || (Number(e.importance) || 0) >= 0.85) return;
+    used.add(e.id); out.drop.push(e.id);
+  });
+  return out;
+}
+/** 已经不是有效条目、90 天前就被替换/合并/失效的历史行（已归档的除外：她可能还要恢复）。 */
+function memoryTidyPruneIds(list, now = Date.now()) {
+  return (list || []).filter(e => e && e.status && ["superseded", "merged", "invalidated"].includes(e.status)
+    && now - Number(e.supersededAt || e.invalidatedAt || e.updatedAt || e.recordedAt || 0) > MEM_TIDY_PRUNE_OLD_MS).map(e => e.id);
+}
+function memoryTidyNothing(plans, pruneIds) {
+  return !(pruneIds && pruneIds.length) && !(plans || []).some(p => p.merge.length || p.fold.length || p.drop.length);
+}
+/**
+ * 按方案改记忆库（原地 splice，当前角色的 settings.memEntries 和 role.memEntries 还是同一个数组）：
+ * merge / fold：几条合成新的一条（最早的记录/发生日期 + 最新的细节，命中次数相加、最近使用取最新、来源合并），旧条从库里拿掉；
+ * drop：拿掉；再清 90 天前的旧版历史行。opts.isFresh(entry) 为 false 的（整理期间被改过）整组跳过。
+ */
+function memoryTidyApply(list, plans, now = Date.now(), opts = {}) {
+  const byId = new Map((list || []).filter(memoryEntryActiveRow).map(e => [e.id, e]));
+  const remove = new Set(), add = [];
+  const fresh = e => !opts.isFresh || opts.isFresh(e);
+  const newId = opts.uid || (() => "m" + now.toString(36) + Math.random().toString(36).slice(2, 8));
+  let merged = 0, trimmed = 0, pruned = 0;
+  const combine = (ids, text, mode) => {
+    const group = ids.map(id => byId.get(id)).filter(e => e && !remove.has(e.id) && !memoryTidyProtected(e, now));
+    if (group.length < 2 || group.length !== ids.length || !group.every(fresh)) return 0;
+    const when = e => Number(e.happenedAt || e.recordedAt || 0);
+    const earliest = group.slice().sort((a, b) => when(a) - when(b))[0];
+    const latest = group.slice().sort((a, b) => (b.updatedAt || b.recordedAt || 0) - (a.updatedAt || a.recordedAt || 0))[0];
+    const happened = group.map(e => Number(e.happenedAt)).filter(Number.isFinite);
+    const ends = group.map(e => Number(e.happenedAtEnd || e.happenedAt)).filter(Number.isFinite);
+    const entry = { ...latest, id: newId(), text, status: "active",
+      recordedAt: Math.min(...group.map(e => Number(e.recordedAt) || now)), updatedAt: now,
+      hitCount: group.reduce((n, e) => n + (Number(e.hitCount) || 0), 0),
+      lastUsedAt: Math.max(0, ...group.map(e => Number(e.lastUsedAt) || 0)) || undefined,
+      sourceIds: [...new Set(group.flatMap(e => [].concat(e.sourceIds || [], e.sourceMessageId || [], e.sourceMessageIds || [])).filter(Boolean).map(String))].slice(-60),
+      importance: Math.max(...group.map(e => Number(e.importance) || 0)),
+      confidence: Math.max(...group.map(e => Number(e.confidence) || 0)) || latest.confidence,
+      authority: group.some(e => e.authority === "user_confirmed") ? "user_confirmed" : latest.authority,
+      source: latest.source === "manual" || latest.source === "manual-edit" ? latest.source : "tidy",
+      sourceType: "tidy-" + mode, tidyRunId: opts.runId || "", tidiedFrom: group.length };
+    if (happened.length) { entry.happenedAt = Math.min(...happened); entry.happenedAtSource = earliest.happenedAtSource || "tidy"; }
+    if (mode === "fold" && ends.length && Math.max(...ends) > (entry.happenedAt || 0)) entry.happenedAtEnd = Math.max(...ends); else delete entry.happenedAtEnd;
+    ["history", "kind", "tags", "supersededBy", "supersededAt", "supersedes", "sourceMessageId", "sourceMessageIds", "autoUpdatedAt"].forEach(k => delete entry[k]);
+    if (!entry.lastUsedAt) delete entry.lastUsedAt;
+    group.forEach(e => remove.add(e.id));
+    add.push(opts.normalize ? opts.normalize(entry) : entry);
+    return group.length;
+  };
+  (plans || []).forEach(plan => {
+    (plan.merge || []).forEach(g => { merged += combine(g.ids, g.text, "merge"); });
+    (plan.fold || []).forEach(g => { trimmed += combine(g.ids, g.text, "fold"); });
+    (plan.drop || []).forEach(id => {
+      const e = byId.get(id);
+      if (!e || remove.has(id) || memoryTidyProtected(e, now) || !fresh(e)) return;
+      remove.add(id); trimmed++;
+    });
+  });
+  const pruneSet = new Set(opts.pruneIds || []);
+  const next = [];
+  (list || []).forEach(e => {
+    if (remove.has(e.id)) return;
+    if (pruneSet.has(e.id)) { pruned++; return; }
+    next.push(e);
+  });
+  next.push(...add);
+  list.splice(0, list.length, ...next);
+  return { merged, trimmed, pruned, added: add.length };
+}
+/** 撤销：快照里的条目放回来；快照之后新记下的保留（同 id 以现在的为准），这次整理生成的合并条去掉。 */
+function memoryTidyUndoList(current, snapshotEntries, runId) {
+  const now = new Map((current || []).map(e => [e.id, e]));
+  const snapIds = new Set((snapshotEntries || []).map(e => e.id));
+  const restored = (snapshotEntries || []).map(e => now.get(e.id) || e);
+  const later = (current || []).filter(e => !snapIds.has(e.id) && !(runId && e.tidyRunId === runId));
+  return restored.concat(later);
+}
+function memoryTidyResultText(r) {
+  const parts = [];
+  if (r?.merged) parts.push("合并 " + r.merged + " 条");
+  if (r?.trimmed) parts.push("精简 " + r.trimmed + " 条");
+  if (r?.pruned) parts.push("清掉旧版 " + r.pruned + " 条");
+  return parts.length ? "整理了记忆：" + parts.join("、") : "";
+}
+const MEM_TIDY_SYSTEM = [
+  "你是长期记忆库的整理员，不进行角色扮演。给你一批记忆条目（编号 t1、t2…，带日期、类别、被用到的次数 hits），只做三件事：",
+  "① merge：说的是同一件事/同一个事实的几条（措辞不同、详略不同、后一条是前一条的补充或更新），合成一条：保留最早的日期，写进最新、最具体的细节，仍然成立的内容都留下，写成完整的一句话，用真名和绝对日期，不写「今天/昨天」。不同日期各发生一次的同类事（比如两天各闪了一次腰）不是同一件事，不要 merge。",
+  "② fold：很多条琐碎的日常（某天吃了什么、天气、一时的心情、一次性的小事）合成一句很短的概括（≤60 字，例：「12月上旬：常熬夜改代码，几次说累」）。只 fold 琐碎的，有长期意义的不 fold。",
+  "③ drop：明显没有长期价值的一次性琐事（一顿饭、一句玩笑、当天天气、转瞬的情绪），直接删。",
+  "偏好与习惯、关系与人物、健康与身体、约定与承诺、重要经历、身份与长期项目，一律保留不删；拿不准就不动。大多数条目应该原样保留。",
+  "输出严格 JSON，不加解释：{\"merge\":[{\"ids\":[\"t1\",\"t4\"],\"text\":\"合并后的一条\"}],\"fold\":[{\"ids\":[\"t7\",\"t8\",\"t9\"],\"text\":\"一句概括\"}],\"drop\":[\"t12\"]}。没有要整理的就输出 {\"merge\":[],\"fold\":[],\"drop\":[]}。",
+].join("\n");
+/** 一批 → 给模型的文字 + 短编号表。 */
+function memoryTidyBatchPayload(batch, dateText) {
+  const shortIds = new Map();
+  const lines = batch.map((e, i) => {
+    const sid = "t" + (i + 1);
+    shortIds.set(sid, e);
+    const date = typeof dateText === "function" ? dateText(e) : "";
+    return JSON.stringify({ id: sid, text: String(e.text || "").slice(0, 240), date: date || "", kind: e.kind || "", hits: Number(e.hitCount) || 0 });
+  });
+  return { shortIds, text: lines.join("\n") };
+}
+function memoryTidyParse(output) {
+  let text = String(output || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try { return JSON.parse(text); } catch (_) {}
+  const fragment = text.match(/\{[\s\S]*\}/)?.[0];
+  if (fragment) { try { return JSON.parse(fragment); } catch (_) {} }
+  throw new Error("整理结果不是 JSON");
+}
+/* mem-tidy:end */
 function takePromptItems(items, maxItems, maxChars, alreadySeen) {
   const out = [], seen = alreadySeen || new Set(), limit = maxChars || Infinity;
   let used = 0;
@@ -21824,7 +22150,7 @@ function guestAddMemories(role, guestId, entries, now = Date.now()) {
   let added = 0;
   for (const entry of entries) {
     const content = String(entry.content || "").trim();
-    if (!content || memories.some(m => String(m.content || "").trim() === content)) continue;
+    if (!content || (typeof memoryFindNearDuplicate === "function" ? memoryFindNearDuplicate(content, memories) : memories.some(m => String(m.content || "").trim() === content))) continue;   // 1.0.126 近似重复也跳过
     memories.push({ id: "gm-" + now.toString(36) + "-" + (added++) + Math.random().toString(36).slice(2, 5), title: String(entry.title || "记忆").slice(0, 30), content: content.slice(0, 300), at: now });
   }
   guest.memories = memories.slice(-GUEST_MEMORY_LIMIT);
@@ -24620,7 +24946,7 @@ function reminderStatusNote() {
 function addMemEntry(text, core, source, provenance) {
   text = (text || "").trim(); if (!text) return false;
   const duplicate = source === "event"
-    ? memoryFactNearDuplicate(text, activeMemoryEntries())
+    ? memoryFindNearDuplicate(text, activeMemoryEntries(), { names: memoryDedupeNames() })   // 1.0.126 更严的本地近似查重
     : activeMemoryEntries().some(e => e.text.toLowerCase() === text.toLowerCase());
   if (duplicate) { if (source !== "event") showToast("已经有这条啦"); return false; }
   const now = Date.now();
@@ -24954,7 +25280,7 @@ function renderMemList() {
         : e.status === "archived" ? `<button class="mem-del" title="恢复" onclick="restoreMemEntry('${e.id}')">↩</button>` : ""}
     </div>${Array.isArray(e.history) && e.history.length ? `
     <div class="mem-hist-list" id="mem-hist-${e.id}" style="display:none;margin:-2px 0 4px 30px;font-size:12px;color:var(--muted);line-height:1.6;">${e.history.map((h, i) => `<div>${i + 1}. ${escapeHtml(h.text)}${h.at ? ` <span class="hint">（${formatRecallTime(h.at)}）</span>` : ""}</div>`).join("")}</div>` : ""}`).join("");
-  box.innerHTML = staleBanner + conflictBanner + (rows || `<div class="hint">${q ? "没搜到～" : "还没有记忆，下面加一条，或开启「自动记忆」。"}</div>`);
+  box.innerHTML = (typeof memTidyBannerHtml === "function" ? memTidyBannerHtml() : "") + staleBanner + conflictBanner + (rows || `<div class="hint">${q ? "没搜到～" : "还没有记忆，下面加一条，或开启「自动记忆」。"}</div>`);
 }
 async function organizeMemories(btn) {
   const list = activeMemoryEntries();
@@ -25008,6 +25334,200 @@ async function organizeMemories(btn) {
     saveSettings(); renderMemList(); showToast("✨ 记忆已整理");
   } catch (e) { showToast("检查失败：" + (e.message || e)); }
   finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+// ============ 1.0.126 每周整理记忆（合并近似重复、精简琐碎；快照可撤销） ============
+const MEM_TIDY_SNAPSHOT_KEY = "memTidySnapshots";
+let memTidyRunning = false;
+let memTidyTimer = 0;
+function memTidyState() {
+  if (!settings.memTidy || typeof settings.memTidy !== "object") settings.memTidy = {};
+  if (!settings.memTidy.stores || typeof settings.memTidy.stores !== "object") settings.memTidy.stores = {};
+  return settings.memTidy;
+}
+function memoryDedupeNames() {
+  return [settings.userName, settings.aiName, typeof userRef === "function" ? userRef() : ""].filter(Boolean);
+}
+/** 所有记忆库：每个角色自己的（含小手机好友、故事好友，他们都是 settings.roles 里的角色）；没开分角色记忆就是一份全局的。 */
+function memTidyStores(onlyCurrent) {
+  if (settings.roleMemoryV2 && Array.isArray(settings.roles) && settings.roles.length) {
+    return settings.roles.filter(r => r && r.id && (!onlyCurrent || r.id === settings.activeRoleId))
+      .map(r => ({ key: "role:" + r.id, role: r, name: r.aiName || r.name || "角色",
+        list: r.id === settings.activeRoleId ? memList() : (Array.isArray(r.memEntries) ? r.memEntries : null) }))
+      .filter(st => Array.isArray(st.list));
+  }
+  return [{ key: "global", role: activeRole(), name: settings.aiName || "记忆库", list: memList() }];
+}
+function memTidyStoreByKey(key) {
+  if (key === "global") return memList();
+  const id = String(key || "").replace(/^role:/, "");
+  const role = (settings.roles || []).find(r => r && r.id === id);
+  if (!role) return null;
+  if (id === settings.activeRoleId) return memList();
+  if (!Array.isArray(role.memEntries)) role.memEntries = [];
+  return role.memEntries;
+}
+/** 角色自己设了记忆模型就用它的；当前角色走 memoryRuntimeConfig。 */
+function memoryRuntimeConfigForRole(role) {
+  if (!role || role.id === settings.activeRoleId) return memoryRuntimeConfig();
+  const useRole = !!role.memoryOverrideEnabled;
+  const providerId = useRole && role.memoryProviderId ? role.memoryProviderId : settings.memoryProviderId;
+  const profile = providerById(providerId) || activeProvider();
+  const modelOverride = useRole && role.memoryModel ? role.memoryModel : settings.memoryModel;
+  return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
+    apiKey: profile?.apiKey || settings.apiKey, model: modelOverride || profile?.model || settings.model || DEFAULTS[profile?.provider || settings.provider]?.model || "" };
+}
+async function memTidyLoadSnapshots() {
+  try { const v = await dbGet(MEM_TIDY_SNAPSHOT_KEY); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+}
+async function memTidySaveSnapshot(snapshot) {
+  const list = (await memTidyLoadSnapshots()).filter(s => s && s.runId !== snapshot.runId);
+  list.push(snapshot);
+  await dbPut(MEM_TIDY_SNAPSHOT_KEY, list.slice(-MEM_TIDY_SNAPSHOT_KEEP));
+}
+function memTidyBusy() {
+  return !!(abortController || replyBooting || roleplayGroupRun || (typeof mainChatMemoryRun !== "undefined" && mainChatMemoryRun));
+}
+/**
+ * 跑一次整理。opts.manual = 「立即整理」（只整理当前角色，不看 7 天闸门，请求上限 12 次）。
+ * 先把每批都问完（任何一批失败 = 整次不改、记失败退避），再存快照（存不进去也不改），最后一次性应用。
+ */
+async function runMemoryTidy(opts = {}) {
+  if (memTidyRunning) return { busy: true };
+  const manual = opts.manual === true;
+  const now = Date.now();
+  const state = memTidyState();
+  const names = memoryDedupeNames();
+  const stores = memTidyStores(manual).filter(st => memoryTidyGate(state.stores[st.key], now, { manual }).ok);
+  if (!stores.length) return { skipped: "gate" };
+  memTidyRunning = true;
+  const work = [];
+  try {
+    let budget = manual ? MEM_TIDY_MAX_BATCHES_MANUAL : MEM_TIDY_MAX_BATCHES_AUTO;
+    for (const st of stores) {
+      if (budget <= 0) break;
+      const cfg = memoryRuntimeConfigForRole(st.role);
+      const candidates = st.list.filter(e => !memoryTidyProtected(e, now)).length;
+      const pruneIds = memoryTidyPruneIds(st.list, now);
+      if (!cfg.apiKey || candidates < (manual ? 2 : MEM_TIDY_MIN_ENTRIES)) {
+        if (pruneIds.length) work.push({ st, plans: [], pruneIds, cursorNext: state.stores[st.key]?.cursor || 0, sig: new Map() });
+        else if (!manual) state.stores[st.key] = { ...(state.stores[st.key] || {}), lastAt: now };
+        continue;
+      }
+      const { batches, cursorNext } = memoryTidyBatches(st.list, now, { cursor: state.stores[st.key]?.cursor || 0, maxBatches: budget, names });
+      budget -= batches.length;
+      const sig = new Map(st.list.map(e => [e.id, String(e.text || "") + "\u0001" + (e.updatedAt || 0)]));
+      const plans = [];
+      for (const batch of batches) {
+        if (!manual && memTidyBusy()) throw Object.assign(new Error("她在聊天，等下次空闲"), { deferred: true });
+        const payload = memoryTidyBatchPayload(batch, typeof tlMemoryDateText === "function" ? tlMemoryDateText : null);
+        const out = await completeOnce(MEM_TIDY_SYSTEM, "这一批记忆（每行一条 JSON）：\n" + payload.text, 1800, cfg);
+        plans.push(memoryTidyValidatePlan(memoryTidyParse(out), payload.shortIds, now));
+      }
+      work.push({ st, plans, pruneIds, cursorNext, sig });
+    }
+  } catch (error) {
+    memTidyRunning = false;
+    if (!error?.deferred) {
+      // 这次排上的记忆库都退避（不然下一个角色马上又去撞同一个坏掉的接口）
+      stores.forEach(st => { const s = state.stores[st.key] || {}; state.stores[st.key] = { ...s, failAt: now, fails: (Number(s.fails) || 0) + 1 }; });
+      saveSettings();
+      console.warn("[memory tidy] failed, no changes", error);
+    }
+    return { error: String(error?.message || error), deferred: !!error?.deferred };
+  }
+  try {
+    const todo = work.filter(w => !memoryTidyNothing(w.plans, w.pruneIds));
+    work.forEach(w => { state.stores[w.st.key] = { lastAt: now, cursor: w.cursorNext || 0, fails: 0 }; });
+    if (!todo.length) { saveSettings(); return { merged: 0, trimmed: 0, pruned: 0, nothing: true }; }
+    const runId = "tidy-" + now.toString(36);
+    try {
+      await memTidySaveSnapshot({ runId, at: now, stores: todo.map(w => ({ key: w.st.key, name: w.st.name, json: JSON.stringify(w.st.list) })) });
+    } catch (error) {
+      console.warn("[memory tidy] snapshot failed, no changes", error);
+      todo.forEach(w => { const s = state.stores[w.st.key] || {}; state.stores[w.st.key] = { ...s, lastAt: 0, failAt: now, fails: (Number(s.fails) || 0) + 1 }; });
+      saveSettings();
+      return { error: "快照没存进去，这次没整理" };
+    }
+    const total = { merged: 0, trimmed: 0, pruned: 0 };
+    todo.forEach(w => {
+      const r = memoryTidyApply(w.st.list, w.plans, now, { runId, pruneIds: w.pruneIds, uid,
+        normalize: entry => normalizeMemoryEntry(entry),
+        isFresh: e => w.sig.get(e.id) === String(e.text || "") + "\u0001" + (e.updatedAt || 0) });
+      total.merged += r.merged; total.trimmed += r.trimmed; total.pruned += r.pruned;
+    });
+    state.last = { runId, at: now, ...total, keys: todo.map(w => w.st.key), names: todo.map(w => w.st.name), undone: false, manual };
+    if (typeof markMemSummaryStale === "function") markMemSummaryStale();
+    saveSettings(); renderMemList();
+    const text = memoryTidyResultText(total);
+    if (text && typeof showToast === "function") showToast("🧹 " + text);
+    if (typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(5000);
+    return { ...total, runId };
+  } finally {
+    memTidyRunning = false;
+  }
+}
+/** 记忆页「撤销这次整理」：最近那次整理前的快照放回来（之后新记下的保留）。 */
+async function undoMemoryTidy(btn) {
+  const state = memTidyState();
+  const last = state.last;
+  if (!last || last.undone) { showToast("没有可以撤销的整理"); return false; }
+  if (memTidyRunning) { showToast("正在整理，稍等一下"); return false; }
+  const snap = (await memTidyLoadSnapshots()).find(s => s && s.runId === last.runId);
+  if (!snap) { showToast("找不到这次整理前的快照，没法撤销"); return false; }
+  if (typeof confirm === "function" && !confirm("撤销这次整理？整理前的记忆会放回来，之后新记下的保留。")) return false;
+  let restored = 0;
+  (snap.stores || []).forEach(store => {
+    const list = memTidyStoreByKey(store.key);
+    if (!list) return;
+    let entries = [];
+    try { entries = JSON.parse(store.json || "[]"); } catch (_) { return; }
+    const next = memoryTidyUndoList(list, entries, last.runId);
+    list.splice(0, list.length, ...next);
+    restored++;
+  });
+  last.undone = true;
+  last.undoneAt = Date.now();
+  if (typeof markMemSummaryStale === "function") markMemSummaryStale();
+  saveSettings(); renderMemList();
+  showToast(restored ? "已撤销这次整理" : "这次整理涉及的角色已经不在了");
+  return restored > 0;
+}
+/** 设置 → 记忆「立即整理」。 */
+async function tidyMemoriesNow(btn) {
+  if (!memoryRuntimeConfig().apiKey) { showToast("先给记忆模型选择一个已填写 Key 的接口"); return; }
+  if (memTidyBusy()) { showToast("等当前回复结束后再整理"); return; }
+  const old = btn?.textContent || "";
+  if (btn) { btn.disabled = true; btn.textContent = "整理中…"; }
+  try {
+    const r = await runMemoryTidy({ manual: true });
+    if (r?.busy) showToast("正在整理，稍等一下");
+    else if (r?.error) showToast("整理失败，记忆没动：" + r.error);
+    else if (!memoryTidyResultText(r)) showToast("✨ 记忆挺整齐的，没有要整理的");
+  } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+/** 记忆页顶上那一行：上次整理的结果 + 撤销按钮（14 天内、没撤销过才显示）。 */
+function memTidyBannerHtml() {
+  const last = settings.memTidy?.last;
+  if (!last || last.undone || !memoryTidyResultText(last) || Date.now() - (last.at || 0) > 14 * 86400000) return "";
+  const when = typeof formatRecallTime === "function" ? formatRecallTime(last.at) : new Date(last.at).toLocaleDateString();
+  return `<div class="mem-tidy-line" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;font-size:12px;">🧹 ${escapeHtml(memoryTidyResultText(last))}<span class="hint">（${escapeHtml(when)}）</span><button class="mini-btn" style="margin-left:auto;flex-shrink:0;" onclick="undoMemoryTidy(this)">撤销这次整理</button></div>`;
+}
+/** 启动后空闲时看一眼：哪个记忆库满 7 天了就整理；她在聊天就过一会儿再来（最多 6 次）。 */
+function scheduleMemoryTidy(delay = 120000, attempt = 0) {
+  clearTimeout(memTidyTimer);
+  memTidyTimer = setTimeout(() => {
+    memTidyTimer = 0;
+    const go = () => {
+      if (memTidyBusy() || (typeof document !== "undefined" && document.hidden)) {
+        if (attempt + 1 < 6) scheduleMemoryTidy(90000, attempt + 1);
+        return;
+      }
+      runMemoryTidy({ manual: false }).then(r => {
+        if (r?.deferred && attempt + 1 < 6) scheduleMemoryTidy(180000, attempt + 1);
+      }).catch(error => console.warn("[memory tidy]", error));
+    };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 10000 }); else go();
+  }, Math.max(0, delay));
 }
 // ============ 记忆库 · Notion（云端档案，读+写，经 Worker /notion 代理） ============
 function notionBase() { return (settings.notionProxy || "").trim().replace(/\/$/, ""); }
@@ -25766,7 +26286,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.125";
+const APP_VERSION = "1.0.126";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30163,6 +30683,7 @@ async function init() {
   await loadState();
   scheduleMainChatRecallIndexWarmup();
   scheduleMemoryHealthCheck();
+  if (typeof scheduleMemoryTidy === "function") scheduleMemoryTidy();   // 1.0.126 每周空闲时整理记忆
   scheduleSemanticIndex(SEMANTIC_STARTUP_DELAY_MS); // v355：开着才排队，约 60 秒后后台建，不卡启动
   window.__jycMark?.("启动：界面");
   if (!window.__jycSafeBoot) await restoreChatBackground();
@@ -31649,7 +32170,7 @@ async function maybeAutoExtractRoleplayMemories(conv = currentConv()) {
 // ============ 主聊天自动提炼长期事实（与剧场版同款思路，写进记忆库 memEntries） ============
 // 每攒够 mainChatMemoryAutoEvery 条未提炼正文，回复后空闲时跑一次；抽出来的 authority
 // 标 model_derived（默认不进已确认层），查重走 memoryFactNearDuplicate（addMemEntry source "event"）。
-const MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT = 40;
+const MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT = 100;   // 1.0.126：40 → 100（mainChatMemoryAutoThreshold 把旧默认 40 当 100）
 let mainChatMemoryRun = false;
 function mainChatMemoryMessages(conv) {
   return (conv?.messages || []).filter(message => isChatContentMessage(message) && !message._summary && !message._event);
@@ -31677,20 +32198,26 @@ async function extractMainChatMemories(conv, options = {}) {
   const pendingTimes = pending.map(message => Number(message.ts) || 0).filter(Boolean);
   const batchFirstTs = pendingTimes.length ? Math.min(...pendingTimes) : 0;
   const batchLastTs = pendingTimes.length ? Math.max(...pendingTimes) : 0;
-  const existing = activeMemoryEntries().slice(-12).map(e => "- " + e.text).join("\n") || "（暂无）";
+  // 1.0.126：给提炼器看「和这批对话相关的已有记忆」（编号 m1…），让它只写新事实，或者说明是哪条的更新（原地改），不另起近似的一条。
+  const relatedRows = memoryRelatedForExtract(activeMemoryEntries(), transcript, 30, 2600);
+  const relatedBySid = new Map(relatedRows.map(row => [row.sid, row.entry]));
+  const existing = relatedRows.map(row => row.sid + "｜" + row.line).join("\n") || "（暂无）";
   const knownPeople = mainChatKnownPeopleNames().slice(0, 40).join("、") || "（暂无）";
   mainChatMemoryRun = true;
   try {
-    const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼值得长期记住的事实。",
-      "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。每句对话前的 [日期 时间] 是这句话说出的时间：事情发生在哪天要按它换算，文字里一律写绝对日期（例：「12月6日早上闪到腰」），不要写「今天/昨天/今早/昨晚/刚才」这类相对说法；分不清是哪天就不写日期，别猜。优先记：身份、关系变化、偏好与习惯、健康与身体状况、项目与约定、重要经历与事实。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
+    const systemText = ["你是长期记忆整理器，不进行角色扮演，只从对话里提炼一个月后仍然重要的事实。要挑剔：大多数批次只有 0～3 条值得记，没有就输出空数组。",
+      "只记：她的偏好与习惯、她和身边人的关系及变化、重要事件与经历、彼此的约定和承诺、她亲口说的健康与身体状况、身份与长期项目。不记：当天的心情和情绪、吃了什么、天气、一次性的闲聊玩笑、临时安排、已经记过的事。",
+      "「已有相关记忆」每条前面有编号（m1、m2…）。这批对话只是重复了某条已有记忆 → 不要输出；是某条已有记忆的补充或更新（数量变了、偏好变了、事情有了结果）→ 输出 update 为那条的编号，text 写更新后完整的一条（原来仍然成立的内容留着），不要另起一条近似的。标［锁定］的不要 update。",
+      "每条 40～160 字，写清谁、做了什么、结果如何，用正文里的真名和称谓，不用「他/她/对方」。每句对话前的 [日期 时间] 是这句话说出的时间：事情发生在哪天要按它换算，文字里一律写绝对日期（例：「12月6日早上闪到腰」），不要写「今天/昨天/今早/昨晚/刚才」这类相对说法；分不清是哪天就不写日期，别猜。同一件事合成一条，不要拆成碎片，也不要只写情绪；不确定就别写，禁止猜测。",
       `另外，如果「${settings.userName || "她"}」本人在对话里点名提到了她生活中的某个人（朋友、家人、同事、同学等，不是「${settings.aiName || "他"}」，也不是「${settings.userName || "她"}」自己，不是剧情或小说里的角色），在 people 里写：name 用她原话里的名字（原样，不改字）；如果她这样叫的人就是「已有人物档案」里的某个人（外号、昵称、本名），name 写档案里的名字，aliases 写她这批原话里的叫法；新人物写 background（她说的这个人是谁、和她什么关系，一句话）；这批对话里关于这个人的新事写 event（一句话）。只记她说过的事实，最多 3 人，没有就空数组。`,
-      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\",\"date\":\"YYYY-MM-DD（事情发生的那天，看不出就留空）\"}],\"people\":[{\"name\":\"名字\",\"aliases\":[],\"background\":\"\",\"event\":\"\"}]}。memories 最多 10 条；没有新增时为空数组。"].join("\n\n");
-    const userText = [`已有长期记忆（仅用于查重）：\n${existing}`, `已有人物档案（仅用于对上名字）：${knownPeople}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
-    let extracted = [], peopleProposals = [], extractedDates = new Map();
+      "输出严格 JSON：{\"memories\":[{\"text\":\"完整事实\",\"date\":\"YYYY-MM-DD（事情发生的那天，看不出就留空）\",\"update\":\"更新哪条已有记忆的编号，如 m3；是新事实就留空\"}],\"people\":[{\"name\":\"名字\",\"aliases\":[],\"background\":\"\",\"event\":\"\"}]}。memories 最多 6 条；没有新增时为空数组。"].join("\n\n");
+    const userText = [`已有相关记忆（用于查重和更新，按编号引用）：\n${existing}`, `已有人物档案（仅用于对上名字）：${knownPeople}`, `本次尚未提炼的对话：\n${transcript}`].join("\n\n");
+    let extracted = [], peopleProposals = [], extractedDates = new Map(), extractedUpdates = new Map();
     try {
       const out = await completeOnce(systemText, userText, 2600, true);
-      extracted = parseRoleplayLongMemoryExtraction(out).map(item => item.text).filter(Boolean);
+      extracted = parseRoleplayLongMemoryExtraction(out).map(item => item.text).filter(Boolean).slice(0, 6);
       extractedDates = mainChatExtractedDates(out);
+      extractedUpdates = mainChatExtractedDates(out, "update");
       peopleProposals = parseMainChatPeopleProposals(out);
     } catch (error) {
       if (maintenanceQuotaError(error) || maintenanceBalanceError(error)) {
@@ -31702,28 +32229,35 @@ async function extractMainChatMemories(conv, options = {}) {
       throw error;
     }
     const sourceMessageIds = pending.map(m => m.id).filter(Boolean);
-    let added = 0;
+    let added = 0, updated = 0, skipped = 0;
     for (const text of extracted) {
+      // 1.0.126：提炼器说是 mN 的更新 → 原地改那条（锁定/核心/她最近亲手改过的不改，退回成新条目照常查重）。
+      const target = relatedBySid.get(String(extractedUpdates.get(text) || "").trim());
+      if (target && memoryEntryIsActive(target) && !memoryTidyProtected(target)) {
+        if (memoryUpdateInPlace(target, text, Date.now(), { sourceMessageIds: pending.map(m => m.id).filter(Boolean) })) { updated++; continue; }
+        skipped++; continue;
+      }
       // 1.0.72：提炼器给的日期在这批对话范围内就用；没给 → 按这批消息的时间范围（同一天就是那天，跨天记成「几日–几日间」）。
       const givenTs = typeof tlParseExtractedDate === "function" ? tlParseExtractedDate(extractedDates.get(text), batchFirstTs, batchLastTs) : 0;
       const dated = givenTs ? { happenedAt: givenTs, happenedAtSource: "extract" }
         : batchFirstTs ? { happenedAt: batchFirstTs, happenedAtSource: "messages",
           ...(typeof tlDayKey === "function" && tlDayKey(batchLastTs) !== tlDayKey(batchFirstTs) ? { happenedAtEnd: batchLastTs } : {}) } : {};
       const ok = addMemEntry(text, false, "event", { authority: "model_derived", confidence: 0.72, sourceConvId: conv.id, sourceMessageIds, sourceType: "auto-main", ...dated });
-      if (ok) added++;
+      if (ok) added++; else skipped++;
     }
+    if (updated) { if (typeof markMemSummaryStale === "function") markMemSummaryStale(); saveSettings(); renderMemList(); }
     const peopleSaved = applyMainChatPeopleProposals(peopleProposals, pending, conv);
     conv._mainMemoryScannedCount = scanned + pending.length;
     // 1.0.69：后台补提炼的是她已经离开的窗口，不改它的 updatedAt（不然它会跳回侧栏最上面、也会被当成「最近的窗口」）。
     if (options.background !== true) conv.updatedAt = Date.now();
     saveConversations();
-    return { added, candidates: extracted.length, people: peopleSaved, total: activeMemoryEntries().length };
+    return { added, updated, skipped, candidates: extracted.length, people: peopleSaved, total: activeMemoryEntries().length };
   } finally {
     mainChatMemoryRun = false;
   }
 }
 // 1.0.72：提炼输出里每条记忆的 date（text → "YYYY-MM-DD"），和 parseRoleplayLongMemoryExtraction 用同样的 text 清洗。
-function mainChatExtractedDates(output) {
+function mainChatExtractedDates(output, field = "date") {   // 1.0.126 field="update" 读「更新哪条」
   const map = new Map();
   let text = (typeof visibleAssistantText === "function" ? visibleAssistantText(String(output || "")) : String(output || ""))
     .trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
@@ -31735,7 +32269,7 @@ function mainChatExtractedDates(output) {
   const rows = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.memories) ? parsed.memories : [];
   rows.forEach(item => {
     const clean = String(typeof item === "string" ? item : item?.text || item?.content || "").trim().slice(0, 1600);
-    const date = String(item?.date || "").trim();
+    const date = String(item?.[field] || "").trim();
     if (clean && date) map.set(clean, date);
   });
   return map;
@@ -31885,14 +32419,14 @@ async function maybeAutoExtractMainChatMemories(conv = currentConv()) {
   if (settings.mainChatMemoryAutoExtract === false) return false;
   if (!memoryRuntimeConfig().apiKey) return false;
   const pendingCount = mainChatMemoryMessages(conv).length - mainChatMemoryScannedCount(conv);
-  const threshold = Math.max(10, Math.min(200, Number(settings.mainChatMemoryAutoEvery) || MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT));
+  const threshold = mainChatMemoryAutoThreshold(settings.mainChatMemoryAutoEvery, MAIN_CHAT_MEMORY_AUTO_EVERY_DEFAULT);   // 1.0.126
   if (pendingCount < threshold) return false;
   const run = () => { extractMainChatMemories(conv, { automatic: true }).catch(error => console.warn("main chat automatic memory extraction failed", error)); };
   if (typeof requestIdleCallback === "function") requestIdleCallback(() => run(), { timeout: 8000 });
   else setTimeout(run, 1500);
   return true;
 }
-// 记忆库里的手动按钮：马上提炼当前主聊天窗口（不用等攒够 40 条）。
+// 记忆库里的手动按钮：马上提炼当前主聊天窗口（不用等攒够 100 条）。
 async function extractMainChatMemoriesNow(btn) {
   const conv = currentConv();
   if (!conv || isRoleplayConversation(conv)) { showToast("先打开一个主聊天窗口"); return; }
@@ -31903,7 +32437,7 @@ async function extractMainChatMemoriesNow(btn) {
     const result = await extractMainChatMemories(conv, { automatic: false });
     if (result?.busy) { showToast("正在提炼，稍等一下"); return; }
     if (result?.quotaSkipped) { showToast("额度不足，本批先跳过，下次不再重复提炼"); return; }
-    showToast(result?.added ? `✨ 提炼出 ${result.added} 条新记忆` : "没有提炼出新记忆");
+    showToast(result?.added || result?.updated ? "✨ " + [result.added ? `新记 ${result.added} 条` : "", result.updated ? `更新 ${result.updated} 条` : ""].filter(Boolean).join("、") : "没有需要新记的（重复的已跳过）");
   } catch (error) { showToast("提炼失败：" + (error?.message || error)); }
   finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
 }

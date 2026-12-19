@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 2026-12-19｜记忆收纳员：自动提炼更克制 + 近似查重 + 每周整理（1.0.126，sw v527）
+- 自动提炼阈值：主聊天 `mainChatMemoryAutoEvery` 默认 40 → 100 条；`migrateMainChatMemoryAutoEvery` 只把还停在旧默认 40 的改成 100，她自己设的别的数不动。
+- 提炼提示词更严：只记一个月后仍重要的事，每次最多 6 条；提炼时把已有记忆列表一起给模型，能更新原条就原地更新（🔒 锁定、⭐ 置顶、她最近亲手加/改过的条目不动）。
+- 所有行内 `[记忆:…]`（主聊天、小手机、朋友圈等）存之前都过 `memoryFindNearDuplicate`（`/* mem-tidy:start */` 段纯函数）本地近似查重，重复就不再存。
+- 每周整理 `runMemoryTidy`：每个记忆库最多 7 天一次、空闲时跑（`scheduleMemoryTidy`，正在回复/剧场群跑/提炼中不跑），用该角色的记忆模型；合并近似重复、精简琐碎；她 30 天内亲手改过的、🔒/⭐ 不碰。先问完所有批次再动手：任何一批失败 = 整次不改 + 退避（1 天起翻倍、最多 7 天）。整理前快照存 IndexedDB `memTidySnapshots`（留最近 2 次），14 天内可撤销；顺手清掉 >90 天的旧版/已合并历史行（已归档的不动）。自动一次最多 6 次请求（所有角色合计），手动 12 次。
+- 入口：设置 → 📒 记忆条目 → 🧹 立即整理（只整理当前角色，不看 7 天闸门）。
+- 没改：切窗口时从最近 4 条提炼的逻辑不变；剧场 RP 的记忆不变。
+- 回归：新增 scripts/memory-tidy-126-regression.mjs；98 个回归文件全过。未真机验证。
+
 ## 2026-12-18｜当前角色的记忆/人设只存一份（1.0.125，sw v526）
 - 起因：本地状态显示设置完整 4150 KB，最大是顶层 `memEntries` 1824 KB 和角色「顾祁砚」`.memEntries` 1824 KB——内存里本来就是同一个数组（memList / mirrorActiveRole 让两边指向同一份），只是 JSON.stringify 序列化了两遍。
 - 做法：index.html `/* role-mirror:start */…/* role-mirror:end */` 段（纯函数）。`settingsDedupedForStore(src)` 写出去时（localStorage、settingsOverflow、备份导出）把**当前角色**身上和顶层完全一样（同引用或 JSON 相等）的 ROLE_FIELDS（memEntries / systemPrompt / memory / memSummary / aiName / aiAvatar / systemInstruction / ttsVoice）从角色那份省掉，顶层留一份，加 `roleMirror = { v:1, roleId, fields }`；两边不一样就两份都留。选顶层留下是为了兼容：旧版本 / 没更新的设备读到新格式，第一次 saveSettings 的 mirrorActiveRole 会把顶层写回角色，不丢。

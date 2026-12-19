@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.125"') && sw.includes('const CACHE = "role-chat-cache-v526"'), 'version 1.0.122 / sw v523')
+ok(html.includes('const APP_VERSION = "1.0.126"') && sw.includes('const CACHE = "role-chat-cache-v527"'), 'version 1.0.122 / sw v523')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -73,7 +73,7 @@ const run = code => vm.runInContext(code, ctx)
 // ---------- 存储路径（源码检查）----------
 {
   const save = fn('xsjMemSave'), list = fn('xsjRoleMemList')
-  ok(save.includes('memoryFactNearDuplicate') && save.includes('tlAbsolutizeRelative'), 'dedupe + absolute dates like main chat')
+  ok(save.includes('memoryFindNearDuplicate') && save.includes('tlAbsolutizeRelative'), 'dedupe (1.0.126 memoryFindNearDuplicate) + absolute dates like main chat')
   ok(save.includes('"朋友圈"') && save.includes('sourceType: "moments"') && save.includes('source: "event"'), 'tagged 朋友圈 / sourceType moments / event source')
   ok(save.includes('post.memBy.push(roleId)') && save.includes('xsjMemOpen(post, roleId)'), 'cap recorded on post')
   ok(!save.includes('activeRoleId =') && !list.includes('activeRoleId ='), 'never switches active role (mirrorActiveRole would clobber)')
