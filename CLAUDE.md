@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-22｜导出备份白屏后整个重开（1.0.134，sw v535）
+- 1.0.133 真机录屏：设置 → 数据与隐私 → 导出备份（勾了包含 API Key）→ 白屏约 3 秒 → 回到首页并重新启动（启动慢就是这次重开）。所以不是跳页，是 iPhone 网页进程内存爆掉被系统杀掉重载（1.0.133 的「<a download> 当页面打开」判断是错的）。存储显示 IndexedDB 已用 716 MB，对话里带聊天图片。
+- 修：`backupBuildBlob(head, fields)` 分段拼备份：对话按「对话 → 每条消息」逐个 JSON.stringify，攒够 `BACKUP_CHUNK_CHARS` 4 MB 就封成小 Blob 并 setTimeout(0) 让出主线程，最后 new Blob(小 Blob 们)。网页进程里不再有整份大字符串；roleplayCards 不再 cloneChatData 深拷贝。文件内容解析后与以前一样（键顺序：对话的 messages 放最后），恢复备份不改。1.0.133 的 iPhone 分享面板保留。
+- 回归 scripts/backup-chunk-134-regression.mjs（分段结果 = 整份 stringify）；role-mirror-125 / rp-library / workbench 的字符串断言跟着改。未真机验证。恢复备份（FileReader 整份读 + JSON.parse）大文件时也可能爆，未改。
+
 ## 2026-12-22｜导出备份白屏（1.0.133，sw v534）
 - 现象（她真机，主屏 App）：设置 → 数据 → 导出备份 → 整屏白，等很久回来首页头像才慢慢出来。
 - 原因（推断，未真机复现）：`exportBackup` 用 `<a download>` 点 blob 链接；iOS 主屏 App 里这会把整份 JSON 当页面打开（白屏），回来时整个 App 重载，头像/相册从 IndexedDB 重读所以慢。备份还是 `JSON.stringify(out, null, 2)` 缩进，带相册图片时很大。

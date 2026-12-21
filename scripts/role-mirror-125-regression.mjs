@@ -13,7 +13,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.133"') && sw.includes('const CACHE = "role-chat-cache-v534"'), 'version 1.0.126 / sw v527')
+ok(html.includes('const APP_VERSION = "1.0.134"') && sw.includes('const CACHE = "role-chat-cache-v535"'), 'version 1.0.126 / sw v527')
 
 const block = html.slice(html.indexOf('/* role-mirror:start */'), html.indexOf('/* role-mirror:end */'))
 ok(block.length > 1000, 'role-mirror block present')
@@ -147,7 +147,7 @@ const load = fn('loadState')
 ok(load.indexOf('roleMirrorLoad(s)') > load.indexOf('await sblobResolve(s)') && load.indexOf('roleMirrorLoad(s)') < load.indexOf('settings = { ...settings, ...s }'), 'load restores before merging into settings')
 ok(load.includes('dbPut("settingsBeforeRoleDedupe"') && load.includes('jyc_role_dedupe_backup_at'), 'one-time full backup of the old blob')
 ok(fn('importBackup').indexOf('roleMirrorLoad(data.settings)') < fn('importBackup').indexOf('mergeBackupSettings(data.settings'), 'import restores/merges before merging')
-ok(fn('exportBackup').includes('settings: settingsDedupedForStore(settings)'), 'export once')
+ok(fn('exportBackup').includes('let backupSettings = settingsDedupedForStore(settings)'), 'export once')
 ok(fn('pullCloud').indexOf('roleMirrorLoad(payload.settings)') < fn('pullCloud').indexOf('for (const k of SYNCED_KEYS)'), 'cloud pull reconciles first')
 ok(fn('pushCloudNow').includes('settings[k]'), 'cloud push format unchanged (old devices keep working)')
 ok(fn('settingsStorageReport').includes('settingsDedupedForStore(settings || {})') && fn('refreshStorageStatus').includes('只存一份'), '本地状态 shows the new size')

@@ -26987,7 +26987,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.133";
+const APP_VERSION = "1.0.134";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27080,17 +27080,71 @@ function mergeBackupSettings(incoming, current) {
   return merged;
 }
 
+/** 1.0.134 分段拼备份（纯拼接，不改数据）：head 的字段先写；fields = [键, 值, 是否按数组逐项写]。
+ *  对话按「对话 → 每条消息」逐个 stringify；攒够 BACKUP_CHUNK_CHARS 就封成小 Blob 并让出主线程。 */
+const BACKUP_CHUNK_CHARS = 4 * 1024 * 1024;
+async function backupBuildBlob(head, fields) {
+  const blobs = [];
+  let buf = [];
+  let size = 0;
+  const flush = async (force) => {
+    if (!buf.length || (!force && size < BACKUP_CHUNK_CHARS)) return;
+    blobs.push(new Blob(buf, { type: "application/json" }));
+    buf = []; size = 0;
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  const put = async (text) => { buf.push(text); size += text.length; await flush(false); };
+  const headJson = JSON.stringify(head);
+  await put(headJson.slice(0, -1));
+  let first = headJson === "{}";
+  const writeConversation = async (conv) => {
+    if (!conv || typeof conv !== "object" || !Array.isArray(conv.messages)) { await put(JSON.stringify(conv === undefined ? null : conv)); return; }
+    const { messages, ...rest } = conv;
+    const restJson = JSON.stringify(rest);
+    await put(restJson.slice(0, -1) + (restJson === "{}" ? "" : ",") + '"messages":[');
+    for (let i = 0; i < messages.length; i++) await put((i ? "," : "") + JSON.stringify(messages[i] === undefined ? null : messages[i]));
+    await put("]}");
+  };
+  for (const [key, value, perItem] of fields) {
+    if (value === undefined) continue;
+    await put((first ? "" : ",") + JSON.stringify(key) + ":");
+    first = false;
+    if (perItem && Array.isArray(value)) {
+      await put("[");
+      for (let i = 0; i < value.length; i++) {
+        if (i) await put(",");
+        if (key === "conversations") await writeConversation(value[i]);
+        else await put(JSON.stringify(value[i] === undefined ? null : value[i]));
+      }
+      await put("]");
+    } else {
+      await put(JSON.stringify(value));
+    }
+  }
+  await put("}");
+  await flush(true);
+  return new Blob(blobs, { type: "application/json" });
+}
+
 // Export all data (conversations + settings) as a downloadable JSON file.
 async function exportBackup() {
   showToast("正在打包备份…");
   const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
   const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
-  const out = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString(),
-    conversations, settings: settingsDedupedForStore(settings), roleplayCards: cloneChatData(roleplayCardLibrary), workbench: workbenchBackupSnapshot(), album, readingRoom };
-  if (!$("exportWithKey").checked) out.settings = settingsWithoutSecrets(out.settings);
-  // 1.0.133：不再缩进（备份小一半、打包快）；iPhone 主屏 App 里 <a download> 会把整份 JSON 当网页打开 →
-  // 白屏，返回时整个 App 重载（头像要等很久）。能用系统分享就弹分享面板（选「存储到文件」），不离开页面。
-  const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+  let backupSettings = settingsDedupedForStore(settings);
+  if (!$("exportWithKey").checked) backupSettings = settingsWithoutSecrets(backupSettings);
+  // 1.0.134：1.0.133 真机仍白屏后整个重载 = iPhone 网页进程内存爆了（不是跳页）。以前一次
+  // JSON.stringify 整份（对话里带聊天图片），再复制进 Blob，峰值好几倍。现在一段段写：
+  // 每条消息单独 stringify，攒到约 4 MB 就封成一个小 Blob（数据交给系统另一个进程保管），
+  // 中间让出主线程，网页进程里始终只有一小段字符串。文件内容和以前一样，恢复备份不用改。
+  const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, [
+    ["conversations", conversations, true],
+    ["settings", backupSettings],
+    ["roleplayCards", roleplayCardLibrary],
+    ["workbench", workbenchBackupSnapshot()],
+    ["album", album, true],
+    ["readingRoom", readingRoom],
+  ]);
   const stamp = new Date().toISOString().slice(0, 10);
   const name = `jyc-chat-backup-${stamp}.json`;
   const msgCount = conversations.reduce((n, c) => n + (c.messages ? c.messages.length : 0), 0);

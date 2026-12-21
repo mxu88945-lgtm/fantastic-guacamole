@@ -17,7 +17,7 @@ ok(!html.includes('sandbox="allow-scripts allow-same-origin"'), "sandbox must ke
 ok(html.includes("connect-src \\'none\\'"), "sandbox CSP must block network access");
 ok(html.includes('const WORKBENCH_DB_KEY = "workbench_v1"'), "IndexedDB workbench key is missing");
 ok(html.includes("workbenchState.roles[roleId]"), "projects are not isolated per role");
-ok(html.includes("workbench: workbenchBackupSnapshot()"), "normal backup omits workbench projects");
+ok(html.includes("[\"workbench\", workbenchBackupSnapshot()]"), "normal backup omits workbench projects");
 ok(html.includes("restoreWorkbenchBackup(data.workbench)"), "backup restore omits workbench projects");
 ok(html.includes("workbenchSystemNote()"), "model workbench protocol is not injected");
 ok(html.includes("consumeWorkbenchDirective(assistantMsg.content)"), "assistant run directive is not consumed");
@@ -29,7 +29,7 @@ ok(html.includes("workbenchRunSession.logs.push"), "console output is not collec
 ok(html.includes("attempt < 3"), "automatic repair is not capped at three rounds");
 ok(html.includes("不要否认这项能力"), "the role is not told that its workbench exists");
 ok(html.includes("workbenchPromptSource(session.project)"), "the role cannot inspect the current project source");
-ok(sw.includes('const CACHE = "role-chat-cache-v534";'), "service worker cache was not bumped to v166");
+ok(sw.includes('const CACHE = "role-chat-cache-v535";'), "service worker cache was not bumped to v166");
 
 const mainScript = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)]
   .map(match => match[1]).find(code => code.includes("WORKBENCH_DB_KEY"));
