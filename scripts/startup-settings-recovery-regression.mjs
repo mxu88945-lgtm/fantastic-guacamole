@@ -17,7 +17,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 
-ok(html.includes('const APP_VERSION = "1.0.132"') && sw.includes('const CACHE = "role-chat-cache-v533"'), 'version 1.0.128 / sw v529')
+ok(html.includes('const APP_VERSION = "1.0.133"') && sw.includes('const CACHE = "role-chat-cache-v534"'), 'version 1.0.128 / sw v529')
 
 // ---------- dbGet / openAppDb 必须有超时 ----------
 const dbGetSrc = fn('dbGet')

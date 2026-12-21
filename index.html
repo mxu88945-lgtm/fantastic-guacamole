@@ -26987,7 +26987,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.132";
+const APP_VERSION = "1.0.133";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27082,20 +27082,46 @@ function mergeBackupSettings(incoming, current) {
 
 // Export all data (conversations + settings) as a downloadable JSON file.
 async function exportBackup() {
+  showToast("正在打包备份…");
   const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
   const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
   const out = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString(),
     conversations, settings: settingsDedupedForStore(settings), roleplayCards: cloneChatData(roleplayCardLibrary), workbench: workbenchBackupSnapshot(), album, readingRoom };
   if (!$("exportWithKey").checked) out.settings = settingsWithoutSecrets(out.settings);
-  const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+  // 1.0.133：不再缩进（备份小一半、打包快）；iPhone 主屏 App 里 <a download> 会把整份 JSON 当网页打开 →
+  // 白屏，返回时整个 App 重载（头像要等很久）。能用系统分享就弹分享面板（选「存储到文件」），不离开页面。
+  const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
+  const stamp = new Date().toISOString().slice(0, 10);
+  const name = `jyc-chat-backup-${stamp}.json`;
+  const msgCount = conversations.reduce((n, c) => n + (c.messages ? c.messages.length : 0), 0);
+  const doneText = `📤 已导出：${conversations.length} 个对话 · ${msgCount} 条消息`;
+  if (backupUseShareSheet()) {
+    try {
+      const file = new File([blob], name, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+        showToast(doneText);
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === "AbortError") { showToast("已取消导出"); return; }
+      console.warn("[backup] share failed, fallback to download", e);
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const stamp = new Date().toISOString().slice(0, 10);
-  a.href = url; a.download = `jyc-chat-backup-${stamp}.json`;
+  a.href = url; a.download = name; a.rel = "noopener";
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
-  const msgCount = conversations.reduce((n, c) => n + (c.messages ? c.messages.length : 0), 0);
-  showToast(`📤 已导出：${conversations.length} 个对话 · ${msgCount} 条消息`);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  showToast(doneText);
+}
+/** 1.0.133 iPhone / iPad（含主屏 App）导出备份走系统分享面板；电脑照旧直接下载。 */
+function backupUseShareSheet() {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
+  const ua = navigator.userAgent || "";
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
 function importBackup(file) {
