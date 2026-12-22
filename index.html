@@ -3047,7 +3047,7 @@
 </div>
 <input type="file" id="userAvatarFile" accept="image/*" style="display:none;" />
 <input type="file" id="aiAvatarFile" accept="image/*" style="display:none;" />
-<input type="file" id="importFile" accept=".json,application/json" style="display:none;" />
+<input type="file" id="importFile" accept=".json,application/json" multiple style="display:none;" />
 <input type="file" id="chatBgFile" accept="image/*" style="display:none;" />
 <input type="file" id="file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*" multiple style="display:none;" />
 <input type="file" id="conversation-file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*" multiple style="display:none;" />
@@ -26987,7 +26987,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.135";
+const APP_VERSION = "1.0.136";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27083,8 +27083,9 @@ function mergeBackupSettings(incoming, current) {
 /** 1.0.134 分段拼备份（纯拼接，不改数据）：head 的字段先写；fields = [键, 值, 是否按数组逐项写]。
  *  对话按「对话 → 每条消息」逐个 stringify；攒够 BACKUP_CHUNK_CHARS 就封成小 Blob 并让出主线程。 */
 const BACKUP_CHUNK_CHARS = 4 * 1024 * 1024;
-async function backupBuildBlob(head, fields) {
+async function backupBuildBlob(head, fields, media) {
   const blobs = [];
+  const sj = media ? (v) => JSON.stringify(v, media.replacer) : (v) => JSON.stringify(v);
   let buf = [];
   let size = 0;
   const flush = async (force) => {
@@ -27093,37 +27094,69 @@ async function backupBuildBlob(head, fields) {
     buf = []; size = 0;
     await new Promise(resolve => setTimeout(resolve, 0));
   };
-  const put = async (text) => { buf.push(text); size += text.length; await flush(false); };
-  const headJson = JSON.stringify(head);
+  const put = async (text) => { buf.push(text); size += text.length; if (media) media.cut(false); await flush(false); };
+  const headJson = sj(head);
   await put(headJson.slice(0, -1));
   let first = headJson === "{}";
   const writeConversation = async (conv) => {
-    if (!conv || typeof conv !== "object" || !Array.isArray(conv.messages)) { await put(JSON.stringify(conv === undefined ? null : conv)); return; }
+    if (!conv || typeof conv !== "object" || !Array.isArray(conv.messages)) { await put(sj(conv === undefined ? null : conv)); return; }
     const { messages, ...rest } = conv;
-    const restJson = JSON.stringify(rest);
+    const restJson = sj(rest);
     await put(restJson.slice(0, -1) + (restJson === "{}" ? "" : ",") + '"messages":[');
-    for (let i = 0; i < messages.length; i++) await put((i ? "," : "") + JSON.stringify(messages[i] === undefined ? null : messages[i]));
+    for (let i = 0; i < messages.length; i++) await put((i ? "," : "") + sj(messages[i] === undefined ? null : messages[i]));
     await put("]}");
   };
   for (const [key, value, perItem] of fields) {
     if (value === undefined) continue;
-    await put((first ? "" : ",") + JSON.stringify(key) + ":");
+    await put((first ? "" : ",") + sj(key) + ":");
     first = false;
     if (perItem && Array.isArray(value)) {
       await put("[");
       for (let i = 0; i < value.length; i++) {
         if (i) await put(",");
         if (key === "conversations") await writeConversation(value[i]);
-        else await put(JSON.stringify(value[i] === undefined ? null : value[i]));
+        else await put(sj(value[i] === undefined ? null : value[i]));
       }
       await put("]");
     } else {
-      await put(JSON.stringify(value));
+      await put(sj(value));
     }
   }
+  if (media) { media.cut(true); await put(',"mediaSet":' + JSON.stringify(media.id) + ',"mediaParts":' + media.parts.length); }
   await put("}");
   await flush(true);
   return new Blob(blobs, { type: "application/json" });
+}
+
+/** 1.0.136 iPhone 分卷：≥64 KB 的 data: 图片从主备份里抽出来换成 "\u0000bkm:编号"，
+ *  按约 40 MB 一卷装进图片分卷（{app:"jyc-chat-media", mediaSet, part, items:{编号:data}}）。
+ *  465 MB 的整份 iOS 分享面板直接拒掉，拆小了每卷单独点保存。 */
+const BACKUP_MEDIA_MIN = 65536, BACKUP_MEDIA_PART_CHARS = 40 * 1024 * 1024, BACKUP_MEDIA_REF = "\u0000bkm:";
+function backupMediaSplitter(id, partChars) {
+  const limit = partChars || BACKUP_MEDIA_PART_CHARS;
+  const keyOf = new Map();
+  let buf = [], size = 0, n = 0, count = 0;
+  const m = { id, parts: [] };
+  m.cut = (force) => {
+    if (!count || (!force && size < limit)) return;
+    const part = m.parts.length + 1;
+    buf.unshift('{"app":"jyc-chat-media","version":1,"mediaSet":' + JSON.stringify(id) + ',"part":' + part + ',"items":{');
+    buf.push("}}");
+    m.parts.push({ blob: new Blob(buf, { type: "application/json" }), count });
+    buf = []; size = 0; count = 0;
+  };
+  m.replacer = (k, v) => {
+    if (typeof v !== "string" || v.length < BACKUP_MEDIA_MIN || !v.startsWith("data:")) return v;
+    let key = keyOf.get(v);
+    if (!key) {
+      key = (++n).toString(36);
+      keyOf.set(v, key);
+      buf.push((count ? "," : "") + JSON.stringify(key) + ":" + JSON.stringify(v));
+      size += v.length; count++;
+    }
+    return BACKUP_MEDIA_REF + key;
+  };
+  return m;
 }
 
 // Export all data (conversations + settings) as a downloadable JSON file.
@@ -27137,6 +27170,8 @@ async function exportBackup() {
   // JSON.stringify 整份（对话里带聊天图片），再复制进 Blob，峰值好几倍。现在一段段写：
   // 每条消息单独 stringify，攒到约 4 MB 就封成一个小 Blob（数据交给系统另一个进程保管），
   // 中间让出主线程，网页进程里始终只有一小段字符串。文件内容和以前一样，恢复备份不用改。
+  const split = backupUseShareSheet();
+  const media = split ? backupMediaSplitter(Date.now().toString(36)) : null;
   const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, [
     ["conversations", conversations, true],
     ["settings", backupSettings],
@@ -27144,7 +27179,7 @@ async function exportBackup() {
     ["workbench", workbenchBackupSnapshot()],
     ["album", album, true],
     ["readingRoom", readingRoom],
-  ]);
+  ], media);
   const stamp = new Date().toISOString().slice(0, 10);
   const name = `jyc-chat-backup-${stamp}.json`;
   const msgCount = conversations.reduce((n, c) => n + (c.messages ? c.messages.length : 0), 0);
@@ -27153,7 +27188,9 @@ async function exportBackup() {
     // 1.0.135：真机打包要几秒，iOS 只认「点按后很短时间内」调起分享，打包完再弹会被直接拒掉
     // （她看到的是没弹面板就「已取消导出」）。现在打包好先弹一个小卡片，她再点一下「保存备份」，
     // 分享面板由这次新的点按直接调起。
-    backupShowSaveCard(blob, name, doneText);
+    const files = [{ label: "主备份", blob, name }];
+    media.parts.forEach((p, i) => files.push({ label: `图片 ${i + 1}/${media.parts.length}`, blob: p.blob, name: name.replace(/\.json$/, `-图片${i + 1}of${media.parts.length}.json`) }));
+    backupShowSaveCard(files, doneText);
     return;
   }
   backupDownloadBlob(blob, name);
@@ -27168,35 +27205,39 @@ function backupDownloadBlob(blob, name) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
-function backupShowSaveCard(blob, name, doneText) {
+function backupShowSaveCard(files, doneText) {
   const old = document.getElementById("backupSaveCard");
   if (old) old.remove();
-  const mb = (blob.size / 1048576).toFixed(blob.size > 104857600 ? 0 : 1);
-  const file = new File([blob], name, { type: "application/json" });
+  const mbOf = (b) => (b.size / 1048576).toFixed(b.size > 104857600 ? 0 : 1);
+  const multi = files.length > 1;
   const wrap = document.createElement("div");
   wrap.id = "backupSaveCard";
   wrap.style.cssText = "position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.28);padding:24px;";
-  wrap.innerHTML = '<div style="background:var(--panel,#fff);color:var(--text,#222);border-radius:18px;padding:20px 18px 16px;max-width:320px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25);text-align:center;font-size:15px;line-height:1.5;">' +
+  const btns = files.map((f, i) => '<button type="button" data-i="' + i + '" style="width:100%;padding:11px;border:0;border-radius:12px;background:#111;color:#fff;font-size:15px;margin-bottom:8px;">保存' + (multi ? "「" + f.label + "」" : "备份") + ' · ' + mbOf(f.blob) + ' MB</button>').join("");
+  wrap.innerHTML = '<div style="background:var(--panel,#fff);color:var(--text,#222);border-radius:18px;padding:20px 18px 16px;max-width:340px;width:100%;max-height:86vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25);text-align:center;font-size:15px;line-height:1.5;">' +
     '<div style="font-weight:600;font-size:16px;margin-bottom:6px;">备份已打包好</div>' +
-    '<div style="opacity:.75;margin-bottom:14px;">' + mb + ' MB · 点「保存备份」后选「存储到文件」</div>' +
-    '<button type="button" data-act="save" style="width:100%;padding:11px;border:0;border-radius:12px;background:#111;color:#fff;font-size:15px;margin-bottom:8px;">保存备份</button>' +
+    '<div style="opacity:.75;margin-bottom:14px;">' + (multi ? "分成 " + files.length + " 个文件，每个都点一下保存，选「存储到文件」放同一个文件夹。恢复时一起选上。" : "点「保存备份」后选「存储到文件」") + '</div>' + btns +
     '<button type="button" data-act="close" style="width:100%;padding:9px;border:0;border-radius:12px;background:transparent;color:inherit;opacity:.7;font-size:14px;">关闭</button></div>';
-  const close = () => wrap.remove();
-  wrap.querySelector('[data-act="close"]').onclick = close;
-  wrap.querySelector('[data-act="save"]').onclick = async () => {
-    try {
-      if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error("cannot share files");
-      await navigator.share({ files: [file] });
-      close();
-      showToast(doneText);
-    } catch (e) {
-      if (e && e.name === "AbortError") { showToast("没有保存，可以再点一次「保存备份」"); return; }
-      console.warn("[backup] share failed, fallback to download", e);
-      close();
-      backupDownloadBlob(blob, name);
-      showToast(doneText);
-    }
-  };
+  const saved = new Set();
+  wrap.querySelector('[data-act="close"]').onclick = () => wrap.remove();
+  wrap.querySelectorAll("button[data-i]").forEach(btn => {
+    btn.onclick = async () => {
+      const f = files[+btn.dataset.i];
+      const file = new File([f.blob], f.name, { type: "application/json" });
+      try {
+        if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error("cannot share files");
+        await navigator.share({ files: [file] });
+        saved.add(f.name);
+        btn.textContent = "✓ 已保存" + (multi ? "「" + f.label + "」" : "");
+        btn.style.background = "#4a7a5a";
+        if (saved.size === files.length) { wrap.remove(); showToast(doneText); }
+      } catch (e) {
+        if (e && e.name === "AbortError") { showToast("没有保存，可以再点一次"); return; }
+        console.warn("[backup] share failed, fallback to download", e);
+        backupDownloadBlob(f.blob, f.name);
+      }
+    };
+  });
   document.body.appendChild(wrap);
 }
 /** 1.0.133 iPhone / iPad（含主屏 App）导出备份走系统分享面板；电脑照旧直接下载。 */
@@ -27206,12 +27247,50 @@ function backupUseShareSheet() {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
-function importBackup(file) {
+/** 1.0.136 恢复可一次选多个文件：图片分卷先读进来，主备份解析时把 "\u0000bkm:编号" 换回图片。 */
+async function importBackupFiles(files) {
+  if (!files || !files.length) return;
+  if (files.length === 1) { importBackup(files[0]); return; }
+  showToast("正在读取备份…", 60000);
+  const mediaMap = new Map();
+  const mediaParts = new Set();
+  let main = null;
+  for (const f of files) {
+    let text;
+    try { text = await f.text(); } catch (e) { showToast("读不出文件：" + f.name); return; }
+    if (text.startsWith('{"app":"jyc-chat-media"')) {
+      let part;
+      try { part = JSON.parse(text); } catch (e) { showToast("图片分卷解析失败：" + f.name); return; }
+      text = null;
+      mediaParts.add(part.mediaSet + ":" + part.part);
+      for (const k in (part.items || {})) mediaMap.set(part.mediaSet + ":" + k, part.items[k]);
+    } else if (!main) { main = { file: f, text }; }
+  }
+  if (!main) { showToast("没选到主备份文件"); return; }
+  importBackup(main.file, { text: main.text, mediaMap, mediaParts });
+}
+
+function importBackup(file, multi) {
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async () => {
+  const reader = multi ? null : new FileReader();
+  const onload = async (raw) => {
     let data;
-    try { data = JSON.parse(reader.result); } catch (e) { showToast("文件解析失败"); return; }
+    try {
+      data = JSON.parse(raw);
+    } catch (e) { showToast("文件解析失败"); return; }
+    if (data && data.mediaSet && data.mediaParts) {
+      const set = data.mediaSet;
+      const have = multi ? [...multi.mediaParts].filter(x => x.startsWith(set + ":")).length : 0;
+      if (have < data.mediaParts && !confirm(`这份备份有 ${data.mediaParts} 个图片分卷，只选到 ${have} 个。缺的图片会空着，还要继续吗？`)) return;
+      const map = multi ? multi.mediaMap : new Map();
+      const swap = (v) => {
+        if (typeof v === "string") return v.startsWith(BACKUP_MEDIA_REF) ? (map.get(set + ":" + v.slice(BACKUP_MEDIA_REF.length)) || "") : v;
+        if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) v[i] = swap(v[i]); return v; }
+        if (v && typeof v === "object") { for (const k in v) v[k] = swap(v[k]); return v; }
+        return v;
+      };
+      swap(data);
+    }
     if (!data || !Array.isArray(data.conversations)) { showToast("不是有效的备份文件"); return; }
     if (!confirm("恢复备份会覆盖当前所有对话和设置，确定吗？")) return;
     const previousCloudConfig = cloudConfigSignature();
@@ -27247,6 +27326,8 @@ function importBackup(file) {
     showToast("📥 备份已恢复");
     if (cloudConfigChanged) void initCloud();
   };
+  if (multi) { const t = multi.text; multi.text = null; void onload(t); return; }
+  reader.onload = () => onload(reader.result);
   reader.readAsText(file);
 }
 
@@ -32003,7 +32084,7 @@ async function init() {
     } catch (_) {}
   })(15);
   $("import-btn").onclick = () => $("importFile").click();
-  $("importFile").onchange = (e) => importBackup(e.target.files[0]);
+  $("importFile").onchange = (e) => { const fs = Array.from(e.target.files || []); e.target.value = ""; importBackupFiles(fs); };
 
   const pickModel = (value) => {
     if (!value) return;

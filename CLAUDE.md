@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-22｜iPhone 导出备份分卷（1.0.136，sw v537）
+- 1.0.135 真机：卡片出来了（465 MB），点「保存备份」仍立刻「没有保存」——整份太大，iOS 分享面板直接拒（AbortError）。另：存储显示 IndexedDB 已用从 716 → 1609 → 2522 MB，每导出一次涨，疑似导出时的 Blob 被算进去（未查明）。
+- 修：iPhone 上 `backupMediaSplitter`：≥64 KB 的 data: 图片从主备份抽出换成 "\u0000bkm:编号"（同图只存一次），约 40 MB 一卷装进图片分卷 `{app:"jyc-chat-media",mediaSet,part,items}`；主备份末尾写 mediaSet/mediaParts。卡片每个文件一个保存按钮，存好变 ✓。电脑仍单个文件。
+- 恢复：importFile 加 multiple，`importBackupFiles` 先读图片分卷进 Map，再解析主备份把引用换回；缺卷会 confirm 提示。单个旧备份照旧。回归 scripts/backup-split-136-regression.mjs。未真机验证。
+
 ## 2026-12-22｜导出备份：打包好后再点一下「保存备份」（1.0.135，sw v536）
 - 1.0.134 真机：不白屏了，「正在打包备份…」后没弹分享面板就出「已取消导出」。原因：打包要几秒，iOS 只允许点按后很短时间内调起 navigator.share，过期就直接拒（AbortError），被当成她取消。
 - 修：iPhone 打包完弹小卡片「备份已打包好 · xx MB」，她点「保存备份」由这次新点按调起分享面板；取消可再点；分享报其他错退回下载。`backupShowSaveCard` / `backupDownloadBlob`。未真机验证。
