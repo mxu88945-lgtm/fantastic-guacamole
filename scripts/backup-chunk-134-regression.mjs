@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.134"') && sw.includes('const CACHE = "role-chat-cache-v535"'), "version 1.0.134 / sw v535");
+assert.ok(html.includes('const APP_VERSION = "1.0.135"') && sw.includes('const CACHE = "role-chat-cache-v536"'), "version 1.0.134 / sw v535");
 const start = html.indexOf("const BACKUP_CHUNK_CHARS");
 const end = html.indexOf("// Export all data (conversations + settings)", start);
 assert.ok(start > 0 && end > start, "helper present");

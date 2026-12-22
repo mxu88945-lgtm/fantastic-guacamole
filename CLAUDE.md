@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-22｜导出备份：打包好后再点一下「保存备份」（1.0.135，sw v536）
+- 1.0.134 真机：不白屏了，「正在打包备份…」后没弹分享面板就出「已取消导出」。原因：打包要几秒，iOS 只允许点按后很短时间内调起 navigator.share，过期就直接拒（AbortError），被当成她取消。
+- 修：iPhone 打包完弹小卡片「备份已打包好 · xx MB」，她点「保存备份」由这次新点按调起分享面板；取消可再点；分享报其他错退回下载。`backupShowSaveCard` / `backupDownloadBlob`。未真机验证。
+
 ## 2026-12-22｜导出备份白屏后整个重开（1.0.134，sw v535）
 - 1.0.133 真机录屏：设置 → 数据与隐私 → 导出备份（勾了包含 API Key）→ 白屏约 3 秒 → 回到首页并重新启动（启动慢就是这次重开）。所以不是跳页，是 iPhone 网页进程内存爆掉被系统杀掉重载（1.0.133 的「<a download> 当页面打开」判断是错的）。存储显示 IndexedDB 已用 716 MB，对话里带聊天图片。
 - 修：`backupBuildBlob(head, fields)` 分段拼备份：对话按「对话 → 每条消息」逐个 JSON.stringify，攒够 `BACKUP_CHUNK_CHARS` 4 MB 就封成小 Blob 并 setTimeout(0) 让出主线程，最后 new Blob(小 Blob 们)。网页进程里不再有整份大字符串；roleplayCards 不再 cloneChatData 深拷贝。文件内容解析后与以前一样（键顺序：对话的 messages 放最后），恢复备份不改。1.0.133 的 iPhone 分享面板保留。
