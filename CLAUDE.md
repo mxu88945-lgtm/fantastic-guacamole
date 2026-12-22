@@ -1,5 +1,11 @@
 # CLAUDE.md
 
+## 2026-12-22｜聊天图片单独存（1.0.137，sw v538）
+- 她：启动很慢，存储「已用」时涨时落。原因：对话记录里图片是内嵌 base64（她 39 个对话、15048 条、图约 365 MB），`queueConversationWrite` 每次保存都把当前对话连图整份重写；启动 `loadSplitConversations` 把全部对话连图读进来（单条记录很大还可能撞 4 秒读超时）。涨落是 WebKit 先占后清的临时空间 + 导出时的 Blob。
+- 修：`convToStored` 存储副本里 ≥64 KB 的 data: 图存到 `img:<键>`（同一张只写一次，`imgKeyOf`），对话里留 "\u0000img:<键>"；内存对象不动。启动 `convImgResolve(currentConv())` 先读回当前对话的图再画，`convImgResolveAll` 后台按（小手机优先、最近更新）读回其余，读回后重画；旧格式（内嵌）的对话标脏，下次保存自动拆开。读不回的键保留引用不删，15 秒重试最多 4 轮。
+- 看图不受影响：内存里照旧是完整图片；window.fetch 包一层，请求体里还有 "\\u0000img:" 就先换回原图再发（模型 / 云同步都一样）。导出、拉云先等全部读回；推云在全部读回前不推（`localDataIncomplete`）。记忆是文字，不涉及。
+- 没做：删掉的图片不回收（img: 键只增不删）。回归 scripts/img-store-137-regression.mjs；Playwright 冒烟（存 → 重开读回 → fetch 换回）通过。未真机验证。
+
 ## 2026-12-22｜iPhone 导出备份分卷（1.0.136，sw v537）
 - 1.0.135 真机：卡片出来了（465 MB），点「保存备份」仍立刻「没有保存」——整份太大，iOS 分享面板直接拒（AbortError）。另：存储显示 IndexedDB 已用从 716 → 1609 → 2522 MB，每导出一次涨，疑似导出时的 Blob 被算进去（未查明）。
 - 修：iPhone 上 `backupMediaSplitter`：≥64 KB 的 data: 图片从主备份抽出换成 "\u0000bkm:编号"（同图只存一次），约 40 MB 一卷装进图片分卷 `{app:"jyc-chat-media",mediaSet,part,items}`；主备份末尾写 mediaSet/mediaParts。卡片每个文件一个保存按钮，存好变 ✓。电脑仍单个文件。

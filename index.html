@@ -5632,6 +5632,105 @@ async function dbKeys() {
 // 长剧场 + 图片时 iPhone 内存被挤爆（重复出现问题 / 白屏）。旧的 "conversations"
 // 值迁移后原样保留当备份，启动不再读它。
 const CONV_KEY_PREFIX = "conv:";
+/* 1.0.137 聊天图片单独存：对话记录里 ≥64 KB 的 data: 图片存成 "img:<键>"，对话里只留 "\u0000img:<键>"。
+   以前每发一句，当前对话连同全部图片整份重写；启动时 39 个对话 + 几百 MB 图片一起读。
+   现在：保存只写新图 + 文字；启动先把当前对话的图读回，其他对话后台慢慢读回（内存里照旧是完整图片，
+   看图 / 发给模型 / 记忆都不变）。还没读回时发请求：fetch 发出前把引用换回原图，模型一定看得到。 */
+const IMG_MIN = 65536, IMG_KEY_PREFIX = "img:", IMG_REF = "\u0000img:";
+const imgKeyOf = new Map();          // 图片原文 → 键（已存过就不再写）
+const imgDataOf = new Map();         // 键 → 图片原文（读回过的）
+const imgUnresolved = new Set();     // 读不回来的键（引用保留，绝不删）
+let imgAllResolved = false, imgResolveAllPromise = null;
+function imgNewKey() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function imgIsPlain(v) { if (!v || typeof v !== "object") return false; const p = Object.getPrototypeOf(v); return Array.isArray(v) || p === Object.prototype || p === null; }
+/** 存储用的副本：大图换成引用（新图先写进 img:<键>）。不改内存里的对象。 */
+async function convToStored(conv) {
+  const walk = async (v) => {
+    if (typeof v === "string") {
+      if (v.length < IMG_MIN || !v.startsWith("data:")) return v;
+      let key = imgKeyOf.get(v);
+      if (!key) { key = imgNewKey(); await dbPut(IMG_KEY_PREFIX + key, v); imgKeyOf.set(v, key); imgDataOf.set(key, v); }
+      return IMG_REF + key;
+    }
+    if (!imgIsPlain(v)) return v;
+    if (Array.isArray(v)) { const out = new Array(v.length); for (let i = 0; i < v.length; i++) out[i] = await walk(v[i]); return out; }
+    const out = {}; for (const k of Object.keys(v)) out[k] = await walk(v[k]); return out;
+  };
+  return walk(conv);
+}
+/** 原地把引用换回图片；返回 { inline: 还内嵌着的大图数, missing: 读不回的数 }。 */
+async function convImgResolve(conv) {
+  const stat = { inline: 0, missing: 0 };
+  if (!conv) return stat;
+  const refs = [];
+  const scan = (v) => {
+    if (!imgIsPlain(v)) return;
+    const keys = Array.isArray(v) ? v.keys() : Object.keys(v);
+    for (const k of keys) {
+      const x = v[k];
+      if (typeof x === "string") {
+        if (x.startsWith(IMG_REF)) refs.push([v, k, x.slice(IMG_REF.length)]);
+        else if (x.length >= IMG_MIN && x.startsWith("data:")) stat.inline++;
+      } else if (x && typeof x === "object") scan(x);
+    }
+  };
+  scan(conv);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, refs.length) }, async () => {
+    while (next < refs.length) {
+      const [obj, k, key] = refs[next++];
+      let data = imgDataOf.get(key);
+      if (data === undefined) { try { data = await dbGet(IMG_KEY_PREFIX + key); } catch (_) { data = undefined; } }
+      if (typeof data === "string" && obj[k] === IMG_REF + key) { obj[k] = data; imgDataOf.set(key, data); imgKeyOf.set(data, key); imgUnresolved.delete(key); }
+      else if (typeof data !== "string") { imgUnresolved.add(key); stat.missing++; }
+    }
+  }));
+  return stat;
+}
+/** 后台把所有对话的图读回；旧格式（图内嵌）的对话标脏，下一次保存就拆开存。 */
+function convImgResolveAll() {
+  if (imgResolveAllPromise) return imgResolveAllPromise;
+  imgResolveAllPromise = (async () => {
+    for (let round = 0; round < 4; round++) {
+      const order = (conversations || []).slice().sort((a, b) => (b && b.phone === true) - (a && a.phone === true) || ((b && b.updatedAt) || 0) - ((a && a.updatedAt) || 0));
+      let dirty = 0;
+      for (const conv of order) {
+        if (!conv || !conv.id) continue;
+        const st = await convImgResolve(conv);
+        if (st.inline) { convForceDirty.add(conv.id); dirty++; }
+        try {
+          if (conv.id === currentId && typeof renderMessages === "function") renderMessages();
+          if (conv.phone === true && typeof xsjIsOpen !== "undefined" && xsjIsOpen && typeof xsjScheduleRender === "function") xsjScheduleRender();
+        } catch (_) {}
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (dirty && typeof saveConversations === "function") saveConversations();
+      if (!imgUnresolved.size) { imgAllResolved = true; break; }
+      await new Promise(r => setTimeout(r, 15000));
+    }
+    imgResolveAllPromise = null;
+    if (imgAllResolved && typeof cloudUser !== "undefined" && cloudUser && typeof schedulePush === "function") schedulePush();
+  })();
+  return imgResolveAllPromise;
+}
+/** 请求体里还有没读回的引用就换回原图（JSON 里 \u0000 写作 \\u0000）。 */
+const IMG_REF_JSON_RE = /\\u0000img:([a-z0-9]+)/g;
+async function imgFillJsonBody(body) {
+  const keys = new Set(); let m; IMG_REF_JSON_RE.lastIndex = 0;
+  while ((m = IMG_REF_JSON_RE.exec(body))) keys.add(m[1]);
+  for (const key of keys) if (!imgDataOf.has(key)) { try { const d = await dbGet(IMG_KEY_PREFIX + key); if (typeof d === "string") imgDataOf.set(key, d); } catch (_) {} }
+  return body.replace(IMG_REF_JSON_RE, (all, key) => imgDataOf.has(key) ? JSON.stringify(imgDataOf.get(key)).slice(1, -1) : all);
+}
+if (typeof window !== "undefined" && typeof window.fetch === "function" && !window.__jycImgFetch) {
+  const nativeFetch = window.fetch.bind(window);
+  window.__jycImgFetch = true;
+  window.fetch = async function (input, init) {
+    if (init && typeof init.body === "string" && init.body.indexOf("\\u0000img:") !== -1) {
+      try { init = { ...init, body: await imgFillJsonBody(init.body) }; } catch (e) { console.warn("[img ref] fill failed", e); }
+    }
+    return nativeFetch(input, init);
+  };
+}
 const convSavedMeta = new WeakMap();      // conv 对象 → 上次写入时的签名
 let convSavedIds = null;                  // 上次写入的 id 顺序（字符串）
 /* 1.0.129 数据丢失修复：启动时没读出来的对话 id。它们仍在 IndexedDB 里，
@@ -5669,7 +5768,7 @@ function queueConversationWrite(snapshot, selectedId) {
       const sig = convSignature(conv);
       const prev = convSavedMeta.get(conv);
       if (conv.id !== selectedId && prev && prev.sig === sig && prev.msgs === conv.messages && !convForceDirty.has(conv.id)) continue;
-      await dbPut(CONV_KEY_PREFIX + conv.id, conv);
+      await dbPut(CONV_KEY_PREFIX + conv.id, typeof convToStored === "function" ? await convToStored(conv) : conv);   // 1.0.137 图片单独存
       convSavedMeta.set(conv, { sig, msgs: conv.messages });
       convForceDirty.delete(conv.id);
     }
@@ -5711,6 +5810,7 @@ async function convRecoverMissing() {
       const conv = await dbGet(CONV_KEY_PREFIX + id);
       convMissingIds.delete(id);
       if (conv && conv.id && Array.isArray(conv.messages) && !conversations.some(c => c && c.id === conv.id)) {
+        try { await convImgResolve(conv); } catch (_) {}
         conversations.push(conv); convSavedMeta.set(conv, { sig: convSignature(conv), msgs: conv.messages }); got++;
       }
     } catch (_) {}
@@ -5997,6 +6097,9 @@ async function loadState() {
       || conversations.find(c => c.phone !== true && c.space !== "roleplay" && c.roleId === settings.activeRoleId) || conversations.find(c => c.phone !== true);
     if (back) currentId = back.id;
   }
+  // 1.0.137 先把当前对话的图读回再画；其余对话后台读回（旧格式顺便拆开存）
+  try { await convImgResolve(currentConv()); } catch (e) { console.warn("[img ref] current", e); }
+  setTimeout(() => { void convImgResolveAll(); }, 300);
   messages = currentConv().messages;
 
   // migrate to multi-provider profiles
@@ -6730,6 +6833,7 @@ async function pullCloud(navigationAtStart) {
   if (navigationAtStart == null) navigationAtStart = chatNavigationRevision;
   const client = await getSb();
   if (!client || !cloudUser) return;
+  if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }   // 1.0.137 图片都读回再比对云端
   // 1.0.129：本机这次没读全（不是真没数据）→ 绝不拿云端那份覆盖，等下次读全再同步
   if (localDataIncomplete()) { console.warn("[cloud] local data incomplete; skip pull/push"); return; }
   const { data, error } = await client.from("chats").select("payload, updated_at")
@@ -6821,7 +6925,7 @@ async function pullCloud(navigationAtStart) {
   }
 }
 /** 1.0.129 本机数据这次没完整读出来：不许从云端覆盖、也不许上传（上传的是残缺的那份）。 */
-function localDataIncomplete() { return !!(settingsLoadFailed || conversationsLoadFailed || convMissingIds.size); }
+function localDataIncomplete() { return !!(settingsLoadFailed || conversationsLoadFailed || convMissingIds.size || (typeof imgAllResolved !== "undefined" && !imgAllResolved)); }
 /** 1.0.129 纯函数：云端角色为主，本机独有的（id 云端没有）接在后面。 */
 function cloudMergeRoles(cloudRoles, localRoles) {
   const out = Array.isArray(cloudRoles) ? cloudRoles.slice() : [];
@@ -26987,7 +27091,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.136";
+const APP_VERSION = "1.0.137";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27162,6 +27266,8 @@ function backupMediaSplitter(id, partChars) {
 // Export all data (conversations + settings) as a downloadable JSON file.
 async function exportBackup() {
   showToast("正在打包备份…");
+  if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }
+  if (imgUnresolved.size) showToast("有 " + imgUnresolved.size + " 张聊天图片还没读出来，这份备份里会缺它们", 5000);
   const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
   const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
   let backupSettings = settingsDedupedForStore(settings);
