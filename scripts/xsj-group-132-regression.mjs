@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.139"') && sw.includes('const CACHE = "role-chat-cache-v540"'), 'version 1.0.132 / sw v533')
+ok(html.includes('const APP_VERSION = "1.0.140"') && sw.includes('const CACHE = "role-chat-cache-v541"'), 'version 1.0.132 / sw v533')
 
 // ---- 1. 朋友圈专用模型只在朋友圈 ----
 const moUsers = [...html.matchAll(/xsjMoRouteFor\(/g)].length
@@ -136,7 +136,7 @@ ok(html.includes('"（没发出去：" + xsjEsc(String(m.xsjErr)'), 'failed bubb
 
 // ---- 3. 群聊模型 picker ----
 const info = fn('xsjGroupInfoRender')
-ok(info.includes('data-xsj="gi-model"') && info.includes('群聊模型') && info.includes('跟各成员') && info.includes('xsjGroupRouteLabel(conv, id)'), 'group info row + per-member route list')
+ok(info.includes('data-xsj="gi-model"') && info.includes('群聊模型') && info.includes('跟各成员') && info.includes('xsjGroupMemberRouteParts(id)'), 'group info row + per-member route rows (1.0.140 tappable)')
 ok(html.includes('if (act === "gi-model") { const c = xsjGroupInfoConv(); if (c) xsjMpOpen("group", c.id); return; }'), 'gi-model opens picker')
 ok(fn('xsjMpRender').includes('"跟各成员"') && fn('xsjMpPick').includes('xsjSetGroupRoute(xsjMp.convId, xsjMp.pid'), 'picker sets group route')
 ok(fn('xsjSetGroupRoute').includes('delete conv.xsjGroup.route'), 'follow clears group route')

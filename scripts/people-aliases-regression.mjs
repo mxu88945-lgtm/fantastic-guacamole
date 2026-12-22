@@ -13,8 +13,8 @@ const slice = (start, end) => {
 let checks = 0
 const ok = (value, message) => { assert.ok(value, message); checks++ }
 
-ok(html.includes('const APP_VERSION = "1.0.139"'), 'app version bumped')
-ok(sw.includes('const CACHE = "role-chat-cache-v540";'), 'service worker bumped')
+ok(html.includes('const APP_VERSION = "1.0.140"'), 'app version bumped')
+ok(sw.includes('const CACHE = "role-chat-cache-v541";'), 'service worker bumped')
 ok(/"peopleProfiles","peopleProfilesSeededV1"/.test(html), 'people profiles (with aliases) must stay a cloud-synced settings key')
 
 const now = Date.now()

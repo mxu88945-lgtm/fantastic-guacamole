@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-22｜群聊：成员模型可点 + 每人自己决定接不接话（1.0.140，sw v541）
+- 她：聊天信息「群聊模型」下面那串灰字（某某：渠道 · 模型（名片））只能看没用。现在每个成员一行（名字 / 模型 · 渠道 / 来源小标签 名片|主聊天 / ›），点开就是名片那个模型页（kind "member"，`xsjMpRoleId()`）：跟主聊天 / 服务 → 模型（顶上「获取模型」= ↻，也能直接输入）。存的就是 TA 名片那份 `phone.xsjRoute`（`xsjSetRoute(pid, model, roleId)`），两边是同一个设置。群聊模型选了单一模型时，成员行变灰不能点 + 一行说明。`xsjGroupMemberRouteParts` 只看 TA 自己的线路（不算群聊模型）。
+- 群聊回复照惟境 v286：去掉 1.0.124 的随机挑 1–2 人 + banter（`XSJ_GROUP_BANTER_P` 删）。`xsjGroupPlan(speakers, text)`：@ 了 → 只有被 @ 的、按 @ 顺序、必须回（must，不给 [不接话]）；没 @ → 她话里提到名字的（按成员顺序）先、其余按成员顺序；每人单独请求、走自己的渠道 / 模型，自己决定，回 [不接话] 不显示、不算人数；后面的人 `said` 里看得到这一轮前面说的；开口满 `XSJ_GROUP_CALLS`=3 人就停（没 @ 时最坏要问完全部成员，最多 9 次请求，同渠道照旧排队 10s）。引用谁不再加权。提示文案改短。
+- 回归 scripts/xsj-group-turns-140-regression.mjs（顺序 / [不接话] / 桩跑一轮：满 3 停、跳过不算、后说的看到先说的、@ 必回）；124 / 132 回归同步。Playwright 截图 /workspace/work/gqy-groupmodel/。未真机验证。
+
 ## 2026-12-22｜新 Opus 只收自适应思考（1.0.139，sw v540）
 - 1.0.138 后她真机：HTTP 400「"thinking.type.enabled" is not supported for this model. Use "thinking.type.adaptive" and "output_config.effort"」（中转显示时删了词）。思考强度「低」经中转变成 enabled+budget；去掉思考字段中转仍自己补 enabled，所以只能明着发 adaptive。
 - 修：`thinkingAdaptiveRequired` 识别（删词版也认），主聊天 / `completeOnce` 改发 `thinking:{type:"adaptive"}` + `output_config.effort`（她选的强度；自动不写 effort）、去掉 reasoning / reasoning_effort / anthropic-beta、温度 1，不占重试次数；按渠道+模型记在 `jyc_thinking_adaptive`，以后直接发。排在温度=1 和思考强度兜底之前。回归 `thinking-adaptive-139-regression.mjs`。未真机验证；若中转不透传 thinking 字段，还要再看。

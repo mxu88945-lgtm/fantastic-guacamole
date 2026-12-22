@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.139"') && sw.includes('const CACHE = "role-chat-cache-v540"'), 'version 1.0.124 / sw v525')
+ok(html.includes('const APP_VERSION = "1.0.140"') && sw.includes('const CACHE = "role-chat-cache-v541"'), 'version 1.0.124 / sw v525')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -51,36 +51,19 @@ ok(run('xsjGroupMentions("@陆既明 你说呢", SP).join()') === 'l', 'single @
 ok(run('xsjGroupMentions("@沈砚之 和 @顾祁砚", SP).join()') === 's2,g', 'longest name wins, order kept')
 ok(run('xsjGroupMentions("＠所有人 出来", SP).join()') === 'g,l,s,s2', '@所有人 = everyone')
 ok(run('xsjGroupMentions("没有at", SP).length') === 0, 'no @ → none')
-run('var P1 = xsjGroupPlan(SP, "@陆既明 @沈砚 在吗", [], { rand: () => 0 })')
-ok(run('P1.mode === "mention" && P1.order.join() === "l,s" && !P1.banter && P1.cap === 2'), '@ → only those, in order, no banter')
-run('var P2 = xsjGroupPlan(SP, "@所有人 晚安", [], { rand: () => 0 })')
-ok(run('P2.order.length === 3 && P2.cap === 3'), '@所有人 still capped at 3 calls')
-
-// ---------- 自然接话 ----------
-for (let i = 0; i < 200; i++) {
-  run(`var P = xsjGroupPlan(SP, "今天好累", [], { rand: Math.random })`)
-  ok(run('P.mode === "natural" && P.order.length >= 1 && P.order.length <= 3 && new Set(P.order).size === P.order.length || (P.banter && P.order.length <= 3)'), 'natural: 1–3 calls')
-  ok(run('P.order.length <= XSJ_GROUP_CALLS && P.cap === P.order.length'), 'cap never above XSJ_GROUP_CALLS')
-}
-run('var P3 = xsjGroupPlan(SP, "陆既明今天怎么不说话", [], { rand: seq([0.5, 0.5, 0.5, 0.5, 0.9, 0.9]) })')
-ok(run('P3.order[0] === "l" && P3.order.length === 1 && !P3.banter'), 'name in text → that member first; rand high → 1 reply, no banter')
-run('var P4 = xsjGroupPlan(SP, "顾祁砚和陆既明你们俩", [], { rand: () => 0.99 })')
-ok(run('P4.order.slice(0, 2).sort().join() === "g,l"'), 'two names → both reply')
-run('var P5 = xsjGroupPlan(SP, "嗯", [{ role: "assistant", xsjFrom: "s" }], { rand: seq([0.1, 0.1, 0.1, 0.1, 0.9, 0.0]) })')
-ok(run('P5.order[0] === "s"'), 'recent speaker preferred')
-run('var P6 = xsjGroupPlan(SP, "嗯", [], { rand: seq([0, 0, 0, 0, 0.9, 0.0]) })')
-ok(run('P6.banter && P6.order.length === 2 && P6.order[0] !== P6.order[1]'), 'banter adds one more (different) member')
-run('var P7 = xsjGroupPlan(SP, "嗯", [], { rand: seq([0, 0, 0, 0, 0.9, 0.0]), quoteFrom: "s2" })')
-ok(run('P7.order[0] === "s2"'), 'quoted member replies first')
-ok(run('xsjGroupPlan([{ id: "a", name: "甲" }], "hi", [], { rand: () => 0 }).order.length') === 1, 'one member → one reply, no banter loop')
-ok(run('xsjGroupPlan([], "hi", []).order.length') === 0, 'empty group → nobody')
+// 1.0.140 选人改成惟境 v286 那套，详细断言在 xsj-group-turns-140-regression.mjs
+run('var P1 = xsjGroupPlan(SP, "@陆既明 @沈砚 在吗")')
+ok(run('P1.mode === "mention" && P1.order.join() === "l,s" && P1.must.join() === "l,s" && P1.cap === 2'), '@ → only those, in order, must reply')
+run('var P2 = xsjGroupPlan(SP, "@所有人 晚安")')
+ok(run('P2.order.length === 3 && P2.cap === 3'), '@所有人 still capped at 3')
+ok(run('xsjGroupPlan([], "hi").order.length') === 0, 'empty group → nobody')
 
 // ---------- 发给模型的 ----------
 run(`var W = xsjGroupWire([{ role: "user", content: "hi" }, { role: "assistant", xsjFrom: "g", content: "a" }, { role: "assistant", xsjFrom: "g", content: "b" }, { role: "assistant", xsjFrom: "l", content: "c" }, { role: "user", content: "x" }, { role: "assistant", xsjFrom: "l", content: "d" }], id => ({ g: "顾祁砚", l: "陆既明" })[id])`)
 ok(run('W.map(m => m._guestLabel || "-").join()') === '-,顾祁砚,-,陆既明,-,陆既明', 'labels: each speaker change, re-labelled after her message')
 ok(run('typeof W[1].content === "string" && !("_guestLabel" in (xsjGroupWire([{ role: "assistant", content: "x" }], () => "") [0]))'), 'unlabelled old replies untouched')
-run(`var T = xsjGroupTurnText({ self: "陆既明", she: "惟惟", others: ["顾祁砚", "陆既明"], group: "夜猫子", mode: "natural", banter: true, said: [{ name: "顾祁砚", text: "早点睡" }], allowSkip: true })`)
-ok(run('T.includes("「夜猫子」") && T.includes("轮到 陆既明") && T.includes("【顾祁砚】早点睡") && T.includes("[不接话]") && T.includes("接群里别人刚说的话")'), 'turn tail: group, who, what was said, skip, banter')
+run(`var T = xsjGroupTurnText({ self: "陆既明", she: "惟惟", others: ["顾祁砚", "陆既明"], group: "夜猫子", mode: "natural", said: [{ name: "顾祁砚", text: "早点睡" }], allowSkip: true })`)
+ok(run('T.includes("「夜猫子」") && T.includes("轮到 陆既明") && T.includes("【顾祁砚】早点睡") && T.includes("[不接话]") && T.includes("自己决定")'), 'turn tail: group, who, what was said, skip, decide yourself')
 ok(run('(T.match(/陆既明/g) || []).length >= 2 && !/群里有：惟惟（她本人）、陆既明、顾祁砚、陆既明/.test(T)'), 'self not listed twice among members')
 ok(run('!xsjGroupTurnText({ self: "甲", mode: "mention", said: [] }).includes("[不接话]")'), '@ turn cannot skip')
 ok(run('xsjGroupOwnText("【陆既明】嗯\\n【顾祁砚】替他说的\\n【陆既明】还有", "陆既明", ["顾祁砚"], "惟惟")') === '嗯\n还有', 'own segments only')
@@ -113,7 +96,7 @@ ok(run('xsjRowSig({ role: "assistant", content: "x" }, { sender: { name: "甲", 
 
 // ---------- 运行时：从不并发、上限、隔离 ----------
 const reply = fn('xsjGroupReply') + fn('xsjGroupSpeak')   // 1.0.132 每个成员的一次发言拆到 xsjGroupSpeak（排队 + 限流重试）
-ok(/for \(let i = 0; i < plan\.order\.length && run\.calls < XSJ_GROUP_CALLS; i\+\+\)/.test(reply), 'loop capped by XSJ_GROUP_CALLS')
+ok(/for \(let i = 0; i < plan\.order\.length && said\.length < XSJ_GROUP_CALLS; i\+\+\)/.test(reply), 'loop stops once XSJ_GROUP_CALLS members spoke')
 ok(reply.includes('ok = await generateSingleReply()') && !/Promise\.all|allSettled/.test(reply), 'members requested one at a time (await inside loop, no Promise.all)')
 ok(reply.includes('roleplayGroupRun = run') && reply.includes('if (roleplayGroupRun === run) roleplayGroupRun = null'), 'run flag blocks re-entry, always cleared')
 ok(reply.includes('xsjUseRole(id)') && reply.includes('xsjGroupApplyRoute(conv, id)'), 'each member speaks as themselves on their own route')
