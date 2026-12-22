@@ -1,0 +1,26 @@
+// 1.0.139 新 Opus（5.6）只收自适应思考：识别报错 → 改发 thinking adaptive + output_config.effort，记住渠道+模型。
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+assert.ok(html.includes('const APP_VERSION = "1.0.139"') && sw.includes('const CACHE = "role-chat-cache-v540"'), "version 1.0.139 / sw v540");
+const a = html.indexOf("function thinkingAdaptiveRequired"), c = html.indexOf("function temperatureUnsupportedFor", a);
+const store = {};
+const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+const api = new Function("localStorage", html.slice(a, c) + "\nreturn { thinkingAdaptiveRequired, thinkingAdaptiveFor, rememberThinkingAdaptive, setWireThinkingAdaptive };")(localStorage);
+const full = '"thinking.type.enabled" is not supported for this model. Use "thinking.type.adaptive" and "output_config.effort" to control thinking behavior.';
+const sanitized = '参数异常: "thinking.type. " is not supported for this model. "thinking.type. " and " . " to thinking . · code=invalid_request';
+assert.ok(api.thinkingAdaptiveRequired(full)); assert.ok(api.thinkingAdaptiveRequired(sanitized), "sanitized relay wording");
+assert.ok(!api.thinkingAdaptiveRequired("reasoning_effort is not supported"));
+const body = { model: "m", temperature: 0.7, reasoning: { effort: "low" } }; const headers = { "anthropic-beta": "x" };
+api.setWireThinkingAdaptive(body, headers, "low");
+assert.deepEqual(body.thinking, { type: "adaptive" }); assert.deepEqual(body.output_config, { effort: "low" });
+assert.equal(body.reasoning, undefined); assert.equal(body.temperature, 1); assert.equal(headers["anthropic-beta"], undefined);
+const b2 = { thinking: { type: "enabled", budget_tokens: 8000 }, output_config: { effort: "x" } }; api.setWireThinkingAdaptive(b2, null, "auto");
+assert.deepEqual(b2.thinking, { type: "adaptive" }); assert.equal(b2.output_config, undefined, "auto → model default effort");
+api.rememberThinkingAdaptive("p", "https://x/v1", "ccA3/claude-opus-5-6");
+assert.ok(api.thinkingAdaptiveFor("p", "https://x/v1/", "ccA3/claude-opus-5-6"));
+const t0 = html.indexOf("thinkingAdaptiveRequired(lastDetail)"), t1 = html.indexOf("temperatureMustBeOne(lastDetail)"), t2 = html.indexOf("hasReasoningControl(body) && reasoningControlUnsupported(lastDetail)");
+assert.ok(t0 > 0 && t0 < t1 && t1 < t2, "adaptive retry before temperature and reasoning fallbacks");
+assert.ok(html.includes("thinkingAdaptiveRequired(detail)"), "completeOnce handles it too");
+console.log("thinking-adaptive-139 regression passed");

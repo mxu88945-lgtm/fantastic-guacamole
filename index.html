@@ -18485,6 +18485,40 @@ function temperatureMustBeOne(detail) {
   return /temperature[\s\S]{0,160}(?:only be(?: set)?(?: to)? 1\b|must be(?: set)?(?: to)? 1\b|must equal 1\b)/i
     .test(String(detail || ""));
 }
+// 1.0.139：新 Opus（5.6）只收自适应思考：「"thinking.type.enabled" is not supported for this model.
+// Use "thinking.type.adaptive" and "output_config.effort"」。中转（Claude Code 线路）不带思考字段时会自己补 enabled，
+// 所以去掉思考也没用，只能明着发 adaptive。识别到就改发 adaptive + output_config.effort，按渠道+模型记住。
+function thinkingAdaptiveRequired(detail) {
+  return /thinking[\s\S]{0,40}enabled[\s\S]{0,120}not supported[\s\S]{0,240}adaptive/i.test(String(detail || ""))
+    || /thinking\.type[\s\S]{0,60}not supported[\s\S]{0,240}thinking\.type[\s\S]{0,40}(?:adaptive|and)/i.test(String(detail || ""));
+}
+function thinkingAdaptiveFor(provider, base, model) {
+  try {
+    const keys = JSON.parse(localStorage.getItem("jyc_thinking_adaptive") || "[]");
+    return Array.isArray(keys) && keys.includes(temperatureCapabilityKey(provider, base, model));
+  } catch (_) { return false; }
+}
+function rememberThinkingAdaptive(provider, base, model) {
+  try {
+    let keys = JSON.parse(localStorage.getItem("jyc_thinking_adaptive") || "[]");
+    if (!Array.isArray(keys)) keys = [];
+    const key = temperatureCapabilityKey(provider, base, model);
+    if (!keys.includes(key)) keys.push(key);
+    if (keys.length > 40) keys = keys.slice(-40);
+    localStorage.setItem("jyc_thinking_adaptive", JSON.stringify(keys));
+  } catch (_) {}
+}
+/** 把请求的思考控制换成自适应：effort 取她选的强度（自动/没选就不写 effort，用模型默认）。思考开着，温度 1。 */
+function setWireThinkingAdaptive(body, headers, effort) {
+  if (!body) return;
+  const e = String(effort || "");
+  delete body.reasoning; delete body.reasoning_effort;
+  body.thinking = { type: "adaptive" };
+  if (["low", "medium", "high", "xhigh", "max"].includes(e)) body.output_config = { effort: e };
+  else delete body.output_config;
+  if (Object.prototype.hasOwnProperty.call(body, "temperature")) body.temperature = 1;
+  if (headers) delete headers["anthropic-beta"];
+}
 function temperatureOneFor(provider, base, model) {
   try {
     const keys = JSON.parse(localStorage.getItem("jyc_temperature_one") || "[]");
@@ -20414,6 +20448,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // 1.0.68：请求永远以用户消息结尾（Gemini / 转 Gemini 的中转 / 新 Claude 不接受 assistant 结尾的 prefill）。
   try { trimTrailingAssistantWire(isGemini ? body.contents : body.messages, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (_) {}
   if (typeof temperatureOneFor === "function" && temperatureOneFor(settings.provider, base, model)) setWireTemperatureOne(body, isGemini);
+  if (!isGemini && reasoningEffort !== "off" && typeof thinkingAdaptiveFor === "function" && thinkingAdaptiveFor(settings.provider, base, model)) setWireThinkingAdaptive(body, headers, reasoningEffort);
   if (temperatureUnsupportedFor(settings.provider, base, model)) {
     if (isGemini) delete body.generationConfig.temperature;
     else delete body.temperature;
@@ -20524,6 +20559,14 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     // 1.0.67：有的中转（尤其转 Gemini 的）不认 stream_options，去掉它重试一次，不占正常重试次数。
     if (resp.status === 400 && body.stream_options && /stream_options|include_usage/i.test(lastDetail)) {
       delete body.stream_options;
+      attempt--;
+      continue;
+    }
+    // 1.0.139：只收自适应思考 → 改发 adaptive + effort 重试，不占重试次数，记住。排在思考强度兜底前面。
+    if (resp.status === 400 && !isGemini && typeof thinkingAdaptiveRequired === "function" && thinkingAdaptiveRequired(lastDetail)
+        && !(body.thinking && body.thinking.type === "adaptive")) {
+      rememberThinkingAdaptive(settings.provider, base, model);
+      setWireThinkingAdaptive(body, headers, reasoningEffort === "off" ? "" : reasoningEffort);
       attempt--;
       continue;
     }
@@ -20997,6 +21040,7 @@ async function completeOnce(systemText, userText, maxTokens, useMemoryApi, opts 
     }
   }
   if (typeof temperatureOneFor === "function" && temperatureOneFor(provider, base, model)) setWireTemperatureOne(body, isGemini);
+  if (!isGemini && typeof thinkingAdaptiveFor === "function" && thinkingAdaptiveFor(provider, base, model)) setWireThinkingAdaptive(body, headers, "");
   if (temperatureUnsupportedFor(provider, base, model)) {
     if (isGemini) delete body.generationConfig.temperature;
     else delete body.temperature;
@@ -21017,6 +21061,12 @@ async function completeOnce(systemText, userText, maxTokens, useMemoryApi, opts 
     }
     if (resp.ok) break;
     detail = await responseErrorDetail(resp);
+    if (resp.status === 400 && !isGemini && typeof thinkingAdaptiveRequired === "function" && thinkingAdaptiveRequired(detail)
+        && !(body.thinking && body.thinking.type === "adaptive")) {
+      rememberThinkingAdaptive(provider, base, model);
+      setWireThinkingAdaptive(body, headers, "");
+      continue;
+    }
     if (resp.status === 400 && !retriedTemperature && typeof temperatureMustBeOne === "function" && temperatureMustBeOne(detail)
         && (isGemini ? (body.generationConfig || {}).temperature : body.temperature) !== 1) {
       retriedTemperature = true;
@@ -27137,7 +27187,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.138";
+const APP_VERSION = "1.0.139";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

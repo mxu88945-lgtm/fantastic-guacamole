@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-22｜新 Opus 只收自适应思考（1.0.139，sw v540）
+- 1.0.138 后她真机：HTTP 400「"thinking.type.enabled" is not supported for this model. Use "thinking.type.adaptive" and "output_config.effort"」（中转显示时删了词）。思考强度「低」经中转变成 enabled+budget；去掉思考字段中转仍自己补 enabled，所以只能明着发 adaptive。
+- 修：`thinkingAdaptiveRequired` 识别（删词版也认），主聊天 / `completeOnce` 改发 `thinking:{type:"adaptive"}` + `output_config.effort`（她选的强度；自动不写 effort）、去掉 reasoning / reasoning_effort / anthropic-beta、温度 1，不占重试次数；按渠道+模型记在 `jyc_thinking_adaptive`，以后直接发。排在温度=1 和思考强度兜底之前。回归 `thinking-adaptive-139-regression.mjs`。未真机验证；若中转不透传 thinking 字段，还要再看。
+
 ## 2026-12-22｜Claude 开思考温度只能是 1（1.0.138，sw v539）
 - 她：渠道 api.passionk 克 cc、模型 claude-opus-5-6（新上的 Opus 5.6）、思考强度「低」，HTTP 400「`temperature` may only be set to 1 when thinking is enabled」。原因：OpenAI 形状请求发了她的温度 0.7 + reasoning；这句报错里有 thinking + invalid，被 `reasoningControlUnsupported` 当成不支持思考强度，去掉思考后中转仍默认开思考，再被拒，最简格式也被拒。
 - 修：`temperatureMustBeOne` 识别这句（中转删词版也认），主聊天和 `completeOnce` 都改温度 1 重试（主聊天排在思考强度兜底之前、不占重试次数），`rememberTemperatureOne` 按渠道+模型记在 localStorage `jyc_temperature_one`，以后直接发 1；Claude 系列（`shouldRequestStructuredReasoning`）思考没关时 OpenAI 形状直接发 1。她的温度设置不改。回归 `temperature-one-138-regression.mjs`。未真机验证。

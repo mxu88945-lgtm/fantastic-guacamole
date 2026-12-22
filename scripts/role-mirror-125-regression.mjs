@@ -13,7 +13,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.138"') && sw.includes('const CACHE = "role-chat-cache-v539"'), 'version 1.0.126 / sw v527')
+ok(html.includes('const APP_VERSION = "1.0.139"') && sw.includes('const CACHE = "role-chat-cache-v540"'), 'version 1.0.126 / sw v527')
 
 const block = html.slice(html.indexOf('/* role-mirror:start */'), html.indexOf('/* role-mirror:end */'))
 ok(block.length > 1000, 'role-mirror block present')
