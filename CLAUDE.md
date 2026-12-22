@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-22｜Claude 开思考温度只能是 1（1.0.138，sw v539）
+- 她：渠道 api.passionk 克 cc、模型 claude-opus-5-6（新上的 Opus 5.6）、思考强度「低」，HTTP 400「`temperature` may only be set to 1 when thinking is enabled」。原因：OpenAI 形状请求发了她的温度 0.7 + reasoning；这句报错里有 thinking + invalid，被 `reasoningControlUnsupported` 当成不支持思考强度，去掉思考后中转仍默认开思考，再被拒，最简格式也被拒。
+- 修：`temperatureMustBeOne` 识别这句（中转删词版也认），主聊天和 `completeOnce` 都改温度 1 重试（主聊天排在思考强度兜底之前、不占重试次数），`rememberTemperatureOne` 按渠道+模型记在 localStorage `jyc_temperature_one`，以后直接发 1；Claude 系列（`shouldRequestStructuredReasoning`）思考没关时 OpenAI 形状直接发 1。她的温度设置不改。回归 `temperature-one-138-regression.mjs`。未真机验证。
+
 ## 2026-12-22｜聊天图片单独存（1.0.137，sw v538）
 - 她：启动很慢，存储「已用」时涨时落。原因：对话记录里图片是内嵌 base64（她 39 个对话、15048 条、图约 365 MB），`queueConversationWrite` 每次保存都把当前对话连图整份重写；启动 `loadSplitConversations` 把全部对话连图读进来（单条记录很大还可能撞 4 秒读超时）。涨落是 WebKit 先占后清的临时空间 + 导出时的 Blob。
 - 修：`convToStored` 存储副本里 ≥64 KB 的 data: 图存到 `img:<键>`（同一张只写一次，`imgKeyOf`），对话里留 "\u0000img:<键>"；内存对象不动。启动 `convImgResolve(currentConv())` 先读回当前对话的图再画，`convImgResolveAll` 后台按（小手机优先、最近更新）读回其余，读回后重画；旧格式（内嵌）的对话标脏，下次保存自动拆开。读不回的键保留引用不删，15 秒重试最多 4 轮。

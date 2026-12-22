@@ -18479,6 +18479,32 @@ function temperatureIsDeprecated(detail) {
   return /temperature[\s\S]{0,120}(?:deprecated|not supported|unsupported|not allowed)/i
     .test(String(detail || ""));
 }
+// 1.0.138：Claude 开思考时温度只能是 1（「`temperature` may only be set to 1 when thinking is enabled」）。
+// 有的中转默认就给 Opus 开思考，所以只要渠道这么说，这个渠道+模型以后都发 1，不去动她的温度设置。
+function temperatureMustBeOne(detail) {
+  return /temperature[\s\S]{0,160}(?:only be(?: set)?(?: to)? 1\b|must be(?: set)?(?: to)? 1\b|must equal 1\b)/i
+    .test(String(detail || ""));
+}
+function temperatureOneFor(provider, base, model) {
+  try {
+    const keys = JSON.parse(localStorage.getItem("jyc_temperature_one") || "[]");
+    return Array.isArray(keys) && keys.includes(temperatureCapabilityKey(provider, base, model));
+  } catch (_) { return false; }
+}
+function rememberTemperatureOne(provider, base, model) {
+  try {
+    let keys = JSON.parse(localStorage.getItem("jyc_temperature_one") || "[]");
+    if (!Array.isArray(keys)) keys = [];
+    const key = temperatureCapabilityKey(provider, base, model);
+    if (!keys.includes(key)) keys.push(key);
+    if (keys.length > 40) keys = keys.slice(-40);
+    localStorage.setItem("jyc_temperature_one", JSON.stringify(keys));
+  } catch (_) {}
+}
+function setWireTemperatureOne(body, isGemini) {
+  if (isGemini) { if (body.generationConfig) body.generationConfig.temperature = 1; }
+  else body.temperature = 1;
+}
 function temperatureCapabilityKey(provider, base, model) {
   return [provider || "", String(base || "").replace(/\/+$/, "").toLowerCase(), model || ""].join("|");
 }
@@ -20347,6 +20373,8 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     } else if (shouldRequestStructuredReasoning(model)) {
       body.reasoning = { effort: "medium" };
     }
+    // 1.0.138：Claude 系列开着思考，温度只能 1
+    if (shouldRequestStructuredReasoning(model) && reasoningEffort !== "off" && body.temperature != null) body.temperature = 1;
     if (/openrouter\.ai/i.test(base)) body.usage = { include: true };  // OpenRouter: also return cost
   }
   // v393 客人：本轮谁说、前面的人这一轮说了什么——挂在她最后一条消息末尾（不进 system）。
@@ -20385,6 +20413,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   }
   // 1.0.68：请求永远以用户消息结尾（Gemini / 转 Gemini 的中转 / 新 Claude 不接受 assistant 结尾的 prefill）。
   try { trimTrailingAssistantWire(isGemini ? body.contents : body.messages, isGemini ? "gemini" : isAnthropic ? "anthropic" : "openai"); } catch (_) {}
+  if (typeof temperatureOneFor === "function" && temperatureOneFor(settings.provider, base, model)) setWireTemperatureOne(body, isGemini);
   if (temperatureUnsupportedFor(settings.provider, base, model)) {
     if (isGemini) delete body.generationConfig.temperature;
     else delete body.temperature;
@@ -20498,6 +20527,15 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       attempt--;
       continue;
     }
+    // 1.0.138：「温度只能是 1（开着思考）」→ 温度改 1 重试，不碰思考强度，记住这个渠道+模型。
+    // 要排在思考强度兜底前面：这句报错里有 thinking + invalid，以前被当成「不支持思考强度」，把思考去掉后照样被拒。
+    if (resp.status === 400 && typeof temperatureMustBeOne === "function" && temperatureMustBeOne(lastDetail)
+        && (isGemini ? (body.generationConfig || {}).temperature : body.temperature) !== 1) {
+      rememberTemperatureOne(settings.provider, base, model);
+      setWireTemperatureOne(body, isGemini);
+      attempt--;
+      continue;
+    }
     // Compatibility fallback: a nominally OpenAI-compatible relay may not
     // implement the reasoning option. Retry once without it; successful Claude
     // routes keep the structured split, unrelated channels remain unaffected.
@@ -20505,7 +20543,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
         && hasReasoningControl(body) && reasoningControlUnsupported(lastDetail)) {
       omittedUnsupportedReasoning = true;
       removeReasoningControl(body, headers);
-      if (isAnthropic) body.temperature = settings.temperature;
+      if (isAnthropic) body.temperature = (typeof temperatureOneFor === "function" && temperatureOneFor(settings.provider, base, model)) ? 1 : settings.temperature;
       showToast("当前接口不支持这个思考强度，已按模型默认设置重试", 3000);
       continue;
     }
@@ -20958,6 +20996,7 @@ async function completeOnce(systemText, userText, maxTokens, useMemoryApi, opts 
       delete body.max_tokens;
     }
   }
+  if (typeof temperatureOneFor === "function" && temperatureOneFor(provider, base, model)) setWireTemperatureOne(body, isGemini);
   if (temperatureUnsupportedFor(provider, base, model)) {
     if (isGemini) delete body.generationConfig.temperature;
     else delete body.temperature;
@@ -20978,6 +21017,13 @@ async function completeOnce(systemText, userText, maxTokens, useMemoryApi, opts 
     }
     if (resp.ok) break;
     detail = await responseErrorDetail(resp);
+    if (resp.status === 400 && !retriedTemperature && typeof temperatureMustBeOne === "function" && temperatureMustBeOne(detail)
+        && (isGemini ? (body.generationConfig || {}).temperature : body.temperature) !== 1) {
+      retriedTemperature = true;
+      rememberTemperatureOne(provider, base, model);
+      setWireTemperatureOne(body, isGemini);
+      continue;
+    }
     if (resp.status === 400 && !retriedTemperature
         && (isGemini
           ? Object.prototype.hasOwnProperty.call(body.generationConfig || {}, "temperature")
@@ -27091,7 +27137,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.137";
+const APP_VERSION = "1.0.138";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
