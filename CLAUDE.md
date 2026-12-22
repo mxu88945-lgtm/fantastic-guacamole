@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 2026-12-22｜小手机 ↔ 剧场 记忆互通（1.0.141，sw v542）
+- 她：把剧情里的人加进小手机后，TA 只在加好友那一刻拿到一份剧情快照，剧场 RP 记忆又是另一套；想让在剧场里真演过的角色在小手机里看得到那出戏、自然地接着聊（当成和她一起经历过的事），剧场里也知道私下微信聊了什么。
+- 做法（照 1.0.116 xsjCrossContextNote：只进本轮背景 addTurnContext，不存、不压缩、不进稳定 system），xiaoshouji 纯函数段「1.0.141 小手机 ↔ 剧场」：
+  - 小手机 → 剧场：`xsjPhoneTheaterNote(role, conversations, now, {she})`，私聊和群聊轮到 TA（`xsjGroupTurn.roleId`）都带。故事好友（xsjStory.kind "rp"）：`xsjStorySourceConv` 按名字 key + 剧本名找 TA 真的演过的那条剧场（多场取最近），没找到 / 删了 / 没演过 = 空（人设照旧用快照）。主角色（如顾祁砚）：`xsjMainRpSource` = 他本体出演主角（leadChannel.playedByOwner !== false、conv.roleId 是他）且 72 小时内演过的最近一场。内容 `xsjTheaterNoteText`：「【你们在《剧本名》里最近发生的】」+ 一句「你们俩一起经历过的事，戏里你是X，她在戏里叫Y」+ 现在的 storySoFar（没有就滚动摘要，≤500）+ TA 在戏里的私人记忆（member/leadChannel.privateMemory，≤300）+ TA 最近 ≤4 段（带她前面那句，去标签 / HTML / 状态围栏 / [记忆:]，绝对时间）+ 邀请自然提起、回味、吐槽、别复述、没提不硬提；总 ≤1500。
+  - 剧场 → 小手机：`xsjTheaterPhoneNote(conv, activeSpeaker, conversations, roles, now, {independent, she, query})`，独立成员在 buildIndependentRoleplayMemory 之后、本体出演的在非独立分支（暂停/幕后不带）。`xsjTheaterSpeakerRole`：说话的成员名字 + 剧本名对上故事好友 → TA；对不上且是本体出演的主角 → 这条剧场的主角色。内容「【你们私下在微信（小手机）上聊的】」：TA 的 1:1 小手机对话最近 72h ≤20 条、每条 ≤120 字、绝对时间（群聊不算）+ 故事好友自己的 memEntries（active，锁定/核心先，再按这轮她那句话题重合，≤6 条 ≤600 字；主角色不加，剧场里本来就有他的记忆）+ 戏外说明（戏里其他人不知道，可以影响心情和默契，别在剧情里当戏里的事说）；总 ≤2200。只给说话的那位（每人一次请求，尾巴只在 TA 的请求副本里）。
+  - `xsjCrossRows(other, now, windowMs, max)` 多了两个可选参数（旧调用不变）。
+- 开关：名片「和剧情记忆互通」（只对剧场来的故事好友显示，`xsjStory.sync`，默认开；关了两边都不带）。`.xsj-cell[hidden]` 补了 display:none。
+- 回归 scripts/xsj-theater-sync-141-regression.mjs（58 项：两个方向、成员隔离、导演 / 非好友 / 独立主角不带、群聊不算私聊、72h、开关、来源删了 / 别的剧本同名、不改数据、上限、接线、名片开关）。110 个回归全过。未真机验证。
+
 ## 2026-12-22｜群聊：成员模型可点 + 每人自己决定接不接话（1.0.140，sw v541）
 - 她：聊天信息「群聊模型」下面那串灰字（某某：渠道 · 模型（名片））只能看没用。现在每个成员一行（名字 / 模型 · 渠道 / 来源小标签 名片|主聊天 / ›），点开就是名片那个模型页（kind "member"，`xsjMpRoleId()`）：跟主聊天 / 服务 → 模型（顶上「获取模型」= ↻，也能直接输入）。存的就是 TA 名片那份 `phone.xsjRoute`（`xsjSetRoute(pid, model, roleId)`），两边是同一个设置。群聊模型选了单一模型时，成员行变灰不能点 + 一行说明。`xsjGroupMemberRouteParts` 只看 TA 自己的线路（不算群聊模型）。
 - 群聊回复照惟境 v286：去掉 1.0.124 的随机挑 1–2 人 + banter（`XSJ_GROUP_BANTER_P` 删）。`xsjGroupPlan(speakers, text)`：@ 了 → 只有被 @ 的、按 @ 顺序、必须回（must，不给 [不接话]）；没 @ → 她话里提到名字的（按成员顺序）先、其余按成员顺序；每人单独请求、走自己的渠道 / 模型，自己决定，回 [不接话] 不显示、不算人数；后面的人 `said` 里看得到这一轮前面说的；开口满 `XSJ_GROUP_CALLS`=3 人就停（没 @ 时最坏要问完全部成员，最多 9 次请求，同渠道照旧排队 10s）。引用谁不再加权。提示文案改短。

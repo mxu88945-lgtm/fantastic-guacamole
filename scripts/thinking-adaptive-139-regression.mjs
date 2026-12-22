@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.140"') && sw.includes('const CACHE = "role-chat-cache-v541"'), "version 1.0.139 / sw v540");
+assert.ok(html.includes('const APP_VERSION = "1.0.141"') && sw.includes('const CACHE = "role-chat-cache-v542"'), "version 1.0.139 / sw v540");
 const a = html.indexOf("function thinkingAdaptiveRequired"), c = html.indexOf("function temperatureUnsupportedFor", a);
 const store = {};
 const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };

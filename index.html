@@ -3328,6 +3328,7 @@
           </div>
           <div class="xsj-cells" id="xsj-card-friend-cells">
             <button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="card-model"><span>模型</span><small class="xsj-val" id="xsj-card-model"></small><em>›</em></button>
+            <label class="xsj-cell xsj-sw-row" id="xsj-card-sync-row" hidden><span>和剧情记忆互通</span><input type="checkbox" class="xsj-switch" id="xsj-card-sync" /></label>
             <div class="xsj-cell"><span>小手机头像</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="av-pick-ai">换一张</button><button type="button" class="xsj-tap" data-xsj="av-clear-ai">用主聊天的</button></div></div>
           </div>
           <p class="xsj-sheet-note xsj-card-note">「模型」默认跟主聊天；选了就只有这个好友在小手机里（聊天、朋友圈、评论、好友申请）用它。</p>
@@ -13926,10 +13927,10 @@ function xsjLineText(m) {
   t = t.replace(/\s*\[\s*(?:next|下一条|下一句|下一段)\s*\]\s*/gi, " / ").replace(/\[\s*已读\s*\]/g, "").replace(/\s+/g, " ").trim();
   return t.length > XSJ_CROSS_CLIP ? t.slice(0, XSJ_CROSS_CLIP) + "…" : t;
 }
-function xsjCrossRows(other, now) {
-  const since = now - XSJ_CROSS_WINDOW_MS, rows = [];
+function xsjCrossRows(other, now, windowMs, max) {
+  const since = now - (Number(windowMs) || XSJ_CROSS_WINDOW_MS), rows = [], cap = Number(max) || XSJ_CROSS_MAX;   // 1.0.141 剧场那边看小手机：72 小时
   const list = other && Array.isArray(other.messages) ? other.messages : [];
-  for (let i = list.length - 1; i >= 0 && rows.length < XSJ_CROSS_MAX; i--) {
+  for (let i = list.length - 1; i >= 0 && rows.length < cap; i--) {
     const m = list[i];
     if (!m || (m.role !== "user" && m.role !== "assistant") || m._summary || m._event || m.sensorEvent || m.queuedReply) continue;
     if (typeof inFlightReplyMessages !== "undefined" && inFlightReplyMessages.has(m)) continue;
@@ -15298,6 +15299,170 @@ function xsjStoryChatPersona(text, meta, names) {
   const out = parts.join("\n\n");
   return out.length > 9000 ? out.slice(0, 9000) : out;
 }
+// ---------- 1.0.141 小手机 ↔ 剧场 记忆互通（纯函数，回归会 eval） ----------
+// 故事好友（xsjStory.kind "rp"）在小手机里说话时，看得到 TA 那出戏现在的进度 + 最近几段 TA 演过的正文 + TA 在戏里的私人记忆；
+// 在剧场里轮到 TA 说话时，看得到 TA 和她最近的微信私聊 + TA 自己的长期记忆（只给 TA，其他成员看不到）。
+// 主角色（如顾祁砚）由本体出演剧场主角时同样两边互看（主聊天记忆剧场里本来就有，这里只补小手机原话）。
+// 全部只进本轮背景（请求副本），不存、不进压缩、不进 system；名片开关 xsjStory.sync === false 时两边都不带。
+var XSJ_SYNC_NOTE_MAX = 1500, XSJ_SYNC_PHONE_MAX = 2200, XSJ_SYNC_TURNS = 4, XSJ_SYNC_SUM_MAX = 500, XSJ_SYNC_PRIV_MAX = 300;
+var XSJ_SYNC_PHONE_WINDOW_MS = 72 * 3600 * 1000, XSJ_SYNC_MAIN_RP_WINDOW_MS = 72 * 3600 * 1000, XSJ_SYNC_MEM_MAX = 6, XSJ_SYNC_MEM_CHARS = 600;
+function xsjStorySyncOn(role) { return xsjIsStory(role) && role.xsjStory.kind === "rp" && role.xsjStory.sync !== false; }
+function xsjSyncPlain(s) {
+  return xsjStoryPlain(String(s || "").replace(/```[\s\S]*?```/g, " ").replace(/<\/(?:div|p|section|li|h\d)>|<br\s*\/?>/gi, " ").replace(/<think>[\s\S]*?<\/think>/gi, " "))
+    .replace(/\[[^\[\]\n]{1,12}[:：][^\]]*\]/g, "").replace(/【\s*(?:记忆|心声|私记|状态|状态栏)[:：][^】]*】/g, "").replace(/\s+/g, " ").trim();
+}
+function xsjSyncTitleOf(c) { const p = (c && c.rpProject) || {}; return String(p.title || c.title || "").trim(); }
+/** 剧场里这个名字是谁：{ id:"lead"|成员 id, name }；导演不算。 */
+function xsjRpMemberByName(p, name) {
+  const key = xsjStoryKey(name); if (!p || !key) return null;
+  if (xsjStoryKey(p.actorName) === key) return { id: "lead", name: String(p.actorName).trim() };
+  const m = (p.members || []).find(x => x && x.kind !== "director" && xsjStoryKey(x.name) === key);
+  return m ? { id: m.id, name: String(m.name).trim() } : null;
+}
+function xsjRpSpeakerIdOf(m, p) {
+  if (m.rpSpeakerId) return m.rpSpeakerId;
+  if (m.rpSpeakerName) { const hit = xsjRpMemberByName(p, m.rpSpeakerName); return hit ? hit.id : ""; }
+  return "lead";   // 单人剧场的旧回复不带署名 = 主角
+}
+/** 这个剧场里 member 演过的最近几段（带她前面那句），没演过 = []。 */
+function xsjRpTurnsFor(conv, member, maxTurns = XSJ_SYNC_TURNS) {
+  const p = conv && conv.rpProject; if (!p || !member) return [];
+  const list = (Array.isArray(conv.messages) ? conv.messages : []).filter(m => m && (m.role === "user" || m.role === "assistant") && !m._summary && !m._event && !m.sensorEvent);
+  const turns = [];
+  for (let i = list.length - 1; i >= 0 && turns.length < maxTurns; i--) {
+    const m = list[i];
+    if (m.role !== "assistant" || xsjRpSpeakerIdOf(m, p) !== member.id) continue;
+    const text = xsjStoryClip(xsjSyncPlain(typeof messageText === "function" ? messageText(m) : m.content), 220);
+    if (!text) continue;
+    let before = null;
+    for (let j = i - 1; j >= 0; j--) { if (list[j].role === "user") { before = list[j]; break; } if (xsjRpSpeakerIdOf(list[j], p) === member.id) break; }
+    const ut = before ? xsjStoryClip(xsjSyncPlain(typeof messageText === "function" ? messageText(before) : before.content), 120) : "";
+    turns.unshift({ ts: Number(m.ts) || 0, text, userText: ut, userTs: before ? Number(before.ts) || 0 : 0 });
+  }
+  return turns;
+}
+/** 故事好友的来源剧场：名字对得上（+ 剧本名对得上）、TA 真的在里面演过的那条，最近的优先；删了 / 没演过 = null（照旧用快照）。 */
+function xsjStorySourceConv(role, all) {
+  if (!xsjStorySyncOn(role)) return null;
+  const st = role.xsjStory, wantTitle = xsjStoryKey(st.title || st.label || "");
+  const hits = [];
+  for (const c of (Array.isArray(all) ? all : [])) {
+    if (!c || c.space !== "roleplay" || c.phone || !c.rpProject) continue;
+    if (wantTitle && xsjStoryKey(xsjSyncTitleOf(c)) !== wantTitle && xsjStoryKey(c.title) !== wantTitle) continue;
+    const member = xsjRpMemberByName(c.rpProject, st.key) || xsjRpMemberByName(c.rpProject, role.aiName || role.name);
+    if (!member) continue;
+    const turns = xsjRpTurnsFor(c, member);
+    if (turns.length) hits.push({ conv: c, member, turns, at: Math.max(Number(c.updatedAt) || 0, turns[turns.length - 1].ts) });
+  }
+  hits.sort((a, b) => b.at - a.at);
+  return hits[0] || null;
+}
+/** 主角色由本体出演的剧场里最近（72 小时内演过）的一场。 */
+function xsjMainRpSource(role, all, now = Date.now()) {
+  if (!role || !role.id || xsjIsStory(role)) return null;
+  const hits = [];
+  for (const c of (Array.isArray(all) ? all : [])) {
+    if (!c || c.space !== "roleplay" || c.phone || !c.rpProject || (c.roleId || "") !== role.id) continue;
+    const p = c.rpProject;
+    if (p.leadChannel && p.leadChannel.playedByOwner === false) continue;   // 主角是独立角色演的，不是他
+    const member = { id: "lead", name: String(p.actorName || "舞台主角").trim() };
+    const turns = xsjRpTurnsFor(c, member).filter(t => t.ts && now - t.ts <= XSJ_SYNC_MAIN_RP_WINDOW_MS);
+    if (turns.length) hits.push({ conv: c, member, turns, at: turns[turns.length - 1].ts });
+  }
+  hits.sort((a, b) => b.at - a.at);
+  return hits[0] || null;
+}
+/** 小手机里给 TA 的「【你们在《剧本名》里最近发生的】」（≤1500 字）。src = xsjStorySourceConv / xsjMainRpSource 的结果。 */
+function xsjTheaterNoteText(src, opts = {}) {
+  if (!src || !src.conv || !src.turns || !src.turns.length) return "";
+  const c = src.conv, p = c.rpProject || {}, member = src.member;
+  const title = xsjSyncTitleOf(c) || "剧本";
+  const she = String(opts.she || "她").trim() || "她";
+  const storyShe = xsjStorySheName(p.userRole) || "";
+  const sheLabel = storyShe || she;
+  let summary = String(p.storySoFar || "").trim();
+  if (!summary) { try { summary = typeof rollingSummaryText === "function" && typeof activeRollingSummary === "function" ? rollingSummaryText(activeRollingSummary(c.messages)) || "" : ""; } catch (_) { summary = ""; } }
+  summary = xsjStoryClip(xsjSyncPlain(summary), XSJ_SYNC_SUM_MAX);
+  const privSrc = member.id === "lead" ? (p.leadChannel && p.leadChannel.privateMemory) : ((p.members || []).find(m => m && m.id === member.id) || {}).privateMemory;
+  const priv = xsjStoryClip(String(privSrc || "").split(/\n+/).map(t => t.replace(/^[-*•]\s*/, "").trim()).filter(Boolean).slice(-6).join("；"), XSJ_SYNC_PRIV_MAX);
+  const head = "【你们在《" + title + "》里最近发生的】";
+  const intro = "（这是你和" + she + "一起演的那出戏——你们俩一起经历过的事。戏里你是" + member.name
+    + (storyShe && storyShe !== she ? "，" + she + "在戏里叫" + storyShe : "") + (opts.main ? "，是你本人演的" : "") + "。）";
+  const lines = [];
+  for (const t of src.turns) {
+    if (t.userText) lines.push("[" + xsjStamp(t.userTs || t.ts) + "] " + sheLabel + "：" + t.userText);
+    lines.push("[" + xsjStamp(t.ts) + "] " + member.name + "：" + t.text);
+  }
+  const tail = "（最后一段是 " + xsjStamp(src.turns[src.turns.length - 1].ts) + "。聊到合适的时候可以自然地提起、接着那出戏说——回味、吐槽、拿戏里的事逗她、问她后来怎么想、说说你自己当时的感受，像聊你们一起经历过的事；用你自己的话，别整段复述剧情，也别每句都扯到戏上，她没提时不用硬提。）";
+  const build = (sum, ls) => [head, intro, sum ? "剧情到现在：" + sum : "", priv ? "你在戏里记着的：" + priv : "", ls.length ? "最近几段：\n" + ls.join("\n") : "", tail].filter(Boolean).join("\n");
+  let ls = lines.slice(), sum = summary, out = build(sum, ls);
+  while (out.length > XSJ_SYNC_NOTE_MAX && ls.length > 2) { ls.shift(); out = build(sum, ls); }
+  if (out.length > XSJ_SYNC_NOTE_MAX && sum) { sum = xsjStoryClip(sum, Math.max(60, sum.length - (out.length - XSJ_SYNC_NOTE_MAX) - 2)); out = build(sum, ls); }
+  return out.length > XSJ_SYNC_NOTE_MAX ? out.slice(0, XSJ_SYNC_NOTE_MAX - 1) + "）" : out;
+}
+/** 小手机（私聊 / 群聊轮到 TA）：TA 演过剧场才有，没演过 = ""。 */
+function xsjPhoneTheaterNote(role, all, now = Date.now(), opts = {}) {
+  if (!role) return "";
+  if (xsjIsStory(role)) return xsjStorySyncOn(role) ? xsjTheaterNoteText(xsjStorySourceConv(role, all), opts) : "";
+  return xsjTheaterNoteText(xsjMainRpSource(role, all, now), { ...opts, main: true });
+}
+/** TA 自己的长期记忆里和这一轮最相关的几条（锁定 / 核心先，其次话题重合，再新近）。 */
+function xsjSyncTopMemories(entries, query, max = XSJ_SYNC_MEM_MAX, chars = XSJ_SYNC_MEM_CHARS) {
+  const list = (Array.isArray(entries) ? entries : []).filter(e => e && String(e.text || "").trim() && (!e.status || e.status === "active"));
+  if (!list.length) return [];
+  const terms = new Set((typeof roleplayRecallTerms === "function" ? roleplayRecallTerms(query) : []).filter(t => t.length >= 2));
+  const scored = list.map((e, i) => {
+    const text = String(e.text).trim();
+    let hit = 0; if (terms.size) for (const t of (typeof roleplayRecallTerms === "function" ? roleplayRecallTerms(text) : [])) if (terms.has(t)) hit++;
+    return { text, score: (e.locked ? 50 : 0) + (e.core || e.pinned ? 20 : 0) + Math.min(30, hit * 3) + i / list.length };
+  }).sort((a, b) => b.score - a.score);
+  const out = []; let used = 0;
+  for (const r of scored) {
+    if (out.length >= max) break;
+    const t = xsjStoryClip(r.text, 100);
+    if (used + t.length > chars) continue;
+    out.push(t); used += t.length;
+  }
+  return out;
+}
+/** 剧场 → 这位说话的成员是谁的小手机：故事好友（名字 + 剧本名）优先，其次本体出演的主角 = 这条剧场的主角色。 */
+function xsjTheaterSpeakerRole(conv, speaker, roles, independent) {
+  if (!conv || !conv.rpProject || !speaker || speaker.kind === "director") return null;
+  const title = xsjStoryKey(xsjSyncTitleOf(conv)), ctitle = xsjStoryKey(conv.title);
+  const key = xsjStoryKey(speaker.name);
+  const list = Array.isArray(roles) ? roles : [];
+  const story = list.find(r => xsjIsStory(r) && r.xsjStory.kind === "rp" && r.xsjStory.key === key
+    && (!xsjStoryKey(r.xsjStory.title || r.xsjStory.label) || [title, ctitle].includes(xsjStoryKey(r.xsjStory.title || r.xsjStory.label))));
+  if (story) return xsjStorySyncOn(story) ? { role: story, story: true } : null;
+  if (speaker.id === "lead" && !independent) {
+    const owner = list.find(r => r && r.id === conv.roleId && !xsjIsStory(r));
+    if (owner) return { role: owner, story: false };
+  }
+  return null;
+}
+/** 剧场里轮到这位成员说话时的「【你们私下在微信（小手机）上聊的】」：只给 TA 本人。 */
+function xsjTheaterPhoneNote(conv, speaker, all, roles, now = Date.now(), opts = {}) {
+  const hit = xsjTheaterSpeakerRole(conv, speaker, roles, !!opts.independent);
+  if (!hit) return "";
+  const role = hit.role;
+  const phone = (Array.isArray(all) ? all : []).find(c => c && c.phone === true && c.space !== "roleplay" && !c.xsjGroup && c.roleId === role.id) || null;
+  const rows = phone ? xsjCrossRows(phone, now, XSJ_SYNC_PHONE_WINDOW_MS, XSJ_CROSS_MAX) : [];
+  const mems = hit.story ? xsjSyncTopMemories(role.memEntries, opts.query || "") : [];
+  if (!rows.length && !mems.length) return "";
+  const she = String(opts.she || "她").trim() || "她";
+  const he = String(role.aiName || role.name || speaker.name).trim();
+  const storyShe = xsjStorySheName(conv.rpProject.userRole) || "";
+  const head = "【你们私下在微信（小手机）上聊的】";
+  const intro = "（戏外：这是你本人" + (he && he !== speaker.name ? "（" + he + "）" : "") + "和" + she + "私下用微信聊的" + (storyShe && storyShe !== she ? "，她在戏里叫" + storyShe : "")
+    + "。不是戏里发生的事，戏里其他人不知道。可以让它自然影响你的心情、态度和你们的默契；她出戏或提起时可以接，别在剧情里把微信内容当成戏里的事说出来。）";
+  let lines = rows.map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? she : he) + "：" + r.text);
+  const memText = mems.length ? (hit.story ? "你自己记得的（戏外）：\n" : "") + mems.map(t => "- " + t).join("\n") : "";
+  const tail = rows.length ? "（微信最后一条是 " + xsjStamp(rows[rows.length - 1].ts) + "。）" : "";
+  const build = ls => [head, intro, ls.length ? ls.join("\n") : "", memText, tail].filter(Boolean).join("\n");
+  let out = build(lines);
+  while (out.length > XSJ_SYNC_PHONE_MAX && lines.length > 2) { lines.shift(); out = build(lines); }
+  return out.length > XSJ_SYNC_PHONE_MAX ? out.slice(0, XSJ_SYNC_PHONE_MAX) : out;
+}
 /** 故事好友角色对象（不进角色库）。头像：短的（链接 / 一个字）放这里，data URL 另存 IndexedDB。 */
 function xsjStoryRole(c, names, id, now = Date.now()) {
   const av = String(c.avatar || "");
@@ -16206,6 +16371,12 @@ function xsjInit() {
     if (!e.target || e.target.id !== "xsj-mp-q" || e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     const first = xsjEl("xsj-mp-list")?.querySelector("[data-xsj-mpr]"); if (first) xsjMpPick(first);
+  });
+  xsjEl("xsj-card-sync")?.addEventListener("change", (e) => {   // 1.0.141
+    const r = xsjRoleById(xsjCardRoleId);
+    if (!r || !xsjIsStory(r)) return;
+    r.xsjStory = { ...r.xsjStory, sync: !!e.target.checked };
+    saveSettings();
   });
   xsjEl("xsj-vt-auto")?.addEventListener("change", (e) => { settings.xsjVoiceAutoText = !!e.target.checked; saveSettings(); xsjNodes.clear(); xsjRender(); });   // 1.0.121
   xsjEl("xsj-input")?.addEventListener("input", () => { if (typeof xsjBurstTouch === "function") xsjBurstTouch(); });   // 1.0.121 她还在打字：再等等
@@ -17763,6 +17934,9 @@ function xsjOpenCard(roleId, from) {
   const story = xsjIsStory(role);
   if (head) head.innerHTML = `${xsjRoleAvatarHtml(roleId, "lg")}<div><b>${xsjEsc(xsjRoleName(roleId))}</b><small>${story ? "来自：" + xsjEsc(role.xsjStory.kind === "rp" ? "《" + (role.xsjStory.title || role.xsjStory.label || "剧本") + "》" : role.xsjStory.label || "剧情") : "角色：" + xsjEsc(role.name || xsjRoleName(roleId))}${friend ? "" : " · 还不是好友"}</small></div>`;
   const del = xsjEl("xsj-card-del"); if (del) del.hidden = !story;   // 1.0.123 故事好友可以删
+  const syncRow = xsjEl("xsj-card-sync-row"), sync = xsjEl("xsj-card-sync");   // 1.0.141 剧场来的好友：和那出戏互相看得到（默认开）
+  if (syncRow) syncRow.hidden = !(story && role.xsjStory.kind === "rp");
+  if (sync) sync.checked = !!(story && role.xsjStory.sync !== false);
   const mo = xsjEl("xsj-card-mo");
   if (mo) { const last = xsjRolePosts(xsjMo.posts, roleId)[0]; mo.textContent = last ? xsjCleanLine(last.text, 14) : ""; }
   const go = xsjEl("xsj-card-go");
@@ -20045,6 +20219,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       if (boundedMemory.stableText) systemText += "\n\n" + boundedMemory.stableText;
       addTurnContext(boundedMemory.turnText);
     }
+    // 1.0.141 剧场 → 小手机：轮到的这位成员是故事好友 / 本体出演的主角 → 带 TA 和她最近的微信私聊（+ 故事好友自己的长期记忆），只给 TA
+    if (typeof xsjTheaterPhoneNote === "function") {
+      try { addTurnContext(xsjTheaterPhoneNote(currentConv(), activeSpeaker, conversations, settings.roles, Date.now(), { independent: !!independent, she: String(settings.userName || "她").trim() || "她", query: messageText(latestRoleplayUserMessage() || {}) })); }
+      catch (error) { console.warn("[xsj] theater phone note skipped", error); }
+    }
   } else {
   systemText = settings.systemPrompt || "";
   // 1.0.130 故事好友只在小手机里说话（私聊 / 群聊 / 通话）：用戏外人设，叫她本名；朋友圈发帖另走 xsjPersonaFor
@@ -20150,6 +20329,17 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
         if (xsjLaterFiring && xsjLaterFiring.convId === currentConv().id) addTurnContext(xsjLaterTurnNote(xsjLaterFiring));
       }
     } catch (error) { console.warn("[xsj] moments context skipped", error); }
+    // 1.0.141 小手机 → 剧场：TA 演过的那出戏现在的进度 + 最近几段（故事好友 / 主角色本体出演的剧场），没演过 = 不加
+    if (typeof isPhoneConversation === "function" && isPhoneConversation(currentConv()) && typeof xsjPhoneTheaterNote === "function") {
+      try {
+        const sayId = (typeof xsjGroupTurnFor === "function" && xsjGroupTurnFor(currentConv())) ? xsjGroupTurn.roleId : (currentConv()?.roleId || "");
+        addTurnContext(xsjPhoneTheaterNote(xsjRoleById(sayId), conversations, Date.now(), { she: String(settings.userName || "她").trim() || "她" }));
+      } catch (error) { console.warn("[xsj] theater note skipped", error); }
+    }
+  }
+  if (rpProject && !independent && !backstageMode && typeof xsjTheaterPhoneNote === "function") {
+    try { addTurnContext(xsjTheaterPhoneNote(currentConv(), activeSpeaker, conversations, settings.roles, Date.now(), { independent: false, she: String(settings.userName || "她").trim() || "她", query: messageText(latestRoleplayUserMessage() || {}) })); }
+    catch (error) { console.warn("[xsj] theater phone note skipped", error); }
   }
   const memSaveNote = backstageMode
     ? "【剧场暂停】本轮是后台本体对话，不写入剧情记忆，也不要输出任何剧情记忆标记。"
@@ -27185,7 +27375,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.140";
+const APP_VERSION = "1.0.141";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

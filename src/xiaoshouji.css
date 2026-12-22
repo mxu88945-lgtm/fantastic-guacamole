@@ -461,6 +461,7 @@ html[data-theme="dark"] .xsj-cells { background: #191919; }
 }
 .xsj-cell:last-child { border-bottom: 0; }
 button.xsj-cell { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.xsj-cell[hidden] { display: none; }   /* 1.0.141 名片「和剧情记忆互通」只给剧场来的好友 */
 button.xsj-cell:active { background: rgba(0, 0, 0, .05); }
 .xsj-cell > span:not(.xsj-av):not(.xsj-c-ico) { flex: 1 1 auto; min-width: 0; }
 .xsj-cell em { font-style: normal; color: #b2b2b2; font-size: 18px; max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
