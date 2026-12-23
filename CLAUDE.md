@@ -1,5 +1,12 @@
 # CLAUDE.md
 
+## 2026-12-23｜剧场幕后手记：回过的话不掉、分清谁演谁、现实时段（1.0.142，sw v543）
+- 她截图：谢聿衡 15:22 手记「你演苏苒…」，她回「苏苒是独立卡，不是我演的」，他回「……等等，独立卡？」；16:03 新手记又写「你演苏苒在京都勾着我」；15:49（白天）写「你大半夜…」。原因：v310/v311 只带最近 2 篇 + ≤2 篇命中旧手记，她的回复只在未回时带（rpBackstagePendingReplyText），回过就掉；也没告诉他谁演谁。
+- `rpBackstageExchangeText(conv, cap=1200)`（rpBackstageOwnHistoryText 末尾，本轮背景）：最近 6 篇里她回过（answered）的话 + 他回她的那篇（replyTo.noteId），「你写→她回→你回她」紧凑一行，新的优先、总 ≤1200；标题「【最近幕后你们私下说过的话｜她纠正过的事实，以后不许再弄错】」+ 纠正即事实、不许再按原误会怪她。未回的仍只在 pending 块。
+- `rpBackstageCastText(p, backstageName, userName)`（稳定规则，进 system）：「【这本戏谁演谁】」她本人演 userRole（取首行去「姓名：」、截到逗号）；他演主角（leadChannel.playedByOwner !== false）+ playedByOwner===true 的成员 + 路人 NPC；独立卡 = 共演开着时其余非导演、enabled 成员（及 playedByOwner===false 的主角）；「独立卡的言行不是X演的，不要算到她头上」。没开共演 = 「除此之外没有独立卡角色」。
+- 现实时段：规则加一句按本轮现实时间写时段、不许凭感觉说成半夜；`rpBackstageNowText()`「【写幕后手记时的现实时间】现在是现实里的下午 15:49…」进 turn（旧排布 all 进 system），不依赖 timeAware。缓存分层不变：rules 只有固定规则 + 谁演谁。
+- 回归 rp-backstage-notes-regression.mjs 加 1.0.142 段。111 个回归全过。未真机验证。
+
 ## 2026-12-22｜小手机 ↔ 剧场 记忆互通（1.0.141，sw v542）
 - 她：把剧情里的人加进小手机后，TA 只在加好友那一刻拿到一份剧情快照，剧场 RP 记忆又是另一套；想让在剧场里真演过的角色在小手机里看得到那出戏、自然地接着聊（当成和她一起经历过的事），剧场里也知道私下微信聊了什么。
 - 做法（照 1.0.116 xsjCrossContextNote：只进本轮背景 addTurnContext，不存、不压缩、不进稳定 system），xiaoshouji 纯函数段「1.0.141 小手机 ↔ 剧场」：

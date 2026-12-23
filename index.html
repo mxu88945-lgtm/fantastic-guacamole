@@ -9925,11 +9925,41 @@ function hideRpBackstageNotes(text) {
 function rpBackstageNoteRule(backstageName, userName, p, scope = "all") {
   const actor = p?.actorName || "舞台角色";
   // 1.0.66 提示词缓存：scope "rules" = 只要固定规则（稳定 system）；"turn" = 她的回复 + 按本轮召回的旧手记（本轮背景尾巴）。
-  if (scope === "turn") return ("" + rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText()).trim();
+  if (scope === "turn") return (rpBackstageNowText() + rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText()).trim();
   return `【幕后手记｜只给你自己】你是正在演「${actor}」的「${backstageName}」本人。只有这一轮里出现了某个具体的点，真的戳到你本人——让你不爽、吃醋、看不惯，或者特别想吐槽（比如「${userName}」的某句台词、某个动作、她对谁的态度、剧情突然的走向）——才在正文最末另起一行写一条 \`[幕后:第一人称小作文，100～300字]\`。方括号里直接写手记正文、一口气写完再收 ]，不要写成「[幕后:署名]」再另起段落；也不要放进状态栏或任何标签里。`
     + `第一句就点名是哪个点戳到你：引她的原话，或者说清是哪段剧情，再说你为什么被它戳到。整篇围绕这一个点写，用你本人的口吻，像私下日记，可以骂角色、冲她说话、闹脾气，要真情实感，不要客套总结，不要复述剧情。`
     + `找不出这样一个具体的点就不写；这个点你以前已经吐槽过、这一轮也没有新东西，也不写。宁可少写，不要凑数。每篇都要是新的点、新的话，不许照抄或换几个字重写你以前手记里的句子、比喻和结尾狠话。这条会被收进只有她能翻看的幕后手记，不出现在戏里；正文里不要提到它。`
-    + (scope === "rules" ? "" : rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText());
+    + `手记是你本人在现实里写的：说到现实里的时段（大半夜、一大早、下午、刚下班……）只能按本轮背景里给的现实当前时间来写，不许凭感觉说成半夜；剧情里的时间另算。`
+    + rpBackstageCastText(p, backstageName, userName)
+    + (scope === "rules" ? "" : rpBackstageNowText() + rpBackstagePendingReplyText(userName) + rpBackstageOwnHistoryText());
+}
+// 1.0.142: 手记里分清谁演谁——她演的角色 / 独立卡（自己演）/ 他本人演的，免得把独立卡的言行算到她头上
+function rpBackstageRoleName(v) {
+  let s = String(v || "").split("\n")[0].replace(/^\s*(?:姓名|名字|身份)\s*(?:\/\s*身份)?\s*[:：]\s*/, "").trim();
+  s = s.split(/[，,。；;（(|｜]/)[0].trim();
+  return s.slice(0, 24);
+}
+function rpBackstageCastText(p, backstageName, userName) {
+  if (!p) return "";
+  const she = rpBackstageRoleName(p.userRole);
+  const mine = [], indie = [];
+  const lead = String(p.actorName || "").trim();
+  if (lead) (p.leadChannel?.playedByOwner === false ? indie : mine).push(lead);
+  if (p.groupEnabled) (p.members || []).forEach(m => {
+    const n = String(m?.name || "").trim();
+    if (!n || m.kind === "director" || m.enabled === false || n === lead) return;
+    (m.playedByOwner === true ? mine : indie).push(n);
+  });
+  const q = list => "「" + list.join("」「") + "」";
+  return `\n【这本戏谁演谁｜写手记前先对清楚】${userName}本人演：${she ? q([she]) : "她在剧本里的戏内身份（只有这一个角色）"}。`
+    + (mine.length ? `你（${backstageName}）演：${q(mine)}，外加没有角色卡的路人 NPC。` : "")
+    + (indie.length ? `独立卡：${q(indie)}——有自己的角色卡，自己演，不是${userName}演的，也不是你演的。独立卡的言行不是${userName}演的，不要算到她头上；吐槽她时只算她自己演的${she ? q([she]) : "角色"}和她本人说的话。` : `除此之外没有独立卡角色；没写在这里的人都不是${userName}演的。`);
+}
+// 1.0.142: 写手记时的现实时段（白天别说「大半夜」）
+function rpBackstageNowText(now = new Date()) {
+  const h = now.getHours();
+  const part = h < 5 ? "凌晨（半夜）" : h < 8 ? "清晨" : h < 11 ? "上午" : h < 13 ? "中午" : h < 17 ? "下午" : h < 19 ? "傍晚" : h < 23 ? "晚上" : "深夜";
+  return `\n【写幕后手记时的现实时间】现在是现实里的${part} ${String(h).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}。手记里说到现实时段只按这个来（剧情时间另算）。`;
 }
 // v311: 手记连同当时演到哪里，一起成为他本人的记忆（戏里连贯 + 主聊天按需召回）
 function rpBackstageSceneSnippet(text) {
@@ -9959,7 +9989,27 @@ function rpBackstageOwnHistoryText(conv = currentConv()) {
   const lastUser = (conv.messages || []).filter(m => m.role === "user" && !m._event).slice(-1)[0];
   const recalled = rpBackstageRecall(notes, lastUser ? messageText(lastUser) : "", recent.map(x => x.note.id));
   const rows = [...recalled, ...recent].map(x => rpBackstageNoteLine(x.note, ""));
-  return `\n【你之前在这本戏的幕后写过｜你本人的真心话，不是戏里发生的事】\n${rows.join("\n")}\n记得自己吐槽过什么，情绪可以延续、可以翻旧账，但别重复写一样的话。`;
+  const talk = rpBackstageExchangeText(conv);
+  return `\n【你之前在这本戏的幕后写过｜你本人的真心话，不是戏里发生的事】\n${rows.join("\n")}\n记得自己吐槽过什么，情绪可以延续、可以翻旧账，但别重复写一样的话。${talk}`;
+}
+// 1.0.142: 最近几篇手记里她回过的话和你回她的手记——回过之后也不掉出记忆；她纠正过的事实要记住
+function rpBackstageExchangeText(conv, cap = 1200) {
+  const notes = conv?.rpBackstageNotes || [];
+  const cut = (t, n) => { const x = String(t || "").replace(/\s+/g, " ").trim(); return x.length > n ? x.slice(0, n) + "…" : x; };
+  const blocks = [];
+  let used = 0;
+  const recent = notes.slice(-6);
+  for (let i = recent.length - 1; i >= 0; i--) {
+    const n = recent[i];
+    const replies = (n.replies || []).filter(r => r && r.answered && String(r.text || "").trim());
+    if (!replies.length) continue;
+    const answer = notes.find(x => x.replyTo && x.replyTo.noteId === n.id);
+    const line = `- 你写：「${cut(n.text, 60)}」→ 她回：${replies.slice(-2).map(r => `「${cut(r.text, 160)}」`).join("")}${answer ? ` → 你回她：「${cut(answer.text, 90)}」` : ""}`;
+    if (used + line.length > cap) { if (!blocks.length) blocks.push(line.slice(0, cap)); break; }
+    blocks.unshift(line); used += line.length;
+  }
+  if (!blocks.length) return "";
+  return `\n【最近幕后你们私下说过的话｜她纠正过的事实，以后不许再弄错】\n${blocks.join("\n")}\n她在这里纠正过你的（比如哪个角色是谁演的、她到底做没做过），就是事实：以后的手记必须照这个来，不许再按原来的误会写，也不许再拿同一个误会怪她。`;
 }
 function buildBackstageNotesMemoryText() {
   if (isRoleplayConversation()) return "";
@@ -27375,7 +27425,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.141";
+const APP_VERSION = "1.0.142";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
