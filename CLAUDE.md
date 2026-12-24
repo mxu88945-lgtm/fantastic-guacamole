@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-24｜极简白：她的气泡永远浅灰（1.0.144，sw v545）
+- 她 iPhone 上极简白里自己的消息没有气泡、只剩光字。原因：1.0.143 只给「GPT 浅灰」气泡样式上了 #f3f3f3，而且底色是 `color-mix(#f3f3f3 var(--bubble-pct))`，跟着全局「气泡透明度」（10–100，换壁纸主题时常被调低）走；调低后在白底上整块看不见。柔雾 / 细线白 / 主题原样各有一套（柔雾在白底上本来就几乎看不见）。
+- 修：「1.0.143 官端简洁版」块里极简白那条换成「1.0.144 极简白她的气泡」：`html[data-theme-key="white"] body:not(.rp-chat-active) #messages .msg.user:not(.sticker-only) .bubble` 实色 #f3f3f3、22px、padding 12px 17px、max-width min(80vw,560px)、无边框无阴影，全 !important；不分气泡样式、不跟透明度、气泡式 / 平铺式都一样。纯表情消息照旧无底。别的主题不动，剧场不动。回归 claude-shell-regression 加一段。截图 /workspace/work/gqy144/before-*.png / after-*.png（390px，13 种设置组合 + 壁纸 + 纯表情）。未真机验证。
+
 ## 2026-12-24｜Claude 官端 / 极简白：简洁像官端（1.0.143，sw v544）
 - 她发了 Claude iOS、ChatGPT iOS 和自己 App 的截图：对白“…”是灰胶囊（像行内代码），官端是纯正文。她说「其他不用改，你就改简洁一点像官端就行」——只改样式，不加图标行、不藏时间 / •••、不动功能。
 - 只在 Claude 官端（照 Claude iOS）和极简白（照 ChatGPT iOS）、主聊天（`body:not(.rp-chat-active)`，剧场不动）：`span.chat-quote` 去底色 / 边框 / 内边距（字色照旧 = 正文或她设的对白色）；正文行高 Claude 1.75 / 极简白 1.65，段距 1em / .85em；她的气泡 22px 圆角、padding 12px 17px、最宽 80vw、和正文同字号（Claude #efefed，极简白「GPT 浅灰」#f3f3f3；柔雾 / 描边不动）。字号仍跟她的设置。

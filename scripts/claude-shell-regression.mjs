@@ -49,7 +49,7 @@ ok(html.includes('const positionPlusMenu = () => {')
   'composer attachment menu is not anchored to the plus button')
 ok(html.includes('window.visualViewport.addEventListener("resize", positionPlusMenu'),
   'composer attachment menu does not follow the iOS visual viewport')
-ok(sw.includes('const CACHE = "role-chat-cache-v544";'), 'service worker cache was not bumped to v166')
+ok(sw.includes('const CACHE = "role-chat-cache-v545";'), 'service worker cache was not bumped to v166')
 
 // 1.0.143 官端简洁版：Claude 官端 / 极简白 对白不是胶囊，正文行高段距放宽，她的气泡浅灰 22px
 {
@@ -61,6 +61,16 @@ ok(sw.includes('const CACHE = "role-chat-cache-v544";'), 'service worker cache w
   ok(blk.includes('line-height: 1.75;') && blk.includes('margin: 0 0 1em;'), 'claude body rhythm')
   ok(blk.includes('#f3f3f3') && blk.includes('border-radius: 22px'), 'white gpt bubble')
   ok(!blk.includes('display: none'), '1.0.143 must not hide anything')
+}
+
+// 1.0.144 极简白她的气泡：不分气泡样式 / 透明度 / 平铺式，一律实色 #f3f3f3 22px
+{
+  const i = html.indexOf('/* 1.0.144 极简白她的气泡')
+  ok(i > 0, '1.0.144 white user bubble block missing')
+  const blk = html.slice(i, html.indexOf('.workbench-shell {', i))
+  ok(blk.includes('html[data-theme-key="white"] body:not(.rp-chat-active) #messages .msg.user:not(.sticker-only) .bubble {'), 'white user bubble must not depend on bubble style')
+  ok(blk.includes('background: #f3f3f3 !important;') && !blk.includes('--bubble-pct'), 'white user bubble must be solid, not opacity-scaled')
+  ok(blk.includes('border-radius: 22px !important;') && blk.includes('padding: 12px 17px !important;') && blk.includes('max-width: min(80vw, 560px) !important;'), 'white user bubble shape')
 }
 
 console.log(`Claude shell regression: ${checks} checks passed`)

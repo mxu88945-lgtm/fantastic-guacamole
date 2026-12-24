@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.143"') && sw.includes('const CACHE = "role-chat-cache-v544"'), "version 1.0.136 / sw v537");
+assert.ok(html.includes('const APP_VERSION = "1.0.144"') && sw.includes('const CACHE = "role-chat-cache-v545"'), "version 1.0.136 / sw v537");
 assert.ok(/id="importFile"[^>]*multiple/.test(html), "restore picker accepts several files");
 assert.ok(html.includes("importBackupFiles(fs)"), "picker goes through importBackupFiles");
 const start = html.indexOf("const BACKUP_CHUNK_CHARS");

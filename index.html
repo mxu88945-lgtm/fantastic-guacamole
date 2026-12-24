@@ -2731,9 +2731,13 @@
     background: #efefed; color: #1f1e1d;
     font-size: var(--msg-font, 16px); line-height: 1.55;
   }
-  html[data-theme-key="white"][data-bubble-style="gpt"] body:not(.rp-chat-active) #messages .msg.user .bubble {
-    max-width: min(80vw, 560px); padding: 12px 17px; border-radius: 22px;
-    background: color-mix(in srgb, #f3f3f3 var(--bubble-pct, 100%), transparent);
+  /* 1.0.144 极简白她的气泡永远是 ChatGPT 式浅灰：1.0.143 只给了「GPT 浅灰」，而且底色跟着全局「气泡透明度」
+     （10–100，换壁纸主题时常被调低）走 color-mix，调低后在白底上整块看不见，只剩光字；柔雾 / 细线白 / 主题原样
+     和平铺式也各有一套。极简白下不再分气泡样式、不跟透明度、不分气泡式 / 平铺式，一律实色 #f3f3f3。 */
+  html[data-theme-key="white"] body:not(.rp-chat-active) #messages .msg.user:not(.sticker-only) .bubble {
+    max-width: min(80vw, 560px) !important; padding: 12px 17px !important; border-radius: 22px !important;
+    background: #f3f3f3 !important; border: 0 !important; box-shadow: none !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
     color: #0d0d0d; line-height: 1.55;
   }
 
@@ -27456,7 +27460,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.143";
+const APP_VERSION = "1.0.144";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
