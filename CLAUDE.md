@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-24｜Claude 官端 / 极简白：简洁像官端（1.0.143，sw v544）
+- 她发了 Claude iOS、ChatGPT iOS 和自己 App 的截图：对白“…”是灰胶囊（像行内代码），官端是纯正文。她说「其他不用改，你就改简洁一点像官端就行」——只改样式，不加图标行、不藏时间 / •••、不动功能。
+- 只在 Claude 官端（照 Claude iOS）和极简白（照 ChatGPT iOS）、主聊天（`body:not(.rp-chat-active)`，剧场不动）：`span.chat-quote` 去底色 / 边框 / 内边距（字色照旧 = 正文或她设的对白色）；正文行高 Claude 1.75 / 极简白 1.65，段距 1em / .85em；她的气泡 22px 圆角、padding 12px 17px、最宽 80vw、和正文同字号（Claude #efefed，极简白「GPT 浅灰」#f3f3f3；柔雾 / 描边不动）。字号仍跟她的设置。
+- 样式块在 Claude app shell 末尾「1.0.143 官端简洁版」；回归 claude-shell-regression 加一段。截图 /workspace/work/gqy143/before-*.png / after-*.png（390px）。未真机验证。
+
 ## 2026-12-23｜剧场幕后手记：回过的话不掉、分清谁演谁、现实时段（1.0.142，sw v543）
 - 她截图：谢聿衡 15:22 手记「你演苏苒…」，她回「苏苒是独立卡，不是我演的」，他回「……等等，独立卡？」；16:03 新手记又写「你演苏苒在京都勾着我」；15:49（白天）写「你大半夜…」。原因：v310/v311 只带最近 2 篇 + ≤2 篇命中旧手记，她的回复只在未回时带（rpBackstagePendingReplyText），回过就掉；也没告诉他谁演谁。
 - `rpBackstageExchangeText(conv, cap=1200)`（rpBackstageOwnHistoryText 末尾，本轮背景）：最近 6 篇里她回过（answered）的话 + 他回她的那篇（replyTo.noteId），「你写→她回→你回她」紧凑一行，新的优先、总 ≤1200；标题「【最近幕后你们私下说过的话｜她纠正过的事实，以后不许再弄错】」+ 纠正即事实、不许再按原误会怪她。未回的仍只在 pending 块。
