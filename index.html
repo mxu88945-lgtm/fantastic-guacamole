@@ -2503,6 +2503,16 @@
     -webkit-backdrop-filter: blur(22px) saturate(1.32);
     backdrop-filter: blur(22px) saturate(1.32);
   }
+  /* 1.0.145 主聊天顶上的头像胶囊（像官方 app），他的消息不再带头像 */
+  #main-chat-capsule { display: flex; align-items: center; gap: 9px; height: 48px; max-width: 52vw; padding: 0 18px 0 6px; box-sizing: border-box; border-radius: 999px;
+    background: color-mix(in srgb, var(--bg-panel) 56%, transparent); border: 1px solid color-mix(in srgb, var(--border) 46%, rgba(255,255,255,.58));
+    box-shadow: 0 10px 30px rgba(24,26,32,.10), inset 0 1px 0 rgba(255,255,255,.58); -webkit-backdrop-filter: blur(22px) saturate(1.32); backdrop-filter: blur(22px) saturate(1.32); color: var(--text); }
+  .main-chat-capsule-face { width: 36px; height: 36px; border-radius: 50%; overflow: hidden; flex-shrink: 0; display: grid; place-items: center; font-size: 14px; font-weight: 700;
+    background: linear-gradient(135deg,#7c83ff,#b06bff); color: #fff; }
+  .main-chat-capsule-face img { width: 100%; height: 100%; object-fit: cover; }
+  .main-chat-capsule-name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.rp-chat-active #main-chat-capsule, body.dashboard-open #main-chat-capsule { display: none; }
+  body:not(.rp-chat-active) .main .msg.assistant .avatar:not(.guest-msg-avatar) { display: none; }
   html[data-theme-key] .header-actions .icon-btn:hover,
   html[data-theme-key] .header-actions .icon-btn:active,
   html[data-theme-key] header > #toggle-sidebar:hover,
@@ -3160,6 +3170,7 @@
     </div>
     <header>
       <button class="icon-btn" id="toggle-sidebar" title="收起/展开侧栏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+      <div id="main-chat-capsule" aria-label="当前角色"><span class="main-chat-capsule-face" id="main-chat-capsule-face"></span><span class="main-chat-capsule-name" id="main-chat-capsule-name"></span></div>
       <button class="icon-btn" id="rp-chat-back" title="返回 RP 剧场" aria-label="返回 RP 剧场" hidden>‹</button>
       <button id="rp-chat-identity" type="button" title="编辑当前剧本" hidden><span id="rp-chat-actor">RP 角色</span><small id="rp-chat-meta">由当前本体出演 · 点此编辑剧本</small></button>
       <button id="rp-chat-mode" type="button" title="切换为沉浸模式" aria-label="切换剧情显示模式" hidden>导演</button>
@@ -8755,6 +8766,12 @@ function updateBrand() {
   const aiNm = settings.aiName || "当前角色";
   const rpMode = isRoleplayConversation();
   $("brand-title").textContent = rpMode ? "RP 长剧情" : aiNm;
+  // 1.0.145 主聊天头像胶囊
+  if ($("main-chat-capsule-name")) $("main-chat-capsule-name").textContent = aiNm;
+  if ($("main-chat-capsule-face")) {
+    if (isImageRef(settings.aiAvatar)) $("main-chat-capsule-face").innerHTML = `<img src="${escapeHtml(settings.aiAvatar)}" alt="">`;
+    else $("main-chat-capsule-face").textContent = (settings.aiAvatar || aiNm).slice(0, 1);
+  }
   if (isImageRef(settings.aiAvatar)) $("brand-logo").innerHTML = `<img src="${escapeHtml(settings.aiAvatar)}" alt="">`;
   else $("brand-logo").textContent = rpMode ? "剧" : (settings.aiAvatar || aiNm).slice(0, 1);
   document.title = rpMode ? `${currentConv()?.title || "RP 长剧情"} · 剧场` : (aiNm === "当前角色" ? "Role Chat" : aiNm + " · Chat");
@@ -27460,7 +27477,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.144";
+const APP_VERSION = "1.0.145";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
