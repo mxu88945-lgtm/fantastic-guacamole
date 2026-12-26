@@ -1838,6 +1838,19 @@
   .msg-actions .msg-pill-btn { border: 0; padding: 6px 10px; border-radius: 10px; background: transparent; color: var(--text, #333); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
   .msg-actions .msg-pill-btn.danger { color: #a4545e; }
   .msg-actions.pill-open { opacity: 1 !important; }
+  /* 1.0.147 消息表情回应：菜单打开时上方一排表情；徽章压在气泡角上 */
+  .msg-actions .msg-react-row { flex-basis: 100%; display: flex; order: -1; margin: 0 4px 4px; }
+  .msg-actions:not(.pill-open) .msg-react-row { display: none; }
+  .msg.user .msg-actions .msg-react-row { justify-content: flex-end; }
+  .msg-react-row .msg-react-pill { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(248,246,247,.96); box-shadow: 0 4px 14px rgba(40,36,40,.14); }
+  .msg-react-row .msg-react-btn { border: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; font-size: 19px; line-height: 34px; text-align: center; cursor: pointer; transition: transform .12s; }
+  .msg-react-row .msg-react-btn.on { background: rgba(40,36,40,.12); transform: scale(1.08); }
+  @media (hover: hover) { .msg-react-row .msg-react-btn:hover { transform: scale(1.18); } }
+  .has-reactions { position: relative; }
+  .msg-reactions { position: absolute; top: -12px; z-index: 3; display: inline-flex; gap: 1px; padding: 2px 4px; border-radius: 999px; background: rgba(255,255,255,.94); border: 1px solid rgba(0,0,0,.08); box-shadow: 0 2px 8px rgba(0,0,0,.18); pointer-events: none; line-height: 1; -webkit-user-select: none; user-select: none; }
+  .msg.assistant .msg-reactions { right: -8px; }
+  .msg.user .msg-reactions { left: -8px; }
+  .msg-reaction { font-size: 14px; line-height: 18px; min-width: 18px; text-align: center; }
   /* 1.0.90：菜单打开时给最后一条留出往上滚的余地，免得被输入框压住 */
   .msg:last-child .msg-actions.pill-open { margin-bottom: 64px; }
   .msg-actions.pill-open .msg-local-time { display: none; }
@@ -7087,6 +7100,7 @@ function messageText(m) {
     if (m.role === "assistant" && globalThis.JYCFilm?.strip) t = globalThis.JYCFilm.strip(t);
     if (m.role === "assistant" && typeof stripSelfCardTags === "function") t = stripSelfCardTags(t);
     if (m.role === "assistant" && typeof stripInnerVoiceTags === "function") t = stripInnerVoiceTags(t);
+    if (m.role === "assistant" && typeof stripReactionTags === "function") t = stripReactionTags(t);
     return t;
   }
   if (Array.isArray(m.content))
@@ -7180,6 +7194,7 @@ function exportPlainBody(m) {
   if (m.role === "assistant" && typeof stripSongPickTags === "function") t = stripSongPickTags(t || "");
   if (m.role === "assistant" && globalThis.JYCFilm?.strip) t = globalThis.JYCFilm.strip(t || "");
   if (m.role === "assistant" && typeof stripSelfCardTags === "function") t = stripSelfCardTags(t || "");
+  if (m.role === "assistant" && typeof stripReactionTags === "function") t = stripReactionTags(t || "");
   return (t || "").replace(/```[\w]*\n?/g, "").replace(/`/g, "").replace(/\*\*/g, "").replace(/^#+\s/gm, "").trim();
 }
 function exportWrap(ctx, text, maxWidth) {
@@ -9029,6 +9044,7 @@ function renderMessages() {
     });
     el.dataset.idx = i;
     if (m.id) el.dataset.mid = m.id;
+    if (Array.isArray(m.reactions) && m.reactions.length && !isRoleplayConversation() && typeof renderMsgReactions === "function") renderMsgReactions(el, m);   // 1.0.147 表情回应徽章
     if (m.watchTogether) el.classList.add(m.watchTogether.kind === "summary" ? "watch-together-summary" : m.watchTogether.kind === "chat" ? "watch-together-chat" : "watch-together-record");   // 1.0.73 一起看（1.0.74 暂停聊的那句是普通消息，只加小标记样式）
     if (rpLookSig) el.dataset.rpSig = roleplayRenderSignature(rpLookSig, m);
     if (m._summary && el.querySelector(".bubble")) {
@@ -10196,6 +10212,7 @@ function bubbleHtml(role, content, reasoning, streaming, traces, responseState, 
   if (role === "assistant" && typeof text === "string" && typeof hideRpBackstageNotes === "function") text = hideRpBackstageNotes(text);
   if (role === "assistant" && typeof text === "string" && typeof stripSelfCardTags === "function") text = stripSelfCardTags(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && typeof stripSongPickTags === "function") text = stripSongPickTags(text, !!streaming);
+  if (role === "assistant" && typeof text === "string" && typeof stripReactionTags === "function") text = stripReactionTags(text, !!streaming);   // 1.0.147
   if (role === "assistant" && typeof text === "string" && globalThis.JYCFilm?.strip) text = globalThis.JYCFilm.strip(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && typeof stripImageMemoTags === "function") text = stripImageMemoTags(text, !!streaming);
   if (role === "assistant" && typeof text === "string" && typeof stripInnerVoiceTags === "function") text = stripInnerVoiceTags(text, !!streaming);
@@ -10582,6 +10599,22 @@ function collapseMsgActionBar(bar, messageIndex) {
   pill.className = "msg-pill";
   pill.hidden = true;
   const close = () => { pill.hidden = true; bar.classList.remove("pill-open"); };
+  // 1.0.147 表情回应：菜单上方一排表情（主聊天；剧场 / 小手机不加）
+  let reactRow = null;
+  if (typeof msgReactionsAllowed === "function" && msgReactionsAllowed()) {
+    reactRow = document.createElement("span");
+    reactRow.className = "msg-react-row";
+    const reactPill = document.createElement("span");
+    reactPill.className = "msg-react-pill";
+    MSG_REACTIONS.forEach(emoji => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "msg-react-btn"; b.dataset.emoji = emoji; b.textContent = emoji;
+      b.setAttribute("aria-label", "回应 " + emoji);
+      b.onclick = (e) => { e.stopPropagation(); const i = messageIndex(); close(); if (i != null) pickMessageReaction(i, emoji); };
+      reactPill.appendChild(b);
+    });
+    reactRow.appendChild(reactPill);
+  }
   const addText = (label, run, cls) => {
     const b = document.createElement("button");
     b.type = "button"; b.className = "msg-pill-btn" + (cls ? " " + cls : ""); b.textContent = label;
@@ -10618,10 +10651,12 @@ function collapseMsgActionBar(bar, messageIndex) {
     document.querySelectorAll(".msg-actions.pill-open").forEach(other => { if (other !== bar) { other.classList.remove("pill-open"); const op = other.querySelector(".msg-pill"); if (op) op.hidden = true; } });
     pill.hidden = !opening; bar.classList.toggle("pill-open", opening);
     // 1.0.90：最后一条消息的菜单折成两行时被输入框压住（第二行「删除」看不见）。打开后量一下，压着就把聊天往上滚到露出来。
+    if (opening && reactRow) markReactRow(reactRow, messageIndex());
     if (opening) revealMsgPill(pill);
   };
   bar.prepend(pill);
   bar.prepend(dots);
+  if (reactRow) bar.prepend(reactRow);
 }
 function revealMsgPill(pill) {
   const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : (f) => setTimeout(f, 0);
@@ -13800,34 +13835,37 @@ function stripRoleplaySpeakerMarker(text) {
   if (typeof text !== "string") return text;
   return text.replace(/^\s*(?:【共演发言：[^】]{1,80}】\s*)+/u, "").trimStart();
 }
+// 1.0.147 她贴过表情的消息：发给模型时文本后附一行「（她给这条回了 😂）」，存储正文不动
 function sendContent(m) {
   let content = m.rpSelectedOpening && m.role === "assistant" ? m.rpSelectedOpening : m.content;
   if (m.role === "assistant" && typeof content === "string" && typeof stripSongPickTags === "function") content = stripSongPickTags(content);
   if (m.role === "assistant" && typeof content === "string" && typeof stripSelfCardTags === "function") content = stripSelfCardTags(content);
   if (m.role === "assistant" && typeof content === "string" && globalThis.JYCFilm?.strip) content = globalThis.JYCFilm.strip(content);
   if (m.role === "assistant" && typeof content === "string" && typeof stripInnerVoiceTags === "function") content = stripInnerVoiceTags(content);
+  if (m.role === "assistant" && typeof content === "string" && typeof stripReactionTags === "function") content = stripReactionTags(content);
   if (m.role === "user" && m.voiceMsg && typeof content === "string") content = "（语音）" + content;   // 1.0.118 她发的语音条
+  const rx = (out) => typeof withReactionNote === "function" ? withReactionNote(out, m) : out;   // 1.0.147 她贴过表情的消息末尾附一行小注
   // 1.0.116 小手机里她长按「引用」了某句：发给模型时前面带一行引用
   if (m.role === "user" && m.quoteOf && m.quoteOf.text) {
     const lead = "「引用 " + (m.quoteOf.who || "") + "：" + m.quoteOf.text + "」";
-    if (typeof content === "string") return lead + "\n" + content;
-    if (Array.isArray(content)) return [{ type: "text", text: lead }, ...content.map(part => ({ ...part }))];
+    if (typeof content === "string") return rx(lead + "\n" + content);
+    if (Array.isArray(content)) return rx([{ type: "text", text: lead }, ...content.map(part => ({ ...part }))]);
   }
   if (m.role === "assistant" && typeof m.content === "string"
       && !m.content.trim() && m.reasoning && m.reasoning.trim()) {
     content = m.reasoning;
   }
   if (m.role === "assistant" && m.rpSpeakerName && typeof content === "string" && content.trim())
-    return `【共演发言：${m.rpSpeakerName}】\n${content}`;
+    return rx(`【共演发言：${m.rpSpeakerName}】\n${content}`);
   // v393 客人：群聊时（或客人说过的）回复段首加【名字】，和输出格式一致（_guestLabel 只在 streamChat 的临时副本上）
   if (m.role === "assistant" && m._guestLabel && typeof content === "string" && content.trim())
-    return `【${m._guestLabel}】\n${content}`;
+    return rx(`【${m._guestLabel}】\n${content}`);
   if (Array.isArray(content) && content.some(part => part?.type === "gift")) {
-    return content.flatMap(part => part?.type === "gift"
+    return rx(content.flatMap(part => part?.type === "gift"
       ? [{ type: "text", text: giftPartPromptText(part) }]
-      : [{ ...part }]);
+      : [{ ...part }]));
   }
-  return content;
+  return rx(content);
 }
 // Map the chosen 表情风格 preset to a system-prompt note (handles legacy boolean).
 function emojiStyleNote(style) {
@@ -20555,6 +20593,8 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     try { songPickNote = window.JYCMusic?.songPickNote?.() || ""; } catch (_) { songPickNote = ""; }
     if (songPickNote) systemText = systemText ? systemText + "\n\n" + songPickNote : songPickNote;
   }
+  // 1.0.147 表情回应：只在主聊天（剧场 / 小手机不教）
+  if (!rpProject && currentConv()?.phone !== true && typeof reactionPromptNote === "function") systemText = systemText ? systemText + "\n\n" + reactionPromptNote() : reactionPromptNote();
   if (guestSystemText) systemText = systemText ? systemText + "\n\n" + guestSystemText : guestSystemText;
   }
 
@@ -22811,6 +22851,110 @@ function extractSongPick(text) {
   return { text: stripSongPickTags(text).trim(), title };
 }
 /* song-pick:end */
+/* msg-reactions:start — 1.0.147 消息表情回应（像 iMessage tapback）：msg.reactions = [{ by: 'user'|'assistant', emoji }]，每人每条最多一个 */
+const MSG_REACTIONS = ["❤️", "👍", "👎", "😂", "‼️", "❓", "🥺"];
+const MSG_REACTION_ALT = "❤\uFE0F?|👍|👎|😂|‼\uFE0F?|❓|🥺";
+function normalizeReactionEmoji(emoji) {
+  const bare = String(emoji || "").trim().replace(/\uFE0F/g, "");
+  return MSG_REACTIONS.find(item => item.replace(/\uFE0F/g, "") === bare) || "";
+}
+function reactionTagRe() { return new RegExp("【\\s*表情\\s*[:：]\\s*(" + MSG_REACTION_ALT + ")\\s*】", "gu"); }
+/** 他回复里的【表情：😂】只给应用看：正文、存储、流式中途一律藏掉（流式时末尾半截的「【表」「【表情：😂」也先藏）。 */
+function stripReactionTags(text, streaming) {
+  if (typeof text !== "string" || !text) return text;
+  let out = text;
+  if (out.includes("表情")) out = out.replace(new RegExp("[ \\t]*【\\s*表情\\s*[:：]\\s*(?:" + MSG_REACTION_ALT + ")\\s*】[ \\t]*", "gu"), "");
+  if (streaming) out = out.replace(/【\s*(?:表\s*(?:情\s*(?:[:：][^】\n]{0,8})?)?)?$/u, "");
+  if (out === text) return text;
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+}
+function extractMessageReaction(text) {
+  if (typeof text !== "string" || !text.includes("表情")) return { text, emoji: "" };
+  let emoji = "", m;
+  const re = reactionTagRe();
+  while ((m = re.exec(text))) emoji = normalizeReactionEmoji(m[1]) || emoji;
+  return { text: emoji ? stripReactionTags(text).trim() : text, emoji };
+}
+function setMessageReaction(m, by, emoji) {
+  if (!m) return "";
+  const keep = (Array.isArray(m.reactions) ? m.reactions : []).filter(r => r && r.by !== by && normalizeReactionEmoji(r.emoji));
+  const e = normalizeReactionEmoji(emoji);
+  if (e) keep.push({ by, emoji: e });
+  if (keep.length) m.reactions = keep; else delete m.reactions;
+  return e;
+}
+/** 她点表情：同一个 = 取消，别的 = 替换。返回现在贴着的表情（取消了就是 ""）。 */
+function toggleUserReaction(m, emoji) {
+  const e = normalizeReactionEmoji(emoji);
+  const cur = (Array.isArray(m?.reactions) ? m.reactions : []).find(r => r && r.by === "user");
+  return setMessageReaction(m, "user", cur && normalizeReactionEmoji(cur.emoji) === e ? "" : e);
+}
+/** 他贴的表情落到 beforeIndex 之前她最近一条真消息上。 */
+function applyAssistantReaction(list, beforeIndex, emoji) {
+  const e = normalizeReactionEmoji(emoji);
+  if (!e || !Array.isArray(list)) return null;
+  const end = Number.isInteger(beforeIndex) && beforeIndex >= 0 ? Math.min(beforeIndex, list.length) : list.length;
+  for (let i = end - 1; i >= 0; i--) {
+    const m = list[i];
+    if (!m || m.role !== "user" || m.sensorEvent || m._event || m._summary || m._rpMemoryInjection) continue;
+    setMessageReaction(m, "assistant", e);
+    return m;
+  }
+  return null;
+}
+function reactionPromptNote() {
+  return "【表情回应】想给她最新那条消息贴个表情（像 iMessage 长按回应）时，在回复最后单独一行写【表情：😂】，只能用 " + MSG_REACTIONS.join(" ") + " 其中一个；偶尔用，别每轮都贴，标记会隐藏、不用解释（这和发表情包不是一回事）。";
+}
+/** 组 prompt：她贴过表情的消息在文本后附一行小注；存储正文不动。 */
+function reactionPromptAnnotation(m) {
+  const mine = (Array.isArray(m?.reactions) ? m.reactions : []).filter(r => r && r.by === "user").map(r => normalizeReactionEmoji(r.emoji)).filter(Boolean);
+  return mine.length ? "（她给这条回了 " + mine.join(" ") + "）" : "";
+}
+function withReactionNote(content, m) {
+  const note = reactionPromptAnnotation(m);
+  if (!note) return content;
+  if (typeof content === "string") return content.trim() ? content + "\n" + note : note;
+  if (Array.isArray(content)) return [...content.map(part => (part && typeof part === "object" ? { ...part } : part)), { type: "text", text: note }];
+  return content;
+}
+function msgReactionsAllowed() {
+  return !(typeof isRoleplayConversation === "function" && isRoleplayConversation()) && !(typeof isWechatMode === "function" && isWechatMode());
+}
+function reactionBadgeHtml(reactions) {
+  const list = (Array.isArray(reactions) ? reactions : []).map(r => ({ by: r && r.by === "user" ? "user" : "assistant", emoji: normalizeReactionEmoji(r && r.emoji) })).filter(r => r.emoji);
+  if (!list.length) return "";
+  return '<span class="msg-reactions" aria-label="表情回应">' + list.map(r => `<span class="msg-reaction by-${r.by}" title="${r.by === "user" ? "你" : "他"}回了 ${r.emoji}">${r.emoji}</span>`).join("") + "</span>";
+}
+function renderMsgReactions(el, m) {
+  if (!el || typeof el.querySelector !== "function") return;
+  el.querySelectorAll(".msg-reactions").forEach(node => node.remove());
+  const html = reactionBadgeHtml(m && m.reactions);
+  const host = el.querySelector(".bubble") || el.querySelector(".archive-body") || el;
+  host.classList.toggle("has-reactions", !!html);
+  if (html) host.insertAdjacentHTML("beforeend", html);
+}
+function refreshMsgReactionsFor(m) {
+  if (typeof messages === "undefined" || !m) return;
+  const i = messages.indexOf(m);
+  const box = typeof $ === "function" ? $("messages") : null;
+  const el = i >= 0 && box ? box.querySelector(`.msg[data-idx="${i}"]`) : null;
+  if (el) renderMsgReactions(el, m);
+}
+/** 她点了表情：只改这条、存起来、就地重画徽章；不触发他回复。 */
+function pickMessageReaction(i, emoji) {
+  const m = messages[i];
+  if (!m) return;
+  toggleUserReaction(m, emoji);
+  saveConversations();
+  refreshMsgReactionsFor(m);
+}
+function markReactRow(row, i) {
+  const m = i != null && typeof messages !== "undefined" ? messages[i] : null;
+  const cur = (Array.isArray(m?.reactions) ? m.reactions : []).find(r => r && r.by === "user");
+  const e = cur ? normalizeReactionEmoji(cur.emoji) : "";
+  row.querySelectorAll("[data-emoji]").forEach(b => b.classList.toggle("on", b.dataset.emoji === e));
+}
+/* msg-reactions:end */
 /* song-annotation:start — v1 歌曲专属批注：角色标记只在主聊天主人段写入，播放器只读当前角色数据 */
 function songAnnotationId() { return "song-note-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7); }
 function songAnnotationTextKey(value) { return String(value || "").toLowerCase().replace(/\.[a-z0-9]{2,4}$/i, "").replace(/[《》「」『』【】\[\]（）()]/g, "").replace(/\s+/g, "").trim(); }
@@ -23523,6 +23667,7 @@ function guestCleanReply(text) {
   let out = text;
   if (typeof stripSelfCardTags === "function") out = stripSelfCardTags(out);
   if (typeof stripSongPickTags === "function") out = stripSongPickTags(out);
+  if (typeof stripReactionTags === "function") out = stripReactionTags(out);
   if (typeof stripSongAnnotationTags === "function") out = stripSongAnnotationTags(out);
   if (typeof stripImageMemoTags === "function") out = stripImageMemoTags(out);
   if (typeof extractPeopleMarkers === "function") out = extractPeopleMarkers(out, "", false);
@@ -27479,7 +27624,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.146";
+const APP_VERSION = "1.0.147";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -29170,6 +29315,10 @@ async function relayRecoverPending() {
     msg.content = msg.content.replace(/\[\s*(?:搜索|联网|相册|提醒)\s*[:：][^\]\n]*\]/g, "").replace(/\[\s*旧文\s*[:：][^\]\n]*\]/g, "").trim();
     if (typeof stripSelfCardTags === "function") msg.content = stripSelfCardTags(msg.content, true).trim();
     if (typeof stripSongPickTags === "function") msg.content = stripSongPickTags(msg.content, true).trim();
+    if (typeof extractMessageReaction === "function") {   // 1.0.147 表情回应：主聊天才贴，别处只剥
+      const reaction = extractMessageReaction(msg.content); msg.content = stripReactionTags(reaction.text).trim();
+      if (reaction.emoji && !isRoleplayConversation(conv) && conv.phone !== true) applyAssistantReaction(conv.messages || [], (conv.messages || []).indexOf(msg), reaction.emoji);
+    }
     if (typeof stripImageMemoTags === "function") msg.content = stripImageMemoTags(msg.content, true).trim();
     if (typeof applyAgencyReply === "function") msg.content = applyAgencyReply(msg.content, conv, true);
     if (typeof extractMemorySaves === "function") msg.content = extractMemorySaves(msg.content, sourceId);
@@ -29371,6 +29520,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
       .replace(/\[\s*(?:私记|私人日记|角色日记)\s*[:：][\s\S]*?\]/gi, "").trim();
     if (typeof stripSelfCardTags === "function") assistantMsg.content = stripSelfCardTags(assistantMsg.content, true).trim();
     if (typeof stripSongPickTags === "function") assistantMsg.content = stripSongPickTags(assistantMsg.content, true).trim();
+    if (typeof stripReactionTags === "function") assistantMsg.content = stripReactionTags(assistantMsg.content, true).trim();
     if (typeof stripImageMemoTags === "function") assistantMsg.content = stripImageMemoTags(assistantMsg.content, true).trim();
     if (typeof stripInnerVoiceTags === "function") assistantMsg.content = stripInnerVoiceTags(assistantMsg.content, true).trim();
     assistantMsg.content = stripRoleplaySpeakerMarker(assistantMsg.content);
@@ -29580,6 +29730,16 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     // v359 他自己点歌：取最后一个 [点歌:…]，正文里一律剥掉；只有主聊天且开关开着才真的切歌
     const songPickResult = typeof extractSongPick === "function" ? extractSongPick(assistantMsg.content) : { text: assistantMsg.content, title: "" };
     assistantMsg.content = songPickResult.text;
+    // 1.0.147 表情回应：取最后一个【表情：X】贴到她最近一条消息上（只主聊天，剧场 / 小手机 / 客人 / 独立角色只剥），正文和思考里都剥掉；在分条之前做，多气泡也只贴一次
+    if (typeof extractMessageReaction === "function" && typeof assistantMsg.content === "string") {
+      const reactionResult = extractMessageReaction(assistantMsg.content);
+      assistantMsg.content = stripReactionTags(reactionResult.text);
+      if (typeof assistantMsg.reasoning === "string") assistantMsg.reasoning = stripReactionTags(assistantMsg.reasoning);
+      if (reactionResult.emoji && !independent && !replyProject && !backstageMode && !guestTurn && !speaker && !isPhoneConversation(replyConv)) {
+        const reacted = applyAssistantReaction(replyMessages, replyMessages.indexOf(assistantMsg), reactionResult.emoji);
+        if (reacted && currentId === replyConversationId) refreshMsgReactionsFor(reacted);
+      }
+    }
     if (typeof assistantMsg.reasoning === "string" && typeof stripSongPickTags === "function") assistantMsg.reasoning = stripSongPickTags(assistantMsg.reasoning);
     if (typeof assistantMsg.reasoning === "string" && typeof stripSongAnnotationTags === "function") assistantMsg.reasoning = stripSongAnnotationTags(assistantMsg.reasoning);
     // v376 图记：存进她那条消息里第一张图的 memo（只存一次），正文和思考里都剥掉。
