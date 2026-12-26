@@ -3,7 +3,8 @@
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**1.0.147**（sw v548，待她推送）。消息表情回应（像 iMessage tapback），只在主聊天（剧场 / 小手机不加）：
+- 线上版本：**1.0.148**（sw v549）。主聊天顶栏的 ⚡精力 / 💤困意 状态胶囊（`#agency-status-bar`）拿掉了，顶栏 = ☰ · 头像+名字胶囊 · •••；同样的两条小进度条 + 数字（+ 他那句话）现在在 设置 → 🌙 他的小天地 →「身体状态」开关正下方（`.agency-body-now`，原来床头戳一戳下面那行纯文字挪上来了）。数据 / 推算 / prompt 没动。未真机验证。
+- 之前 1.0.147（sw v548）。消息表情回应（像 iMessage tapback），只在主聊天（剧场 / 小手机不加）：
   - 她：点任意一条主聊天消息的 •••，菜单上方多一排 ❤️ 👍 👎 😂 ‼️ ❓ 🥺；点一个贴上、再点同一个取消、点别的替换（每人每条最多一个）。存 `msg.reactions = [{ by: 'user'|'assistant', emoji }]`，空了删字段；随 saveConversations / 备份走，旧数据没有这个字段照常。贴表情不触发回复。没加长按（v346 长按要留给原生选字）。
   - 显示：`.msg-reactions` 小白圆徽章（白底 + 细边 + 阴影，毛玻璃 / 白底都清楚）absolute 压在 `.bubble`（平铺/信笺主题落到 `.archive-body`）角上，他的右上、她的左上，不占布局；renderMessages 画，`refreshMsgReactionsFor` 就地重画。
   - 他：主聊天 system 里一句「【表情回应】…在回复最后单独一行写【表情：😂】…偶尔用」（reactionPromptNote，剧场 / 小手机不教）。回复收尾在分条之前 `extractMessageReaction` 取最后一个、剥掉，贴到这条回复之前她最近一条 user 消息（by assistant，替换他之前贴的）；只认全角【】+ 那 7 个（❤ / ‼ 缺 FE0F 也认），`[表情:…]` 表情包不受影响。`stripReactionTags` 进 bubbleHtml（流式时末尾半截「【表」「【表情：😂」先藏）、messageText、sendContent、exportPlainBody、cleanPartialReply、guestCleanReply、relay 补写。剧场 / 小手机 / 客人 / 独立角色只剥不贴。

@@ -1,5 +1,10 @@
 # CLAUDE.md
 
+## 2026-12-26｜顶栏状态胶囊挪进小天地「身体状态」（1.0.148，sw v549）
+- 她要把主聊天顶栏头像胶囊旁边的 ⚡精力 / 💤困意 小胶囊（v380 `#agency-status-bar`）拿掉，改在后台里他的「身体状态」那里看。顶栏回到 ☰ · 头像+名字胶囊 · •••。
+- 做法：删 header 里的 `#agency-status-bar` 按钮和它右边多出来的 spacer；`renderAgencyStatusBar` 找不到元素直接 return（保留函数，数据 / 推算 / prompt 不动）。小天地 `renderAgencyPanel` 原来把「精力 X · 困意 Y」纯文字放在床头戳一戳下面，现在挪到「身体状态」开关正下方，用原来顶栏那两条 `.agency-meter` 小进度条 + 数字（他那句话在下面一行），类 `.agency-status.agency-body-now`；没有别的装饰。顶栏暂停倒计时随胶囊一起拿掉（小天地里和输入框占位符里照旧有）。
+- 回归 agency-regression 改成断言顶栏没有 `#agency-status-bar`、进度条在身体状态和床头戳一戳之间。111 个回归全过。未真机验证、没截图。
+
 ## 2026-12-24｜极简白：她的气泡永远浅灰（1.0.144，sw v545）
 - 她 iPhone 上极简白里自己的消息没有气泡、只剩光字。原因：1.0.143 只给「GPT 浅灰」气泡样式上了 #f3f3f3，而且底色是 `color-mix(#f3f3f3 var(--bubble-pct))`，跟着全局「气泡透明度」（10–100，换壁纸主题时常被调低）走；调低后在白底上整块看不见。柔雾 / 细线白 / 主题原样各有一套（柔雾在白底上本来就几乎看不见）。
 - 修：「1.0.143 官端简洁版」块里极简白那条换成「1.0.144 极简白她的气泡」：`html[data-theme-key="white"] body:not(.rp-chat-active) #messages .msg.user:not(.sticker-only) .bubble` 实色 #f3f3f3、22px、padding 12px 17px、max-width min(80vw,560px)、无边框无阴影，全 !important；不分气泡样式、不跟透明度、气泡式 / 平铺式都一样。纯表情消息照旧无底。别的主题不动，剧场不动。回归 claude-shell-regression 加一段。截图 /workspace/work/gqy144/before-*.png / after-*.png（390px，13 种设置组合 + 壁纸 + 纯表情）。未真机验证。

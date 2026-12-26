@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v548";'), "service worker cache bumped for the agency release");
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v549";'), "service worker cache bumped for the agency release");
 
 const start = html.indexOf("/* agency:start");
 const end = html.indexOf("/* agency:end */");
@@ -46,5 +46,6 @@ assert.ok(html.includes("if (typeof stripAgencyTags === \"function\") text = str
 assert.ok(html.includes("applyAgencyReply(assistantMsg.content, replyConv,"), "reply processing wired");
 assert.ok(html.includes("buildAgencyPromptText(currentConv(), \"rules\")") && html.includes("buildAgencyPromptText(currentConv(), \"turn\")"), "prompt wired");
 assert.ok(html.includes('id="agency-panel"') && html.includes('id="agency-open"'), "panel and entry present");
-assert.ok(html.includes('id="agency-status-bar"') && html.includes("function renderAgencyStatusBar("), "header status bar present");
+assert.ok(!html.includes('id="agency-status-bar"'), "1.0.148 header status capsule removed");
+assert.ok(html.includes('class="agency-status agency-body-now"') && html.indexOf('"身体状态"') < html.indexOf('class="agency-status agency-body-now"') && html.indexOf('class="agency-status agency-body-now"') < html.indexOf('"床头戳一戳"'), "1.0.148 energy/sleepy meters sit under 身体状态 in 小天地");
 console.log("agency regression passed");
