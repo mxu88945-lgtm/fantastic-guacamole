@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 2026-12-26｜语音键录音态 + 银雾余像对白细线（1.0.149，sw v550）
+- 她问银雾余像的语音键「是不是哪里不对」。WebKit 量了 afterimage / claude / white / mistgrey / noirrouge / unsent：闲置、打字、生成中的语音键大小位置颜色逻辑各主题一致（生成中输入框空时 🎤 和停止键并排是所有主题共有的）。真正坏的是录音态：`.voice-input-btn.listening` 的红底白方块被 `.composer-wrap .composer-row .voice-input-btn{background:transparent}` 和主题颜色规则盖掉，所有主题录音时只剩灰方块。加 `html body .composer-wrap .composer-row .voice-input-btn.listening { background:#d84b4b; color:#fff }` 还原。剧场里 !important 规则未动。
+- 银雾余像对白：粗淡红荧光笔 → 深砖红 #9a2b22 + 1.5px 细下划线（offset .3em，颜色 .42 透明，skip-ink none），font-weight inherit、text-shadow none；她的对白同理（银灰线）；「心声」框 text-decoration none。theme-regression 加断言（无荧光笔、细线、录音态规则）。未真机验证。
+
 ## 2026-12-26｜顶栏状态胶囊挪进小天地「身体状态」（1.0.148，sw v549）
 - 她要把主聊天顶栏头像胶囊旁边的 ⚡精力 / 💤困意 小胶囊（v380 `#agency-status-bar`）拿掉，改在后台里他的「身体状态」那里看。顶栏回到 ☰ · 头像+名字胶囊 · •••。
 - 做法：删 header 里的 `#agency-status-bar` 按钮和它右边多出来的 spacer；`renderAgencyStatusBar` 找不到元素直接 return（保留函数，数据 / 推算 / prompt 不动）。小天地 `renderAgencyPanel` 原来把「精力 X · 困意 Y」纯文字放在床头戳一戳下面，现在挪到「身体状态」开关正下方，用原来顶栏那两条 `.agency-meter` 小进度条 + 数字（他那句话在下面一行），类 `.agency-status.agency-body-now`；没有别的装饰。顶栏暂停倒计时随胶囊一起拿掉（小天地里和输入框占位符里照旧有）。

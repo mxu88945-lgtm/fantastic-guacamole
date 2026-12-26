@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(sw.includes("role-chat-cache-v549"), "sw cache bumped");
-assert.ok(html.includes('const APP_VERSION = "1.0.148";'), "app version bumped");
+assert.ok(sw.includes("role-chat-cache-v550"), "sw cache bumped");
+assert.ok(html.includes('const APP_VERSION = "1.0.149";'), "app version bumped");
 
 const a = html.indexOf("/* msg-reactions:start"), b = html.indexOf("/* msg-reactions:end */");
 assert.ok(a > 0 && b > a, "reaction block present");

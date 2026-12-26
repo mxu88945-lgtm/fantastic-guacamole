@@ -3,7 +3,10 @@
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
 ## 当前状态（2026-12-26 CST，Hark 写）
-- 线上版本：**1.0.148**（sw v549）。主聊天顶栏的 ⚡精力 / 💤困意 状态胶囊（`#agency-status-bar`）拿掉了，顶栏 = ☰ · 头像+名字胶囊 · •••；同样的两条小进度条 + 数字（+ 他那句话）现在在 设置 → 🌙 他的小天地 →「身体状态」开关正下方（`.agency-body-now`，原来床头戳一戳下面那行纯文字挪上来了）。数据 / 推算 / prompt 没动。未真机验证。
+- 线上版本：**1.0.149**（sw v550）。两处修复：
+  - 语音键录音态：基础 `.voice-input-btn.listening`（红底 #d84b4b + 白停止方块）一直被 `.composer-wrap .composer-row .voice-input-btn { background: transparent }` 和各主题 `:is(.attach-btn, .voice-input-btn) { color }` 盖掉，**所有主题**录音时只剩灰方块 + 很淡的脉冲圈，看不出在录。index.html 加 `html body .composer-wrap .composer-row .voice-input-btn.listening { background:#d84b4b; color:#fff }`（0,4,2）。剧场 rp-theater-polish 的 !important 规则没动。闲置态（大小 38px、位置、灰色、生成中和停止键并排、打字时隐藏）在银雾余像和极简白 / Claude 官端 / 雾灰书页完全一致，没改。
+  - 银雾余像对白：去掉 58% 以下的粗淡红荧光笔（压在字下半截发糊），改深砖红 #9a2b22（对比度 4.3→5.75）+ 1.5px 细下划线 rgba(154,43,34,.42)、offset .3em、skip-ink none，不加粗、无阴影；她的对白同样细线（银灰）。只改 src/theme-afterimage.css，墨绿夜红 / 雾灰书页计算样式不变。WebKit + 本地思源宋体截图对比过；未真机验证。
+- 之前 1.0.148（sw v549）。主聊天顶栏的 ⚡精力 / 💤困意 状态胶囊（`#agency-status-bar`）拿掉了，顶栏 = ☰ · 头像+名字胶囊 · •••；同样的两条小进度条 + 数字（+ 他那句话）现在在 设置 → 🌙 他的小天地 →「身体状态」开关正下方（`.agency-body-now`，原来床头戳一戳下面那行纯文字挪上来了）。数据 / 推算 / prompt 没动。未真机验证。
 - 之前 1.0.147（sw v548）。消息表情回应（像 iMessage tapback），只在主聊天（剧场 / 小手机不加）：
   - 她：点任意一条主聊天消息的 •••，菜单上方多一排 ❤️ 👍 👎 😂 ‼️ ❓ 🥺；点一个贴上、再点同一个取消、点别的替换（每人每条最多一个）。存 `msg.reactions = [{ by: 'user'|'assistant', emoji }]`，空了删字段；随 saveConversations / 备份走，旧数据没有这个字段照常。贴表情不触发回复。没加长按（v346 长按要留给原生选字）。
   - 显示：`.msg-reactions` 小白圆徽章（白底 + 细边 + 阴影，毛玻璃 / 白底都清楚）absolute 压在 `.bubble`（平铺/信笺主题落到 `.archive-body`）角上，他的右上、她的左上，不占布局；renderMessages 画，`refreshMsgReactionsFor` 就地重画。

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.148"') && sw.includes('const CACHE = "role-chat-cache-v549"'), "version 1.0.137 / sw v538");
+assert.ok(html.includes('const APP_VERSION = "1.0.149"') && sw.includes('const CACHE = "role-chat-cache-v550"'), "version 1.0.137 / sw v538");
 const a = html.indexOf("const IMG_MIN = 65536"), b = html.indexOf("if (typeof window !== \"undefined\" && typeof window.fetch", a);
 assert.ok(a > 0 && b > a, "img store block present");
 assert.ok(html.includes('typeof convToStored === "function" ? await convToStored(conv) : conv'), "conversation writes go through convToStored");

@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v549";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v550";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -254,7 +254,17 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   ok(aiCss.includes('linear-gradient(180deg, #e4e4e6 0%') && aiCss.includes('#c9c8ca 100%)') && aiCss.includes('rgba(216,72,58,') && aiCss.includes('feTurbulence'), 'afterimage lost its gradient / red sun / grain')
   ok(aiCss.includes('html[data-chat-bg="1"][data-theme-key="afterimage"] body::after { display: none; }'), 'afterimage grain must yield to her own wallpaper')
   ok(aiCss.includes('backdrop-filter: blur(20px)') && aiCss.includes(':nth-last-child(-n+16) .bubble::before'), 'afterimage bubbles lost their bounded frosted glass')
-  ok(aiCss.includes('--ai-quote: #a8483f;') && aiCss.includes('color: var(--ai-quote);') && aiCss.includes('rgba(216,72,58,.14)'), 'afterimage dialogue lost its brick-red highlighter')
+  ok(aiCss.includes('--ai-quote: #9a2b22;') && aiCss.includes('color: var(--ai-quote);'), 'afterimage dialogue lost its deep brick-red')
+  // 1.0.149：对白不再用粗荧光笔铺底（压住字下半截发糊），改 1.5px 细下划线，偏移在字脚以下，无阴影
+  {
+    const q = aiCss.slice(aiCss.indexOf('#messages .msg .bubble span.chat-quote {'), aiCss.indexOf('/* 她的对白'))
+    ok(q.includes('background: none;') && !/linear-gradient\(transparent/.test(q), 'afterimage dialogue still paints a highlighter band under the glyphs')
+    ok(q.includes('text-decoration-line: underline;') && q.includes('text-decoration-thickness: 1.5px;') && /text-underline-offset: \.(2[5-9]|3\d?)em;/.test(q), 'afterimage dialogue lost its thin offset underline')
+    ok(q.includes('text-shadow: none;') && q.includes('font-weight: inherit;'), 'afterimage dialogue must stay crisp (no shadow, no faux bold)')
+    ok(!/linear-gradient\(transparent 58%/.test(aiCss), 'afterimage her-dialogue still uses the highlighter band')
+  }
+  // 1.0.149：录音中按钮红底白方块不能被 composer-row 透明底 / 主题颜色盖掉
+  ok(html.includes('html body .composer-wrap .composer-row .voice-input-btn.listening { background: #d84b4b; color: #fff; }'), 'voice button listening state is overridden (no red while recording)')
   ok(!/font-style: italic/.test(aiCss), 'afterimage must not italicise anything')
   ok(aiCss.includes('.send-btn:not(.stop) {') && aiCss.includes('background: var(--ai-ink); color: #e4e4e6;'), 'afterimage send button lost its deep grey capsule')
   ok(aiCss.includes('html[data-theme-key="afterimage"] .sidebar {') && aiCss.includes('html[data-theme-key="afterimage"] .settings,'), 'afterimage drawer/settings are not themed')

@@ -3,7 +3,7 @@
    背景纯 CSS：浅银灰 #e4e4e6 → #c9c8ca 渐变 + 细胶片颗粒（SVG feTurbulence）+ 右上一抹被雾晕开的红日；
    body 本身不滚（只滚 .chat），等于固定。她自己设了壁纸就用她的（#chat-bg 盖住，颗粒关掉）。
    消息：浅银灰半透明磨砂卡（像参考图书架卡片），细边、19px 圆角，磨砂放 .bubble::before，只给最后 16 条。
-   字：宋体系，正文深灰 #343436；他的对白暗砖红 + 淡红荧光笔（不斜体），她的对白中灰 + 浅银荧光笔；
+   字：宋体系，正文深灰 #343436；他的对白深砖红 + 字下细线（1.0.149 起，原为淡红荧光笔；不斜体），她的对白中灰 + 银灰细线；
    「心声」细描边小框；全部不斜体。顶栏只是一行极小的等宽报头 + 细横线。发送键深灰 #343436 小胶囊 + 小红点。
    只作用于主聊天（剧场 .rp-chat-active 各自有主题）。不用纯白、纯黑。 */
 html[data-theme-key="afterimage"] {
@@ -13,7 +13,8 @@ html[data-theme-key="afterimage"] {
   --ai-dim: #797879;
   --ai-silver: #b8b7b9;
   --ai-red: #d8483a;
-  --ai-quote: #a8483f;
+  --ai-quote: #9a2b22; /* 1.0.149：#a8483f → 更深更饱和，细线代替荧光笔 */
+  --ai-quote-line: rgba(154,43,34,.42);
   --ai-glass: rgba(226,226,228,.60);
   --ai-glass-solid: rgba(224,224,226,.92);
   --ai-line: rgba(245,245,246,.62);
@@ -105,27 +106,39 @@ html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubb
 html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble :is(code, pre) { font-family: var(--ai-mono); background: rgba(200,199,201,.70); color: var(--ai-ink); }
 html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble a { color: var(--ai-quote); }
 
-/* “双引号”对白：他——暗砖红，不斜体，底下一抹淡红荧光笔 */
+/* “双引号”对白：他——深砖红字，不斜体。1.0.149：原来那条粗淡红荧光笔（58% 以下铺底）压在字的下半截，
+   宋体笔画糊成一片、她说看着发虚；改成更深更饱和的红字 + 字下方一根 1.5px 细线（偏移到字脚以下，不碰字形），
+   不加粗、无 text-shadow / blur。 */
 html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble span.chat-quote {
   display: inline;
-  padding: 0 2px;
+  padding: 0;
   border: 0;
   border-radius: 0;
-  background: linear-gradient(transparent 58%, rgba(216,72,58,.14) 58%);
+  background: none;
   box-shadow: none;
+  text-shadow: none;
+  filter: none;
   color: var(--ai-quote);
   -webkit-text-fill-color: var(--ai-quote);
   font-style: normal;
-  font-weight: 500;
+  font-weight: inherit;
   line-height: inherit;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: var(--ai-quote-line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: .3em;
+  text-decoration-skip-ink: none;
+  -webkit-text-decoration-skip: none;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-/* 她的对白：中灰，浅银荧光笔，不斜体 */
+/* 她的对白：中灰字 + 同样的细线（银灰），不斜体 */
 html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg.user .bubble span.chat-quote:not([data-q="corner"]) {
-  background: linear-gradient(transparent 58%, rgba(232,232,234,.75) 58%);
+  background: none;
   color: var(--ai-mid);
   -webkit-text-fill-color: var(--ai-mid);
+  text-decoration-color: rgba(87,86,88,.38);
   font-style: normal;
 }
 /* 「直角引号」＝心声：细描边小框，不斜体 */
@@ -138,6 +151,7 @@ html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubb
   -webkit-text-fill-color: var(--ai-mid);
   font-style: normal;
   font-weight: inherit;
+  text-decoration: none;
 }
 html[data-theme-key="afterimage"] body:not(.rp-chat-active) #messages .msg .bubble blockquote {
   margin: 10px 0;

@@ -2015,6 +2015,10 @@
   .composer-wrap .composer-row .voice-input-btn { background: transparent; }
   .composer-wrap .composer:not(.has-content) .send-btn:not(.stop):not(.staging) { display: none; }
   .composer-wrap .composer.has-content .voice-input-btn:not(.listening):not(.transcribing) { display: none; }
+  /* 1.0.149：录音中的红底白方块被上面 .composer-row .voice-input-btn { background: transparent } 和各主题的
+     :is(.attach-btn, .voice-input-btn) 颜色规则盖掉了——所有主题录音时都只剩一个灰方块 + 很淡的脉冲，看不出在录。
+     这里用更高优先级把录音态还原成红圆底 + 白停止方块（剧场 .rp-chat-active 的 !important 规则另算，不动）。 */
+  html body .composer-wrap .composer-row .voice-input-btn.listening { background: #d84b4b; color: #fff; }
   .composer-wrap .composer .send-btn { width: 36px; height: 36px; }
   .header-menu .header-menu-model { border-bottom: 1px solid var(--border); border-radius: 9px 9px 4px 4px; margin-bottom: 4px; }
   .header-menu-model-text { display: grid; min-width: 0; max-width: 170px; }
@@ -27625,7 +27629,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.148";
+const APP_VERSION = "1.0.149";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
