@@ -15,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.145"') && sw.includes('const CACHE = "role-chat-cache-v546"'), 'version 1.0.140 / sw v541')
+ok(html.includes('const APP_VERSION = "1.0.146"') && sw.includes('const CACHE = "role-chat-cache-v547"'), 'version 1.0.140 / sw v541')
 
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, Object, Array, String, Set, Map, RegExp, Number })
 vm.runInContext(`var XSJ_GROUP_CALLS = 3; var XSJ_GROUP_SKIP = "[不接话]";
