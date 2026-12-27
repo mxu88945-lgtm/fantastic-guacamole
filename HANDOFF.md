@@ -3,7 +3,8 @@
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
 ## 当前状态（2026-12-27 CST，Hark 写）
-- 线上版本：**1.0.150**（sw v551）。她说银雾余像底色有点暗：整套银灰提亮一档（底渐变 #f1f1f3→#e9e9eb→#dcdbdd，消息卡 rgba(242,242,244,.92)，她的气泡、侧栏、设置、输入栏、主题卡预览同比提亮，THEMES 里 vars 同步）；红日、颗粒、字色、对白深红没动。只改 src/theme-afterimage.css + index.html 的 afterimage 一条，theme-regression 断言跟着改。未真机验证。
+- 线上版本：**1.0.151**（sw v552）。银雾余像对白（他的）深砖红 → 雾蓝 #4a6a85，细下划线同色 .42；链接也跟着 --ai-quote 变蓝。红日、小红点没动。只改 src/theme-afterimage.css 两个变量 + theme-regression 断言。未真机验证。
+- 之前 1.0.150（sw v551）。她说银雾余像底色有点暗：整套银灰提亮一档（底渐变 #f1f1f3→#e9e9eb→#dcdbdd，消息卡 rgba(242,242,244,.92)，她的气泡、侧栏、设置、输入栏、主题卡预览同比提亮，THEMES 里 vars 同步）；红日、颗粒、字色、对白深红没动。只改 src/theme-afterimage.css + index.html 的 afterimage 一条，theme-regression 断言跟着改。未真机验证。
 - 之前 1.0.149（sw v550）。两处修复：
   - 语音键录音态：基础 `.voice-input-btn.listening`（红底 #d84b4b + 白停止方块）一直被 `.composer-wrap .composer-row .voice-input-btn { background: transparent }` 和各主题 `:is(.attach-btn, .voice-input-btn) { color }` 盖掉，**所有主题**录音时只剩灰方块 + 很淡的脉冲圈，看不出在录。index.html 加 `html body .composer-wrap .composer-row .voice-input-btn.listening { background:#d84b4b; color:#fff }`（0,4,2）。剧场 rp-theater-polish 的 !important 规则没动。闲置态（大小 38px、位置、灰色、生成中和停止键并排、打字时隐藏）在银雾余像和极简白 / Claude 官端 / 雾灰书页完全一致，没改。
   - 银雾余像对白：去掉 58% 以下的粗淡红荧光笔（压在字下半截发糊），改深砖红 #9a2b22（对比度 4.3→5.75）+ 1.5px 细下划线 rgba(154,43,34,.42)、offset .3em、skip-ink none，不加粗、无阴影；她的对白同样细线（银灰）。只改 src/theme-afterimage.css，墨绿夜红 / 雾灰书页计算样式不变。WebKit + 本地思源宋体截图对比过；未真机验证。

@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v551";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v552";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -254,7 +254,7 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   ok(aiCss.includes('linear-gradient(180deg, #f1f1f3 0%') && aiCss.includes('#dcdbdd 100%)') && aiCss.includes('rgba(216,72,58,') && aiCss.includes('feTurbulence'), 'afterimage lost its gradient / red sun / grain')
   ok(aiCss.includes('html[data-chat-bg="1"][data-theme-key="afterimage"] body::after { display: none; }'), 'afterimage grain must yield to her own wallpaper')
   ok(aiCss.includes('backdrop-filter: blur(20px)') && aiCss.includes(':nth-last-child(-n+16) .bubble::before'), 'afterimage bubbles lost their bounded frosted glass')
-  ok(aiCss.includes('--ai-quote: #9a2b22;') && aiCss.includes('color: var(--ai-quote);'), 'afterimage dialogue lost its deep brick-red')
+  ok(aiCss.includes('--ai-quote: #4a6a85;') && aiCss.includes('color: var(--ai-quote);'), 'afterimage dialogue lost its mist blue')
   // 1.0.149：对白不再用粗荧光笔铺底（压住字下半截发糊），改 1.5px 细下划线，偏移在字脚以下，无阴影
   {
     const q = aiCss.slice(aiCss.indexOf('#messages .msg .bubble span.chat-quote {'), aiCss.indexOf('/* 她的对白'))
