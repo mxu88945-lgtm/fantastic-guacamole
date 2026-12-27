@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+## 1.0.150（2026-12-27）银雾余像整套银灰提亮一档（她说底色暗），红日/字色/对白不动。sw v551。
+
 ## 2026-12-26｜语音键录音态 + 银雾余像对白细线（1.0.149，sw v550）
 - 她问银雾余像的语音键「是不是哪里不对」。WebKit 量了 afterimage / claude / white / mistgrey / noirrouge / unsent：闲置、打字、生成中的语音键大小位置颜色逻辑各主题一致（生成中输入框空时 🎤 和停止键并排是所有主题共有的）。真正坏的是录音态：`.voice-input-btn.listening` 的红底白方块被 `.composer-wrap .composer-row .voice-input-btn{background:transparent}` 和主题颜色规则盖掉，所有主题录音时只剩灰方块。加 `html body .composer-wrap .composer-row .voice-input-btn.listening { background:#d84b4b; color:#fff }` 还原。剧场里 !important 规则未动。
 - 银雾余像对白：粗淡红荧光笔 → 深砖红 #9a2b22 + 1.5px 细下划线（offset .3em，颜色 .42 透明，skip-ink none），font-weight inherit、text-shadow none；她的对白同理（银灰线）；「心声」框 text-decoration none。theme-regression 加断言（无荧光笔、细线、录音态规则）。未真机验证。

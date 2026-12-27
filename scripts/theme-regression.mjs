@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v550";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v551";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -251,7 +251,7 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   ok(!RETIRED_HAS('afterimage'), 'afterimage must not be retired')
   ok(html.indexOf('<link rel="stylesheet" href="./src/theme-afterimage.css" />') > html.indexOf('<link rel="stylesheet" href="./src/theme-mistgrey.css" />'), 'afterimage stylesheet is not linked after mistgrey')
   ok(!/url\("\.\/[^"]+\.(webp|png|jpe?g)"\)/.test(aiCss), 'afterimage background must be pure CSS, no image files')
-  ok(aiCss.includes('linear-gradient(180deg, #e4e4e6 0%') && aiCss.includes('#c9c8ca 100%)') && aiCss.includes('rgba(216,72,58,') && aiCss.includes('feTurbulence'), 'afterimage lost its gradient / red sun / grain')
+  ok(aiCss.includes('linear-gradient(180deg, #f1f1f3 0%') && aiCss.includes('#dcdbdd 100%)') && aiCss.includes('rgba(216,72,58,') && aiCss.includes('feTurbulence'), 'afterimage lost its gradient / red sun / grain')
   ok(aiCss.includes('html[data-chat-bg="1"][data-theme-key="afterimage"] body::after { display: none; }'), 'afterimage grain must yield to her own wallpaper')
   ok(aiCss.includes('backdrop-filter: blur(20px)') && aiCss.includes(':nth-last-child(-n+16) .bubble::before'), 'afterimage bubbles lost their bounded frosted glass')
   ok(aiCss.includes('--ai-quote: #9a2b22;') && aiCss.includes('color: var(--ai-quote);'), 'afterimage dialogue lost its deep brick-red')
@@ -266,7 +266,7 @@ ok(html.includes('const readable = (c) => (c && theme.dark && textLuminance(c) <
   // 1.0.149：录音中按钮红底白方块不能被 composer-row 透明底 / 主题颜色盖掉
   ok(html.includes('html body .composer-wrap .composer-row .voice-input-btn.listening { background: #d84b4b; color: #fff; }'), 'voice button listening state is overridden (no red while recording)')
   ok(!/font-style: italic/.test(aiCss), 'afterimage must not italicise anything')
-  ok(aiCss.includes('.send-btn:not(.stop) {') && aiCss.includes('background: var(--ai-ink); color: #e4e4e6;'), 'afterimage send button lost its deep grey capsule')
+  ok(aiCss.includes('.send-btn:not(.stop) {') && aiCss.includes('background: var(--ai-ink); color: #f1f1f3;'), 'afterimage send button lost its deep grey capsule')
   ok(aiCss.includes('html[data-theme-key="afterimage"] .sidebar {') && aiCss.includes('html[data-theme-key="afterimage"] .settings,'), 'afterimage drawer/settings are not themed')
   ok(aiCss.includes('.theme-card[data-theme-key="afterimage"] .preview'), 'afterimage theme card preview missing')
   ok(!/#fff(fff)?\b/i.test(aiCss) && !/#000(000)?\b/i.test(aiCss) && !/rgba\(255,\s*255,\s*255/.test(aiCss) && !/rgba\(0,\s*0,\s*0/.test(aiCss), 'afterimage paints pure white or pure black')
