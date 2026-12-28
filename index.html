@@ -4688,6 +4688,29 @@
           </div>
           <span class="hint">导出的是 .json 文件，存在你自己设备上。默认不含 API Key，更安全。</span>
         </div>
+        <div class="field" id="gqy-cloud-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
+          <label style="font-weight:600;">☁️ 云备份</label>
+          <span class="hint" id="gqy-cloud-who" style="display:block;margin-top:4px;">用 QQ 邮箱收验证码登录，备份存在你自己的 Cloudflare 上，换手机也能拉回来。</span>
+          <div id="gqy-cloud-login" style="display:grid;gap:8px;margin-top:8px;">
+            <input type="email" id="gqy-cloud-email" inputmode="email" autocapitalize="none" autocorrect="off" placeholder="QQ 邮箱" style="font-size:16px;" />
+            <input id="gqy-cloud-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6 位验证码" style="font-size:16px;display:none;" />
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="mini-btn primary" id="gqy-cloud-send">获取验证码</button>
+              <button class="mini-btn" id="gqy-cloud-verify" style="display:none;">登录</button>
+            </div>
+          </div>
+          <div id="gqy-cloud-main" style="display:none;margin-top:8px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+              <input type="checkbox" id="gqy-cloud-withkey" style="width:auto;" /> 云备份里包含 API Key
+            </label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+              <button class="mini-btn primary" id="gqy-cloud-upload">上传到云端</button>
+              <button class="mini-btn" id="gqy-cloud-logout">退出登录</button>
+            </div>
+            <div id="gqy-cloud-list" style="display:grid;gap:6px;margin-top:10px;font-size:13px;"></div>
+          </div>
+          <span class="hint" id="gqy-cloud-status" role="status" style="display:block;margin-top:8px;"></span>
+        </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">🔄 检查更新</label>
           <div style="margin-top:8px;">
@@ -27629,7 +27652,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.151";
+const APP_VERSION = "1.0.152";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27801,6 +27824,155 @@ function backupMediaSplitter(id, partChars) {
   return m;
 }
 
+function backupFields(backupSettings, album, readingRoom) {
+  return [
+    ["conversations", conversations, true],
+    ["settings", backupSettings],
+    ["roleplayCards", roleplayCardLibrary],
+    ["workbench", workbenchBackupSnapshot()],
+    ["album", album, true],
+    ["readingRoom", readingRoom],
+  ];
+}
+
+// ---------- 1.0.152 云备份（和惟境共用 sync.zhouweiweihome.top，?app=gqy 列表分开） ----------
+// 整份备份照旧用 backupBuildBlob 拼成 Blob（数据在系统进程，网页内存只占一小段），
+// 再按 4 MB 原样切片上传；每片断网自动重试。恢复时把片拼回 Blob → 文本 → 走原来的 importBackup。
+const GQY_CLOUD = "https://sync.zhouweiweihome.top";
+const GQY_CLOUD_PART = 4 * 1024 * 1024;
+const gqyCloudToken = () => { try { return localStorage.getItem("gqycloud.token") || ""; } catch (_) { return ""; } };
+const gqyCloudEmail = () => { try { return localStorage.getItem("gqycloud.email") || ""; } catch (_) { return ""; } };
+async function gqyCloudCall(path, init, as) {
+  init = init || {};
+  const headers = Object.assign({}, init.headers || {});
+  const token = gqyCloudToken();
+  if (token) headers.authorization = "Bearer " + token;
+  let res;
+  try { res = await fetch(GQY_CLOUD + path + (path.includes("?") ? "&" : "?") + "app=gqy", Object.assign({}, init, { headers })); }
+  catch (_) { throw new Error("连不上云端（网络或 VPN？）"); }
+  if (!res.ok) {
+    if (res.status === 401) { try { localStorage.removeItem("gqycloud.token"); } catch (_) {} }
+    let msg = "云端出错（" + res.status + "）";
+    try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
+    const err = new Error(msg); err.status = res.status; throw err;
+  }
+  if (as === "blob") return res.blob();
+  return res.json();
+}
+async function gqyCloudRetry(run, onRetry) {
+  const waits = [2000, 5000, 10000, 20000];
+  for (let i = 0; ; i++) {
+    try { return await run(); } catch (e) {
+      if (i >= waits.length || (e.status >= 400 && e.status < 500)) throw e;
+      if (onRetry) onRetry(i + 1);
+      await new Promise(r => setTimeout(r, waits[i]));
+    }
+  }
+}
+function gqyCloudSay(text) { const el = $("gqy-cloud-status"); if (el) el.textContent = text || ""; }
+let gqyCloudBusy = false;
+function gqyCloudRender() {
+  const on = !!gqyCloudToken();
+  $("gqy-cloud-login").style.display = on ? "none" : "grid";
+  $("gqy-cloud-main").style.display = on ? "" : "none";
+  $("gqy-cloud-who").textContent = on ? "已登录 " + gqyCloudEmail() : "用 QQ 邮箱收验证码登录，备份存在你自己的 Cloudflare 上，换手机也能拉回来。";
+  if (!$("gqy-cloud-email").value) $("gqy-cloud-email").value = gqyCloudEmail();
+  ["gqy-cloud-send", "gqy-cloud-verify", "gqy-cloud-upload", "gqy-cloud-logout"].forEach(id => { $(id).disabled = gqyCloudBusy; });
+  if (on) void gqyCloudList();
+}
+const gqyWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+async function gqyCloudList() {
+  const box = $("gqy-cloud-list");
+  box.textContent = "正在读云端列表…";
+  let list;
+  try { list = (await gqyCloudCall("/backups")).backups || []; } catch (e) { box.textContent = ""; gqyCloudSay(e.message); if (!gqyCloudToken()) gqyCloudRender(); return; }
+  box.innerHTML = "";
+  if (!list.length) { box.textContent = "云端还没有备份。"; return; }
+  list.forEach(entry => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:8px;";
+    const info = document.createElement("span");
+    info.style.cssText = "flex:1;min-width:0;";
+    info.textContent = gqyWhen(entry.createdAt) + " · " + (entry.size / 1048576).toFixed(1) + " MB" + (entry.withKeys ? " · 含 Key" : "") + (entry.device ? " · " + entry.device : "");
+    const rb = document.createElement("button"); rb.className = "mini-btn"; rb.textContent = "恢复"; rb.onclick = () => gqyCloudRestore(entry);
+    const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "删"; db.onclick = async () => {
+      if (gqyCloudBusy || !confirm("删掉 " + gqyWhen(entry.createdAt) + " 这份云备份？")) return;
+      try { await gqyCloudCall("/backup/" + entry.id, { method: "DELETE" }); } catch (e) { gqyCloudSay(e.message); }
+      void gqyCloudList();
+    };
+    row.append(info, rb, db); box.appendChild(row);
+  });
+}
+async function gqyCloudSendCode() {
+  const email = $("gqy-cloud-email").value.trim();
+  if (!email) { gqyCloudSay("先填邮箱"); return; }
+  gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在发验证码…");
+  try {
+    await gqyCloudCall("/auth/request", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) });
+    $("gqy-cloud-code").style.display = ""; $("gqy-cloud-verify").style.display = ""; $("gqy-cloud-send").textContent = "重新发验证码";
+    gqyCloudSay("验证码发到邮箱了（没看到翻翻垃圾箱），10 分钟内有效。");
+  } catch (e) { gqyCloudSay(e.message); }
+  gqyCloudBusy = false; gqyCloudRender();
+}
+async function gqyCloudVerify() {
+  const email = $("gqy-cloud-email").value.trim(), code = $("gqy-cloud-code").value.replace(/\D/g, "");
+  if (code.length !== 6) { gqyCloudSay("验证码是 6 位数字"); return; }
+  gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在登录…");
+  try {
+    const r = await gqyCloudCall("/auth/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, code }) });
+    localStorage.setItem("gqycloud.token", r.token); localStorage.setItem("gqycloud.email", r.email || email);
+    $("gqy-cloud-code").value = ""; gqyCloudSay("登录好了。");
+  } catch (e) { gqyCloudSay(e.message); }
+  gqyCloudBusy = false; gqyCloudRender();
+}
+async function gqyCloudLogout() {
+  try { await gqyCloudCall("/auth/logout", { method: "POST" }); } catch (_) {}
+  try { localStorage.removeItem("gqycloud.token"); } catch (_) {}
+  gqyCloudSay("已退出云端账号，本机数据不受影响。"); gqyCloudRender();
+}
+async function gqyCloudUpload() {
+  if (gqyCloudBusy) return;
+  gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在打包…");
+  try {
+    if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }
+    const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
+    const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
+    const withKey = $("gqy-cloud-withkey").checked;
+    let backupSettings = settingsDedupedForStore(settings);
+    if (!withKey) backupSettings = settingsWithoutSecrets(backupSettings);
+    const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, backupFields(backupSettings, album, readingRoom), null);
+    const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    const total = Math.max(1, Math.ceil(blob.size / GQY_CLOUD_PART));
+    for (let i = 0; i < total; i++) {
+      const part = blob.slice(i * GQY_CLOUD_PART, (i + 1) * GQY_CLOUD_PART);
+      gqyCloudSay("正在上传 " + (i + 1) + "/" + total + "…");
+      await gqyCloudRetry(() => gqyCloudCall("/backup/" + id + "/chunk/" + i, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: part }),
+        (n) => gqyCloudSay("第 " + (i + 1) + "/" + total + " 块网络不稳，重试 " + n + "…"));
+    }
+    const device = /iPhone/.test(navigator.userAgent) ? "iPhone" : (navigator.platform || "");
+    await gqyCloudRetry(() => gqyCloudCall("/backup/" + id + "/commit", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chunks: Array.from({ length: total }, (_, i) => i), keyCount: conversations.length, size: blob.size, createdAt: new Date().toISOString(), device, withKeys: withKey }) }));
+    gqyCloudSay("传好了：" + conversations.length + " 个对话 · " + (blob.size / 1048576).toFixed(1) + " MB" + (withKey ? "，含 API Key" : "，不含 API Key") + "。云端最多留最近 5 份。");
+  } catch (e) { gqyCloudSay("上传没完成：" + e.message); }
+  gqyCloudBusy = false; gqyCloudRender();
+}
+async function gqyCloudRestore(entry) {
+  if (gqyCloudBusy) return;
+  gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在下载…");
+  try {
+    const manifest = await gqyCloudCall("/backup/" + entry.id);
+    const parts = [];
+    for (let i = 0; i < manifest.chunks.length; i++) {
+      gqyCloudSay("正在下载 " + (i + 1) + "/" + manifest.chunks.length + "…");
+      parts.push(await gqyCloudRetry(() => gqyCloudCall("/backup/" + entry.id + "/chunk/" + manifest.chunks[i], {}, "blob")));
+    }
+    const text = await new Blob(parts, { type: "application/json" }).text();
+    gqyCloudSay("");
+    importBackup({ name: "cloud.json" }, { text, mediaMap: new Map(), mediaParts: new Set() });
+  } catch (e) { gqyCloudSay("恢复没完成：" + e.message); }
+  gqyCloudBusy = false; gqyCloudRender();
+}
+
 // Export all data (conversations + settings) as a downloadable JSON file.
 async function exportBackup() {
   showToast("正在打包备份…");
@@ -27816,14 +27988,7 @@ async function exportBackup() {
   // 中间让出主线程，网页进程里始终只有一小段字符串。文件内容和以前一样，恢复备份不用改。
   const split = backupUseShareSheet();
   const media = split ? backupMediaSplitter(Date.now().toString(36)) : null;
-  const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, [
-    ["conversations", conversations, true],
-    ["settings", backupSettings],
-    ["roleplayCards", roleplayCardLibrary],
-    ["workbench", workbenchBackupSnapshot()],
-    ["album", album, true],
-    ["readingRoom", readingRoom],
-  ], media);
+  const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, backupFields(backupSettings, album, readingRoom), media);
   const stamp = new Date().toISOString().slice(0, 10);
   const name = `jyc-chat-backup-${stamp}.json`;
   const msgCount = conversations.reduce((n, c) => n + (c.messages ? c.messages.length : 0), 0);
@@ -32729,6 +32894,12 @@ async function init() {
 
   // Local backup / restore
   $("export-btn").onclick = exportBackup;
+  $("gqy-cloud-send").onclick = () => void gqyCloudSendCode();
+  $("gqy-cloud-verify").onclick = () => void gqyCloudVerify();
+  $("gqy-cloud-upload").onclick = () => void gqyCloudUpload();
+  $("gqy-cloud-logout").onclick = () => void gqyCloudLogout();
+  $("gqy-cloud-code").oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); };
+  try { gqyCloudRender(); } catch (e) { console.warn("[cloud] render", e); }
   $("update-btn").onclick = forceUpdate;
   // 显示当前实际在用的缓存版本（来自 sw.js 的 role-chat-cache-vN），方便确认是否已更新。
   // 强制刷新后缓存要过几秒才建好，所以先显示「≥v300」，再隔 2 秒重读几次。
