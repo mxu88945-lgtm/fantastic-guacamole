@@ -28,5 +28,5 @@ assert.equal(bedsideNudgePrompt(false), '');
 assert.match(html, /bedsideNudgePending/);
 assert.match(html, /id="bedside-nudge-btn"/);
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.match(sw, /role-chat-cache-v553/);
+assert.match(sw, /role-chat-cache-v554/);
 console.log('bedside nudge regression: ok');

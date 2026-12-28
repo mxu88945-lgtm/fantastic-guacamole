@@ -4700,6 +4700,14 @@
             </div>
           </div>
           <div id="gqy-cloud-main" style="display:none;margin-top:8px;">
+            <div style="font-size:13px;margin-bottom:4px;">要备份哪些（设置、角色卡、工作台总是带上）：</div>
+            <div id="gqy-cloud-parts" style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-bottom:8px;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="main" checked style="width:auto;" /> 主聊天</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="phone" checked style="width:auto;" /> 小手机</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="rp" checked style="width:auto;" /> 剧场</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="album" checked style="width:auto;" /> 相册</label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="reading" checked style="width:auto;" /> 书房</label>
+            </div>
             <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
               <input type="checkbox" id="gqy-cloud-withkey" style="width:auto;" /> 云备份里包含 API Key
             </label>
@@ -27652,7 +27660,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.152";
+const APP_VERSION = "1.0.153";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27869,6 +27877,11 @@ async function gqyCloudRetry(run, onRetry) {
     }
   }
 }
+// 1.0.153 分段：主聊天 / 小手机 / 剧场 三类对话 + 相册 + 书房，可只勾一部分。
+const GQY_PART_NAMES = { main: "主聊天", phone: "小手机", rp: "剧场", album: "相册", reading: "书房" };
+const GQY_ALL_PARTS = ["main", "phone", "rp", "album", "reading"];
+const gqyConvPart = (c) => (c && c.phone === true) ? "phone" : (c && c.rpProject) ? "rp" : "main";
+function gqyCloudParts() { return [...document.querySelectorAll("#gqy-cloud-parts input[data-part]")].filter(i => i.checked).map(i => i.dataset.part); }
 function gqyCloudSay(text) { const el = $("gqy-cloud-status"); if (el) el.textContent = text || ""; }
 let gqyCloudBusy = false;
 function gqyCloudRender() {
@@ -27893,7 +27906,7 @@ async function gqyCloudList() {
     row.style.cssText = "display:flex;align-items:center;gap:8px;";
     const info = document.createElement("span");
     info.style.cssText = "flex:1;min-width:0;";
-    info.textContent = gqyWhen(entry.createdAt) + " · " + (entry.size / 1048576).toFixed(1) + " MB" + (entry.withKeys ? " · 含 Key" : "") + (entry.device ? " · " + entry.device : "");
+    info.textContent = gqyWhen(entry.createdAt) + " · " + (Array.isArray(entry.parts) && entry.parts.length ? entry.parts.map(p => GQY_PART_NAMES[p] || p).join("+") : "整份") + " · " + (entry.size / 1048576).toFixed(1) + " MB" + (entry.withKeys ? " · 含 Key" : "") + (entry.device ? " · " + entry.device : "");
     const rb = document.createElement("button"); rb.className = "mini-btn"; rb.textContent = "恢复"; rb.onclick = () => gqyCloudRestore(entry);
     const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "删"; db.onclick = async () => {
       if (gqyCloudBusy || !confirm("删掉 " + gqyWhen(entry.createdAt) + " 这份云备份？")) return;
@@ -27935,12 +27948,20 @@ async function gqyCloudUpload() {
   gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在打包…");
   try {
     if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }
-    const album = window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : [];
-    const readingRoom = window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : null;
+    const parts = gqyCloudParts();
+    if (!parts.length) throw new Error("至少勾一项");
+    const full = GQY_ALL_PARTS.every(p => parts.includes(p));
+    const album = parts.includes("album") && window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : undefined;
+    const readingRoom = parts.includes("reading") && window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : undefined;
     const withKey = $("gqy-cloud-withkey").checked;
     let backupSettings = settingsDedupedForStore(settings);
     if (!withKey) backupSettings = settingsWithoutSecrets(backupSettings);
-    const blob = await backupBuildBlob({ app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() }, backupFields(backupSettings, album, readingRoom), null);
+    const fields = backupFields(backupSettings, album, readingRoom);
+    const convs = full ? conversations : conversations.filter(c => parts.includes(gqyConvPart(c)));
+    fields[0] = ["conversations", convs, true];
+    const head = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() };
+    if (!full) head.cloudParts = parts;
+    const blob = await backupBuildBlob(head, fields, null);
     const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
     const total = Math.max(1, Math.ceil(blob.size / GQY_CLOUD_PART));
     for (let i = 0; i < total; i++) {
@@ -27951,8 +27972,8 @@ async function gqyCloudUpload() {
     }
     const device = /iPhone/.test(navigator.userAgent) ? "iPhone" : (navigator.platform || "");
     await gqyCloudRetry(() => gqyCloudCall("/backup/" + id + "/commit", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chunks: Array.from({ length: total }, (_, i) => i), keyCount: conversations.length, size: blob.size, createdAt: new Date().toISOString(), device, withKeys: withKey }) }));
-    gqyCloudSay("传好了：" + conversations.length + " 个对话 · " + (blob.size / 1048576).toFixed(1) + " MB" + (withKey ? "，含 API Key" : "，不含 API Key") + "。云端最多留最近 5 份。");
+      body: JSON.stringify({ chunks: Array.from({ length: total }, (_, i) => i), keyCount: convs.length, size: blob.size, createdAt: new Date().toISOString(), device, withKeys: withKey, scope: full ? "full" : "light", parts: full ? undefined : parts }) }));
+    gqyCloudSay("传好了（" + (full ? "整份" : parts.map(p => GQY_PART_NAMES[p]).join("、")) + "）：" + convs.length + " 个对话 · " + (blob.size / 1048576).toFixed(1) + " MB" + (withKey ? "，含 API Key" : "，不含 API Key") + "。云端最多留最近 5 份。");
   } catch (e) { gqyCloudSay("上传没完成：" + e.message); }
   gqyCloudBusy = false; gqyCloudRender();
 }
@@ -27968,7 +27989,14 @@ async function gqyCloudRestore(entry) {
     }
     const text = await new Blob(parts, { type: "application/json" }).text();
     gqyCloudSay("");
-    importBackup({ name: "cloud.json" }, { text, mediaMap: new Map(), mediaParts: new Set() });
+    const partsIn = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : null;
+    // 分段备份：没备的那几类对话保留本机的，相册 / 书房没备就不动（字段本来就不在备份里）
+    const transform = partsIn ? (data) => {
+      const keep = conversations.filter(c => !partsIn.includes(gqyConvPart(c)));
+      data.conversations = [...keep, ...(Array.isArray(data.conversations) ? data.conversations : [])];
+    } : null;
+    if (partsIn && !confirm("这份只有「" + partsIn.map(p => GQY_PART_NAMES[p] || p).join("、") + "」，恢复时只换这几样，其它保留本机的。")) { gqyCloudBusy = false; gqyCloudRender(); gqyCloudSay(""); return; }
+    importBackup({ name: "cloud.json" }, { text, mediaMap: new Map(), mediaParts: new Set(), transform });
   } catch (e) { gqyCloudSay("恢复没完成：" + e.message); }
   gqyCloudBusy = false; gqyCloudRender();
 }
@@ -28100,6 +28128,7 @@ function importBackup(file, multi) {
       };
       swap(data);
     }
+    if (multi && typeof multi.transform === "function" && data && Array.isArray(data.conversations)) multi.transform(data);
     if (!data || !Array.isArray(data.conversations)) { showToast("不是有效的备份文件"); return; }
     if (!confirm("恢复备份会覆盖当前所有对话和设置，确定吗？")) return;
     const previousCloudConfig = cloudConfigSignature();
