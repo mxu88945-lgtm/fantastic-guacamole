@@ -16,7 +16,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.161"') && sw.includes('const CACHE = "role-chat-cache-v562"'), 'version 1.0.129 / sw v530')
+ok(html.includes('const APP_VERSION = "1.0.162"') && sw.includes('const CACHE = "role-chat-cache-v563"'), 'version 1.0.129 / sw v530')
 
 // ---------- 对话：读失败的 id 保留、不删、后台找回 ----------
 {

@@ -23252,8 +23252,11 @@ function applyCharThemeCss() {
   const own = settings.charThemeEnabled === false || charThemeDisabledByUrl() ? "" : sanitizeCharThemeCss(settings.charThemeCss || "");
   // 1.0.159 壁纸守卫：他写的样式可以改配色气泡，但不能把她自己设的壁纸盖掉/藏掉。
   // 只在真有壁纸（data-chat-bg="1"）且不在剧场时生效；没壁纸时他改背景照旧。
-  const css = own + "\nhtml[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main > #chat-bg{display:block!important;visibility:visible!important;opacity:1!important}" +
-    "\nhtml[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main,html[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main > .chat{background:transparent!important}";
+  // 1.0.162：守卫选择器叠 ID（#chat#chat#chat）把优先级拉满——他写 #chat / #messages / .main 的背景也盖不住壁纸。
+  const wall = "html[data-chat-bg=\"1\"] body:not(.rp-chat-active)";
+  const css = own + "\n" + wall + " div.main.main.main > #chat-bg#chat-bg#chat-bg{display:block!important;visibility:visible!important;opacity:1!important}" +
+    "\n" + wall + " div.main.main.main," + wall + " div.main.main.main > #chat#chat#chat," + wall + " #messages#messages#messages{background:transparent!important;background-image:none!important}" +
+    "\n" + wall + " div.main.main.main::before," + wall + " div.main.main.main::after," + wall + " #chat#chat#chat::before," + wall + " #chat#chat#chat::after{display:none!important}";
   if (!el) { el = document.createElement("style"); el.id = "char-theme-style"; }
   if (el.parentNode !== document.head || document.head.lastElementChild !== el) document.head.appendChild(el);
   if (el.textContent !== css) el.textContent = css;
@@ -23270,6 +23273,7 @@ function buildCharThemePrompt(enabled, currentCss, userName, slots, currentName)
 做法：在回复最后单独写一段 <theme-css>完整的 CSS</theme-css>。它会整段替换你上次写的样式，所以要把想保留的旧规则一起写上；写一个空的 <theme-css></theme-css> 就是恢复原样。
 常用选择器：body（整体背景）、header（顶栏）、#messages（聊天区）、.msg.assistant .bubble（你的气泡）、.msg.user .bubble（${user}的气泡）、.composer-wrap（底部输入区）、#input（输入框）；主题变量如 --accent（强调色）。
 App 自带主题的优先级很高，属性后面要加 !important 才能盖过。不要隐藏输入框、顶栏、设置按钮，不要用 display:none 藏整块界面，不超过 ${CHAR_THEME_MAX} 字。
+${user}自己设了聊天壁纸时，body、.main、#chat、#messages 的背景不要动（会被壁纸盖回去），改气泡、顶栏、输入区就好；想换整体背景就让${user}自己去设置里换壁纸。
 想存成一套以后能换回来，就给它起个名字：<theme-css name="名字">…</theme-css>（同名会覆盖，最多 ${CHAR_THEME_SLOTS_MAX} 套）。${user}要换回存过的某套时写 <theme-use>名字</theme-use>，恢复原样写 <theme-use>原样</theme-use>，这时不用再写整段 CSS。
 ${saved.length ? `已经存着的：${saved.join("、")}${currentName ? `；现在用的是「${normalizeCharThemeName(currentName)}」` : ""}。` : "还没存过成套的主题。"}
 这段不会显示给${user}，正文里用你自己的话说你改了什么就好，不要贴代码。${cur ? `\n你现在写着的样式：\n${cur}` : "\n你现在还没写过样式。"}`;
@@ -27831,7 +27835,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.161";
+const APP_VERSION = "1.0.162";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

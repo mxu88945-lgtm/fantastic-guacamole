@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.162（2026-12-29）他写的样式不再盖住壁纸（sw v563）
+- 她：换壁纸一直换不成功，提示「这套主题的背景已更换」但看不到。推断（未真机确认）：他写的 char-theme CSS 给 #chat / #messages / .main 上了背景，ID 选择器优先级高过 1.0.159 的类选择器守卫，把 #chat-bg 盖住了。守卫改成叠 ID（div.main.main.main > #chat-bg#chat-bg#chat-bg 强制显示；.main / #chat#chat#chat / #messages#messages#messages 背景透明；.main、#chat 的 ::before/::after 隐藏——#messages::after 是输入框留白，不动）。提示词加：她设了壁纸时别动 body/.main/#chat/#messages 背景。回归 wallpaper-guard-162。
+
 ## 1.0.161（2026-12-29）他做的主题能存好几套（sw v562）
 - 她：做完坚果云再让他存新主题。`<theme-css name="冬夜">…</theme-css>` 换上并存成一套（同名覆盖、最新在前、最多 12 套，settings.charThemeSlots [{name,css,at}]，当前名 settings.charThemeName，都进云同步键）；`<theme-use>冬夜</theme-use>` 换回存过的（先精确后包含匹配），`<theme-use>原样</theme-use>` 恢复。不带名字的 <theme-css> 照旧只换不存。提示词只列套名 + 当前名 + 当前 CSS，不把每套全文都发。流式半截 <theme-u… 也藏。
 - 设置 → 外观「🎨」卡下加「存着的主题」列表（用 / 删）+ 起名「存成一套」；恢复原样不删存着的。回归 char-theme-slots-161，char-theme-158 断言随改，版本号断言同步 1.0.161/v562。未真机验证。

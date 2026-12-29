@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const archives = readFileSync(new URL('../src/theme-archives.css', import.meta.url), 'utf8');
-assert.ok(html.includes('const APP_VERSION = "1.0.161"') && sw.includes('const CACHE = "role-chat-cache-v562";'), 'version 1.0.154 / sw v555');
+assert.ok(html.includes('const APP_VERSION = "1.0.162"') && sw.includes('const CACHE = "role-chat-cache-v563";'), 'version 1.0.154 / sw v555');
 // 顶栏挂着的头像胶囊保留
 assert.ok(html.includes('id="main-chat-capsule"') && html.includes('main-chat-capsule-face'), 'hanging header avatar capsule must stay');
 // 消息头像：不渲染 + CSS 兜底隐藏（含客人/剧场/档案）
