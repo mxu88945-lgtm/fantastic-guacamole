@@ -3115,7 +3115,7 @@
 <input type="file" id="aiAvatarFile" accept="image/*" style="display:none;" />
 <input type="file" id="importFile" accept=".json,application/json" multiple style="display:none;" />
 <input type="file" id="chatBgFile" accept="image/*" style="display:none;" />
-<input type="file" id="file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*" multiple style="display:none;" />
+<input type="file" id="file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*,.pdf,application/pdf,.docx,.xlsx" multiple style="display:none;" />
 <input type="file" id="conversation-file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*" multiple style="display:none;" />
 <section class="conversation-files-panel" id="conversation-files-panel" aria-label="本对话资料" aria-hidden="true">
   <div class="conversation-files-sheet" role="dialog" aria-modal="true" aria-labelledby="conversation-files-title">
@@ -27242,6 +27242,24 @@ function fileCardHtml(filePart) {
 // is stored privately in the part and only expanded when building the model request.
 function stageTextFile(file) {
   if (!file) return Promise.resolve();
+  // 1.0.156 PDF / Word / Excel：本机转成文字再当文本附件（src/doc-reader.js，按需加载 pdf.js）。
+  if (typeof window.gqyDocKind === "function" && window.gqyDocKind(file)) {
+    showToast("📄 正在读文件…", 2500);
+    const p = window.gqyReadDocument(file).then((out) => {
+      pendingAttachments.push({
+        type: "file",
+        name: file.name || "未命名文件",
+        size: file.size || 0,
+        mediaType: "text/plain",
+        text: out.text + (out.truncated ? "\n\n（文件太长，后面的部分没有发过来）" : ""),
+      });
+      renderAttachPreview();
+      showToast(out.truncated ? "📎 文件太长，只发了前 12 万字" : `📎 已读出文字${out.note ? `（${out.note}）` : ""}，作为附件加入`, 3600);
+    }).catch((error) => { showToast(`读不出这个文件：${(error && error.message) || error}`, 4800); });
+    attachmentStaging.push(p);
+    p.then(() => { attachmentStaging = attachmentStaging.filter((x) => x !== p); });
+    return p;
+  }
   if (file.size > TEXT_FILE_MAX_BYTES) {
     showToast("文件太大了（文本附件上限 1MB，请分段上传）", 4200);
     return Promise.resolve();
@@ -27656,7 +27674,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.155";
+const APP_VERSION = "1.0.156";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -34680,6 +34698,7 @@ if ("serviceWorker" in navigator) {
   <div class="music-mini-info"><span class="music-mini-name" id="music-mini-name"></span><span class="music-mini-artist" id="music-mini-artist"></span></div>
   <div class="music-mini-controls"><button type="button" id="music-mini-prev" aria-label="上一首">⏮︎</button><button type="button" id="music-mini-play" aria-label="播放或暂停">▶</button><button type="button" id="music-mini-next" aria-label="下一首">⏭︎</button><button type="button" id="music-mini-close" class="music-mini-close" aria-label="关闭播放器">✕</button></div>
 </div>
+<script type="module" src="./src/doc-reader.js"></script>
 <script type="module" src="./src/album-agency.js"></script>
 <script type="module" src="./src/album.js"></script>
 <script type="module" src="./src/reading-room.js"></script>

@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.156（2026-12-29）发文件给他看：PDF / Word / Excel（sw v557）
+- 「＋」文件 accept 加 .pdf/.docx/.xlsx；stageTextFile 开头遇到文档走 window.gqyReadDocument（src/doc-reader.js）在本机转文字，push 成普通 type:"file" 文本附件，后续发送 / 只读附件边界 / 预算截断全复用原链路。PDF=pdfjs-dist legacy 按需加载，docx/xlsx=fflate 解压取文字；30MB、12 万字上限。依赖 pdfjs-dist@4.10.38、fflate@0.8.2（devDependencies，vite 打包）。回归 doc-reader-156，file-attachment accept 断言随改，版本号断言同步 1.0.156/v557。未真机验证。
+
 ## 1.0.155（2026-12-29）删掉她标记的 10 个主聊天主题（sw v556）
 - 她截图标记 + 追加：雾蓝纸笺 paper、白笺通讯 mobile、雾白来信 letter、雾蓝长笺 mistnote、暗夜流光 nightglow、墨绿夜红 noirrouge、未送达·夜 unsent-dark、山河·夜 shanhe-dark、布丁来信 pudding、青橙唱片 vinyl（她当时正用这个）。保留 10 个：Claude 官端、极简白、磨砂气泡、浅灰信笺、磨砂信笺、玫瑰塔罗、雾灰书页、银雾余像、未送达、山河。
 - 做法：THEMES 条目移除（列表与 🌙 轮换都从 THEMES 来）；10 个 key 进 REMOVED_MAIN_THEMES，存着已删 key（含当前 vinyl）启动时 applyTheme 回落 THEMES[0]=Claude 官端，不白屏。剧场同名 scene-paper/mobile/letter/mistnote/nightglow/vinyl/pudding 保留（入口、预设、mainArchiveHeading 分支、共用样式文件 theme-archives/manuscript/rp-manuscript 都不删）；未送达/山河浅色版保留，其 css 里的深色段留着无入口。墨绿夜红是主聊天专属，样式链接与 src/theme-noirrouge.css 一并删除。archiveTheme/applyTheme 重渲染名单收成 greynote/frostnote；quote-solo 名单收成 unsent/shanhe。挂着的头像、滚钮、启动恢复、发送链路未动。回归 archive/theme/frostnote/greynote 断言随改，版本号断言同步 1.0.155/v556。未真机验证。

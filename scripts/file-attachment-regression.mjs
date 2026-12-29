@@ -10,7 +10,7 @@ const rejectText = (text, message) => {
   if (html.includes(text)) throw new Error(message)
 }
 
-requireText('id="file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*" multiple',
+requireText('id="file-input" accept=".txt,.md,.markdown,.json,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yml,.yaml,text/*,.pdf,application/pdf,.docx,.xlsx" multiple',
   'composer file picker does not support selecting multiple text files')
 requireText('const TEXT_FILE_MAX_BYTES = 1024 * 1024;',
   'text attachment ceiling is not the intended 1MB')
@@ -38,7 +38,7 @@ requireText('p.type === "image" || p.type === "sticker" || p.type === "file"',
   'edit-and-resend does not preserve file attachments')
 rejectText('已插入文件内容', 'legacy behavior still inserts an entire file into the composer')
 
-if (!sw.includes('const CACHE = "role-chat-cache-v556";')) {
+if (!sw.includes('const CACHE = "role-chat-cache-v557";')) {
   throw new Error('service worker cache was not bumped for file attachments')
 }
 

@@ -12,6 +12,8 @@
     "prebuild": "python3 scripts/inject-char-lock.py index.html && python3 scripts/inject-weather-time.py index.html"
   },
   "devDependencies": {
+    "fflate": "^0.8.2",
+    "pdfjs-dist": "^4.10.38",
     "vite": "^5.4.8"
   }
 }
