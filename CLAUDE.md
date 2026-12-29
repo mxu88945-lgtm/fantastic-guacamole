@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 1.0.158（2026-12-29）他在聊天里改界面样式（sw v559）
+- 她选北极星第 3 项（themeToolState 的简化版）。主聊天里她让他改界面/配色/气泡/背景时，他在回复末尾写 `<theme-css>完整 CSS</theme-css>`：整段替换上次的，空块 = 恢复原样；不显示给她（流式半截也藏），toast 提示。存 settings.charThemeCss（charThemeEnabled 默认开，进云同步键），`<style id="char-theme-style">` 放 head 最后；applyTheme 时重新挂。净化：去 @import / javascript: / expression( / style、script 标签，上限 12000 字。system 稳定段带说明 + 他当前样式（只在改动时变，缓存照样命中）。剧场/独立配角/项目/后台/访客不生效。
+- 设置 → 外观「🎨 让他在聊天里改界面样式」：开关、当前样式可编辑保存、恢复原样。改坏了网址加 ?nocss 临时关。没做聊天里的一键撤回按钮。回归 char-theme-158，版本号断言同步 1.0.158/v559。未真机验证。
+
 ## 1.0.157（2026-12-29）删掉微调强调色调色板（sw v558）
 - 她：主题下面那个调色板也删了吧。删「外观·主题」下微调强调色一排色点 + 自定义取色器入口，及 ACCENT_PRESETS/setAccent/renderAccentSwatches/picker 绑定/.swatch 样式。applyAccent 改为一律用当前主题自己的 accent 并覆盖 settings.accent，旧自定义强调色启动即回退主题默认、不残留。保留 10 个主题、挂着的头像、滚钮、启动恢复、系统文字·Tavo 式正文/旁白颜色设置未动。回归新增 accent-palette-157，版本号断言同步 1.0.157/v558。未真机验证。
 

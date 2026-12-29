@@ -4002,6 +4002,15 @@
           </div>
           <span class="hint">每套主题有自己的背景图和雾化/蒙版，切换主题会一起换过去。背景图存在本地（不上云）。</span>
         </div>
+        <div class="field" id="char-theme-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
+          <label style="display:flex; align-items:center; gap:8px; font-weight:600;"><input type="checkbox" id="charThemeEnabledToggle" checked /> 🎨 让他在聊天里改界面样式</label>
+          <span class="hint">跟他说「把气泡改成…」「背景换成…」，他会写一段样式替你换上。下面是他现在写着的样式，可以自己改了保存，或者恢复原样。界面被改坏时，网址后面加 ?nocss 打开就会暂时关掉。</span>
+          <textarea id="charThemeCssBox" rows="5" spellcheck="false" placeholder="他还没改过" style="width:100%; margin-top:8px; font-family:ui-monospace,Menlo,monospace; font-size:12px;"></textarea>
+          <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:8px;">
+            <button class="mini-btn" id="charThemeReset" type="button">恢复原样</button>
+            <button class="mini-btn primary" id="charThemeSave" type="button">保存</button>
+          </div>
+        </div>
         <div class="field" id="pet-settings-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <div class="pet-settings-head">
             <div><strong>桌宠 · 小挂件</strong><span>会自己慢慢爬，可拖动，点一下还会回应你。</span></div>
@@ -5480,6 +5489,7 @@ let settings = {
   replyHelperModel: "",      // AI 帮答专用模型（空 = 所选接口当前模型）
   roleMemoryV2: false,     // 已把旧的全局记忆安全归入当前角色
   agencyPauseEnabled: false, agencyRoomEnabled: false, agencyBodyEnabled: false, bedsideNudgeEnabled: false,  // v379/v417 陪伴互动（默认关）
+  charThemeEnabled: true, charThemeCss: "",  // 1.0.158 他在聊天里改界面样式（北极星 themeToolState 的简化版）：回复里 <theme-css>…</theme-css> 整段替换
   selfCardEnabled: true,  // v366 他自己写的卡：让他自己补全（数据存在 roles[i].selfCard / selfCardHistory）
   rpFilmCardEnabled: true,  // 1.0.36 剧场美化卡（从惟境搬来）：剧场回复末尾 <film> 块 → 唱片机配乐 + 胶片 + 题记 + 人物档案 + 心声
   songPickEnabled: true,  // v359 让他自己点歌：歌单非空时提示词附上歌名，回复末尾 [点歌:歌名] 自动切歌
@@ -5560,7 +5570,7 @@ const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activ
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
-  "reminderEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
+  "reminderEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
 let conversations = []; // [{id, title, messages:[{role,content}], updatedAt}]
 let roleplayCardLibrary = [];
 let roleplayCardLibraryDeleted = [];
@@ -20400,6 +20410,8 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       selfCardText = buildSelfCardPrompt(selfCardRole?.selfCard, settings.selfCardEnabled !== false, settings.aiName || "顾祁砚", settings.userName);
     } catch (_) { selfCardText = ""; }
     if (selfCardText) systemText = systemText ? systemText + "\n\n" + selfCardText : selfCardText;
+    const charThemeText = typeof buildCharThemePrompt === "function" ? buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName) : "";
+    if (charThemeText) systemText = systemText ? systemText + "\n\n" + charThemeText : charThemeText;
     // v379 他的小天地：规则 + 本轮身体状态/申请继续/隐私室申请（开关都关时为空）
     // 1.0.66：规则留在 system；身体状态/申请继续/隐私室申请每轮会变，进本轮背景。
     let agencyText = "", agencyTurnText = "";
@@ -23101,6 +23113,7 @@ function stripSelfCardTags(text, streaming) {
   if (typeof stripGuestTags === "function") text = stripGuestTags(text, streaming);
   if (typeof stripAgencyTags === "function") text = stripAgencyTags(text, streaming);
   if (typeof stripAlbumAgencyTags === "function") text = stripAlbumAgencyTags(text, streaming);
+  if (typeof stripCharThemeTags === "function") text = stripCharThemeTags(text, streaming);
   if (typeof text !== "string" || !text || !/[\[【［]/.test(text)) return text;
   let out = text;
   if (/自我卡/.test(out)) out = out.replace(selfCardTagRe(), "");
@@ -23129,6 +23142,67 @@ ${body ? "上面这份是你自己写的自我卡。" : "你还有一份空着�
   return parts.join("\n\n");
 }
 /* self-card:end */
+/* char-theme:start — 1.0.158 他在聊天里改界面样式。回复里写 <theme-css>完整 CSS</theme-css>：整段替换他上次写的；空块 = 清掉。
+   只在主聊天、开关开着时生效；存在 settings.charThemeCss，<style id="char-theme-style"> 放在 head 最后。网址加 ?nocss 可临时关掉。 */
+var CHAR_THEME_MAX = 12000;
+function sanitizeCharThemeCss(css) {
+  let out = String(css || "").replace(/^\s*```[a-z]*\s*/i, "").replace(/\s*```\s*$/i, "");
+  out = out.replace(/<\/?style[^>]*>/gi, "").replace(/<\/?[a-z][^>]*>/gi, "")
+    .replace(/@import[^;]*;?/gi, "").replace(/expression\s*\(/gi, "(").replace(/javascript\s*:/gi, "")
+    .replace(/-moz-binding[^;}]*;?/gi, "").replace(/behavior\s*:[^;}]*;?/gi, "");
+  return out.trim().slice(0, CHAR_THEME_MAX);
+}
+function charThemeTagRe() { return /<theme-css\s*>([\s\S]*?)<\/theme-css\s*>/gi; }
+/** 回复里最后一个完整的 <theme-css> 块；没有返回 null，空块返回 ""（= 清掉）。 */
+function parseCharThemeTag(text) {
+  if (typeof text !== "string" || !/<theme-css/i.test(text)) return null;
+  let last = null, m;
+  const re = charThemeTagRe();
+  while ((m = re.exec(text))) last = sanitizeCharThemeCss(m[1]);
+  return last;
+}
+function stripCharThemeTags(text, streaming) {
+  if (typeof text !== "string" || !text || !/</.test(text)) return text;
+  let out = text.replace(charThemeTagRe(), "").replace(/<theme-css\b[\s\S]*$/i, "");
+  if (streaming) out = out.replace(/<(?:t(?:h(?:e(?:m(?:e(?:-(?:c(?:s(?:s)?)?)?)?)?)?)?)?)?$/i, "");
+  if (out === text) return text;
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
+}
+function extractCharThemeEdit(text) {
+  if (typeof text !== "string" || !/<theme-css/i.test(text)) return { text, css: null };
+  return { text: stripCharThemeTags(text).trim(), css: parseCharThemeTag(text) };
+}
+function charThemeDisabledByUrl() {
+  try { return /[?&#]nocss\b/.test(String(location.search || "") + String(location.hash || "")); } catch (_) { return false; }
+}
+function applyCharThemeCss() {
+  if (typeof document === "undefined") return;
+  let el = document.getElementById("char-theme-style");
+  const css = settings.charThemeEnabled === false || charThemeDisabledByUrl() ? "" : sanitizeCharThemeCss(settings.charThemeCss || "");
+  if (!el) { el = document.createElement("style"); el.id = "char-theme-style"; }
+  if (el.parentNode !== document.head || document.head.lastElementChild !== el) document.head.appendChild(el);
+  if (el.textContent !== css) el.textContent = css;
+}
+/** 稳定 system 里的说明；只有她开着开关才给。当前样式跟着发，他改的时候知道自己上次写了什么。 */
+function buildCharThemePrompt(enabled, currentCss, userName) {
+  if (!enabled) return "";
+  const her = String(userName || "").trim();
+  const user = her && her !== "你" ? her : "她";
+  const cur = sanitizeCharThemeCss(currentCss || "");
+  return `【界面样式｜你可以帮${user}改这个聊天 App 的样子】
+只有${user}让你改界面、主题、配色、气泡、字体、背景之类的时候才用，平时绝不主动改。
+做法：在回复最后单独写一段 <theme-css>完整的 CSS</theme-css>。它会整段替换你上次写的样式，所以要把想保留的旧规则一起写上；写一个空的 <theme-css></theme-css> 就是恢复原样。
+常用选择器：body（整体背景）、header（顶栏）、#messages（聊天区）、.msg.assistant .bubble（你的气泡）、.msg.user .bubble（${user}的气泡）、.composer-wrap（底部输入区）、#input（输入框）；主题变量如 --accent（强调色）。
+App 自带主题的优先级很高，属性后面要加 !important 才能盖过。不要隐藏输入框、顶栏、设置按钮，不要用 display:none 藏整块界面，不超过 ${CHAR_THEME_MAX} 字。
+这段不会显示给${user}，正文里用你自己的话说你改了什么就好，不要贴代码。${cur ? `\n你现在写着的样式：\n${cur}` : "\n你现在还没写过样式。"}`;
+}
+/* char-theme:end */
+function renderCharThemeSettings() {
+  const toggle = document.getElementById("charThemeEnabledToggle");
+  const box = document.getElementById("charThemeCssBox");
+  if (toggle) toggle.checked = settings.charThemeEnabled !== false;
+  if (box && document.activeElement !== box) box.value = settings.charThemeCss || "";
+}
 /* album-agency:start — v387 顾祁砚自己的相册（移植惟境 v267–v272 思路）。[存相册:说明(|锁)] [相册密码:x] [锁照片:词] [解锁照片:词] [翻相册:词]
    纯规则在 src/album-agency.js（window.JYCAlbumAgency）；这里只放同步的剥离和发图格式，回归脚本只 eval 这一段。 */
 var pendingAlbumPeeks = [];   // 本轮翻相册：[{assistant, text, photos}]，streamChat 追加到请求末尾，回复结束清空
@@ -27662,7 +27736,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.157";
+const APP_VERSION = "1.0.158";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -29967,6 +30041,17 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     assistantMsg.content = selfCardResult.text;
     if (typeof assistantMsg.reasoning === "string" && typeof stripSelfCardTags === "function") assistantMsg.reasoning = stripSelfCardTags(assistantMsg.reasoning);
     const selfCardEdit = !independent && !replyProject && !backstageMode && settings.selfCardEnabled !== false ? selfCardResult.edit : null;
+    // 1.0.158 他改界面样式：<theme-css> 一律剥掉；只有主聊天且开关开着才真的换
+    const charThemeResult = typeof extractCharThemeEdit === "function" ? extractCharThemeEdit(assistantMsg.content) : { text: assistantMsg.content, css: null };
+    assistantMsg.content = charThemeResult.text;
+    if (typeof assistantMsg.reasoning === "string" && typeof stripCharThemeTags === "function") assistantMsg.reasoning = stripCharThemeTags(assistantMsg.reasoning);
+    if (charThemeResult.css !== null && !guestTurn && !independent && !replyProject && !backstageMode && settings.charThemeEnabled !== false) {
+      settings.charThemeCss = charThemeResult.css;
+      saveSettings();
+      applyCharThemeCss();
+      if (typeof renderCharThemeSettings === "function") renderCharThemeSettings();
+      showToast(charThemeResult.css ? "🎨 他改了界面样式（设置 → 外观里可以恢复）" : "🎨 他把界面样式恢复原样了", 4200);
+    }
     // Speaker labels are internal context markers, not visible roleplay prose.
     assistantMsg.content = stripRoleplaySpeakerMarker(assistantMsg.content);
     // The role may leave one private diary line for its next instance. Save it in
@@ -30452,6 +30537,7 @@ for (let i = THEMES.length - 1; i >= 0; i--) {
 }
 function currentTheme() { return THEMES.find(t => t.key === settings.themeName) || THEMES[0]; }
 function applyTheme() {
+  try { if (typeof applyCharThemeCss === "function") setTimeout(applyCharThemeCss, 0); } catch (_) {}
   if (RETIRED_MAIN_THEMES.has(settings.themeName)) {
     settings.themeName = THEMES[0].key;
     settings.accent = THEMES[0].vars.accent;
@@ -31780,6 +31866,7 @@ function updateStatusLine() {
   el.textContent = `${ap ? ap.name + " · " : ""}${getModelDisplayLabel(m)}`;
 }
 function openSettings(force) {
+  try { if (typeof renderCharThemeSettings === "function") setTimeout(renderCharThemeSettings, 0); } catch (_) {}
   window.__settingsReturnTo = null;
   const panel = $("settings-panel");
   if (force) panel.classList.add("open"); else panel.classList.toggle("open");
@@ -32799,6 +32886,10 @@ async function init() {
     await setChatBgFile(file);
   };
   $("bg-clear").onclick = clearChatBackground;
+  renderCharThemeSettings();
+  $("charThemeEnabledToggle").onchange = (e) => { settings.charThemeEnabled = !!e.target.checked; saveSettings(); applyCharThemeCss(); };
+  $("charThemeSave").onclick = () => { settings.charThemeCss = sanitizeCharThemeCss($("charThemeCssBox").value); saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已保存界面样式"); };
+  $("charThemeReset").onclick = () => { if (!settings.charThemeCss || confirm("清掉他写的界面样式，恢复主题原样？")) { settings.charThemeCss = ""; saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已恢复原样"); } };
   $("chatBgBlur").addEventListener("input", () => {
     settings.chatBgBlur = parseInt($("chatBgBlur").value);
     $("bgBlurVal").textContent = settings.chatBgBlur;
