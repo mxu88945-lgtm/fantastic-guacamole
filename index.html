@@ -5690,7 +5690,7 @@ async function dbGet(key) {
     }
   }
 }
-async function dbPut(key, value) {
+async function dbPutOnce(key, value) {
   const db = await openAppDb();
   const write = new Promise((resolve, reject) => {
     let tx;
@@ -5702,6 +5702,12 @@ async function dbPut(key, value) {
   });
   try { return await withTimeout(write, IDB_TX_TIMEOUT_MS, "IndexedDB write timeout"); }
   catch (error) { if (error?.message === "IndexedDB write timeout") dropAppDb(); throw error; }
+}
+async function dbPut(key, value) {
+  // 1.0.159：iOS 从相册选图回来 PWA 被挂起，旧连接失效时写入会挂到超时
+  // （壁纸就是这样「没换成功」）。put 同键同值是幂等的，丢掉旧连接重开再写一次。
+  try { return await dbPutOnce(key, value); }
+  catch (error) { dropAppDb(); return dbPutOnce(key, value); }
 }
 async function dbDelete(key) {
   const db = await openAppDb();
@@ -23178,7 +23184,11 @@ function charThemeDisabledByUrl() {
 function applyCharThemeCss() {
   if (typeof document === "undefined") return;
   let el = document.getElementById("char-theme-style");
-  const css = settings.charThemeEnabled === false || charThemeDisabledByUrl() ? "" : sanitizeCharThemeCss(settings.charThemeCss || "");
+  const own = settings.charThemeEnabled === false || charThemeDisabledByUrl() ? "" : sanitizeCharThemeCss(settings.charThemeCss || "");
+  // 1.0.159 壁纸守卫：他写的样式可以改配色气泡，但不能把她自己设的壁纸盖掉/藏掉。
+  // 只在真有壁纸（data-chat-bg="1"）且不在剧场时生效；没壁纸时他改背景照旧。
+  const css = own + "\nhtml[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main > #chat-bg{display:block!important;visibility:visible!important;opacity:1!important}" +
+    "\nhtml[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main,html[data-chat-bg=\"1\"] body:not(.rp-chat-active) .main > .chat{background:transparent!important}";
   if (!el) { el = document.createElement("style"); el.id = "char-theme-style"; }
   if (el.parentNode !== document.head || document.head.lastElementChild !== el) document.head.appendChild(el);
   if (el.textContent !== css) el.textContent = css;
@@ -27736,7 +27746,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.158";
+const APP_VERSION = "1.0.159";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30959,13 +30969,16 @@ async function loadThemeBackground() {
   const prefs = themeBgPrefs(theme);
   settings.chatBgBlur = prefs.blur; settings.chatBgDim = prefs.dim;
   syncBgSliders();
-  let blob = null;
-  try { blob = await dbGet(chatBgKeyFor(theme)); } catch (error) { console.warn("Theme background load failed", error); }
+  let blob = null, loadFailed = false;
+  try { blob = await dbGet(chatBgKeyFor(theme)); } catch (error) { loadFailed = true; console.warn("Theme background load failed", error); }
   // 1.0.71 磨砂信笺自己还没设背景时，只读借用浅灰信笺的壁纸（不复制、不改浅灰信笺）；她在磨砂信笺里清除过背景就不再借。
   if (!(blob instanceof Blob) && theme === "frostnote" && !settings.frostnoteBgCleared) {
     try { blob = await dbGet(chatBgKeyFor("greynote")); } catch (_) { blob = null; }
   }
   if (revision !== chatBgLoadRevision) return;
+  // 1.0.159：读失败（连接失效/熔断）不等于没壁纸——别把正显示着的壁纸清掉，
+  // 不然切主题/云同步一读失败壁纸就消失。读成功且确实没有才清。
+  if (loadFailed && !(blob instanceof Blob) && chatBgObjectUrl) { applyChatBg(); return; }
   replaceChatBgObjectUrl(blob instanceof Blob ? blob : null);
   applyChatBg();
 }
@@ -31016,16 +31029,25 @@ async function setChatBgFile(file) {
     context.drawImage(img, 0, 0, w, h);
     const blob = await canvasToJpegBlob(canvas);
     if (revision !== chatBgLoadRevision) return;
-    const committed = await (chatBgWriteQueue = chatBgWriteQueue.catch(() => {}).then(async () => {
-      if (revision !== chatBgLoadRevision) return false;
-      await dbPut(chatBgKeyFor(theme), blob);
-      return revision === chatBgLoadRevision;
-    }));
-    if (!committed) return;
+    // 1.0.159：先换上显示、再落盘。以前必须等 IndexedDB 写成功才显示，
+    // iOS 选图回来连接失效时写入挂起/超时，壁纸就一直不显示、像没换成功。
+    chatBgTheme = theme;
     replaceChatBgObjectUrl(blob);
     settings.chatBg = "";
     saveSettings();
     applyChatBg();
+    try {
+      // 写入按队列顺序落盘，不因切主题/云同步的 revision 变化被静默丢弃；
+      // 写的是选图时那套主题的键，切走再切回来壁纸还在。
+      await (chatBgWriteQueue = chatBgWriteQueue.catch(() => {}).then(async () => {
+        await dbPut(chatBgKeyFor(theme), blob);
+      }));
+    } catch (error) {
+      console.warn("Background save failed", error);
+      showToast("🖼️ 背景已换上，但保存没成功，重开可能没了，再换一次试试", 4200);
+      refreshStorageStatus();
+      return;
+    }
     refreshStorageStatus();
     showToast("🖼️ 这套主题的背景已更换");
   } catch (error) {
@@ -31036,7 +31058,9 @@ async function setChatBgFile(file) {
 }
 async function clearChatBackground() {
   ++chatBgLoadRevision;
-  try { await dbDelete(chatBgKeyFor(settings.themeName || "claude")); }
+  const theme = settings.themeName || "claude";
+  chatBgTheme = theme;
+  try { await (chatBgWriteQueue = chatBgWriteQueue.catch(() => {}).then(async () => { await dbDelete(chatBgKeyFor(theme)); })); }
   catch (error) { console.warn("Background delete deferred", error); }
   if (settings.themeName === "frostnote") settings.frostnoteBgCleared = true;
   replaceChatBgObjectUrl(null);

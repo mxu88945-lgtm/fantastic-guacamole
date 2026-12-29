@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 1.0.159（2026-12-29）换壁纸没换成功、不显示修复（sw v560）
+- 她：删完主题后主题换壁纸没换成功、不显示。根因链：壁纸旧逻辑必须等 IndexedDB 写成功才显示，iOS 从相册选图回来 PWA 被挂起、旧连接失效时写入挂起/超时（v376 已知问题），壁纸就一直不显示；dbPut 还不像 dbGet 那样丢旧连接重试。另有三处会让壁纸「消失」：切主题/云同步时 loadThemeBackground 读失败就把正显示的壁纸清掉；1.0.158 他写的 theme-css 能把 #chat-bg 藏掉或用不透明底盖住；主页 dashboard 不透明底整块盖住壁纸（在主页换完关设置像没换）。
+- 修：setChatBgFile 先换上显示再落盘，写入走队列不因 revision 变化被静默丢弃（写选图时那套主题的键），保存失败明确 toast 且壁纸先留着；dbPut 失败丢旧连接重试一次（幂等）；loadThemeBackground 读失败保留正显示的壁纸；clearChatBackground 走同一写入队列防复活；applyCharThemeCss 末尾加壁纸守卫（data-chat-bg=1 且非剧场时 #chat-bg 必须显示、.main/.chat 透明，没壁纸时他改背景不受影响，theme-css 功能不删）；dashboard.css 有壁纸时主页底改半透明透出壁纸。已删 10 主题与调色板不加回，挂着的头像、滚钮 v238、启动恢复、发送/剧场隔离/按窗口选模型未动。回归新增 wallpaper-159，版本号断言同步 1.0.159/v560。未真机验证。
+
 ## 1.0.158（2026-12-29）他在聊天里改界面样式（sw v559）
 - 她选北极星第 3 项（themeToolState 的简化版）。主聊天里她让他改界面/配色/气泡/背景时，他在回复末尾写 `<theme-css>完整 CSS</theme-css>`：整段替换上次的，空块 = 恢复原样；不显示给她（流式半截也藏），toast 提示。存 settings.charThemeCss（charThemeEnabled 默认开，进云同步键），`<style id="char-theme-style">` 放 head 最后；applyTheme 时重新挂。净化：去 @import / javascript: / expression( / style、script 标签，上限 12000 字。system 稳定段带说明 + 他当前样式（只在改动时变，缓存照样命中）。剧场/独立配角/项目/后台/访客不生效。
 - 设置 → 外观「🎨 让他在聊天里改界面样式」：开关、当前样式可编辑保存、恢复原样。改坏了网址加 ?nocss 临时关。没做聊天里的一键撤回按钮。回归 char-theme-158，版本号断言同步 1.0.158/v559。未真机验证。

@@ -201,7 +201,7 @@ ok(html.includes('localStorage.setItem("jyc_themebg", t.vars.bg);')
   && html.includes('localStorage.setItem("jyc_themedark", t.dark ? "1" : "0");'),
   'runtime notch color persistence was changed')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v559";'), 'service worker cache was not bumped for the warm liquid theme')
+ok(sw.includes('const CACHE = "role-chat-cache-v560";'), 'service worker cache was not bumped for the warm liquid theme')
 
 console.log(`theme regression: ${checks} checks passed`)
 
@@ -209,7 +209,7 @@ console.log(`theme regression: ${checks} checks passed`)
 {
   const fs = await import('node:fs');
   const h = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const must = ['const chatBgKeyFor = theme =>', 'async function loadThemeBackground()', 'settings.chatBgThemedV1', 'await dbPut(chatBgKeyFor(theme), blob);', 'dbDelete(chatBgKeyFor(settings.themeName', 'saveThemeBgPrefs(); saveSettings(); applyChatBg();', 'chatBgTheme !== (settings.themeName || "claude")) loadThemeBackground()'];
+  const must = ['const chatBgKeyFor = theme =>', 'async function loadThemeBackground()', 'settings.chatBgThemedV1', 'await dbPut(chatBgKeyFor(theme), blob);', 'dbDelete(chatBgKeyFor(theme))', 'saveThemeBgPrefs(); saveSettings(); applyChatBg();', 'chatBgTheme !== (settings.themeName || "claude")) loadThemeBackground()'];
   for (const m of must) if (!h.includes(m)) { console.error('per-theme wallpaper missing:', m); process.exit(1); }
   console.log('✓ per-theme wallpapers wired');
 }

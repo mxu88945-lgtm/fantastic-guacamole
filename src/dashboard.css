@@ -283,3 +283,11 @@ html[data-theme="dark"] .dashboard-card { box-shadow: inset 0 1px rgba(255,255,2
   50% { box-shadow: inset 0 1px rgba(255,255,255,.5), 0 0 28px rgba(240,150,180,.36); }
 }
 @media (prefers-reduced-motion: reduce) { .dashboard-day-card.is-milestone { animation: none; } }
+
+/* 1.0.159：她设了聊天壁纸时主页也透出来，别让主页不透明底把壁纸整块盖住
+   （在主页换完壁纸关掉设置，看起来就像没换成功）。卡片本身仍是磨砂底。 */
+html[data-chat-bg="1"] body:not(.rp-chat-active) .home-dashboard {
+  background:
+    radial-gradient(circle at 88% 88%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 31%),
+    linear-gradient(145deg, color-mix(in srgb, var(--bg) 34%, transparent), color-mix(in srgb, var(--bg-soft) 26%, transparent));
+}
