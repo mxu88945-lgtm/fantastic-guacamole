@@ -2529,9 +2529,10 @@
   .main-chat-capsule-face img { width: 100%; height: 100%; object-fit: cover; }
   .main-chat-capsule-name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body.rp-chat-active #main-chat-capsule, body.dashboard-open #main-chat-capsule { display: none; }
-  body:not(.rp-chat-active) .main .msg.assistant .avatar:not(.guest-msg-avatar) { display: none; }
-  /* 1.0.146 她的头像也去掉 */
-  body:not(.rp-chat-active) .main .msg.user .avatar { display: none; }
+  /* 1.0.145/1.0.146 主聊天消息头像去掉；1.0.154 所有主题（含剧场、客人、档案抬头）消息头像都去掉，
+     顶栏挂着的头像胶囊（#main-chat-capsule）保留。 */
+  body .main #messages .msg .avatar,
+  body .main #messages .msg .archive-portrait { display: none !important; }
   html[data-theme-key] .header-actions .icon-btn:hover,
   html[data-theme-key] .header-actions .icon-btn:active,
   html[data-theme-key] header > #toggle-sidebar:hover,
@@ -10388,18 +10389,17 @@ function formatLatency(ms) {
   return (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + "s";
 }
 function mainArchiveHeading(theme, name, avatar, user) {
-  const portrait = isImageRef(avatar) ? `<img src="${escapeHtml(avatar).replace(/"/g, "&quot;")}" alt="">` : `<span>${escapeHtml(String(name || "角").slice(-1))}</span>`;
   // v362 布丁来信：每条消息 = 独立名字胶囊（头像/浮雕名字/签名/站立布丁狗）+ 下方信笺（POMPOM LETTER 抬头，v363 去掉骨头布丁狗；页脚在 CSS）。
-  if (theme === "pudding") return `<div class="archive-heading pudding-capsule"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "把迟到的回信，悄悄放进你的甜里。" : "把今天的心情，烤成一块软乎乎的布丁。"}</small></div><i class="pudding-dog" aria-hidden="true"></i></div><div class="pudding-letter-top" aria-hidden="true"><span>♡ POMPOM LETTER · ${user ? "FROM ME" : "FOR YOU"}</span></div>`;
-  if (theme === "mobile") return `<div class="archive-heading"><div class="mobile-status" aria-hidden="true"><span>MESSAGE</span><span>⌁ ▰</span></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "我的消息" : "他的来信"}</small></div></div>`;
-  if (theme === "letter") return `<div class="archive-heading"><div class="letter-cover" aria-hidden="true"><span>LETTERS · AFTERGLOW</span><i>✦</i></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "@answer_before_dawn" : "@letters_at_midnight"}</small><p>${user ? "循着纸页的微光而来，把回信交给你。" : "把未寄出的黄昏折进信里，等你醒来。"}</p><div class="letter-stats" aria-hidden="true"><span><b>1314</b> Following</span><span><b>5.20k</b> Letters</span></div></div></div>`;
-  if (theme === "nightglow") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong></div></div>`;
-  if (theme === "greynote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
+  if (theme === "pudding") return `<div class="archive-heading pudding-capsule"><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "把迟到的回信，悄悄放进你的甜里。" : "把今天的心情，烤成一块软乎乎的布丁。"}</small></div><i class="pudding-dog" aria-hidden="true"></i></div><div class="pudding-letter-top" aria-hidden="true"><span>♡ POMPOM LETTER · ${user ? "FROM ME" : "FOR YOU"}</span></div>`;
+  if (theme === "mobile") return `<div class="archive-heading"><div class="mobile-status" aria-hidden="true"><span>MESSAGE</span><span>⌁ ▰</span></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "我的消息" : "他的来信"}</small></div></div>`;
+  if (theme === "letter") return `<div class="archive-heading"><div class="letter-cover" aria-hidden="true"><span>LETTERS · AFTERGLOW</span><i>✦</i></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "@answer_before_dawn" : "@letters_at_midnight"}</small><p>${user ? "循着纸页的微光而来，把回信交给你。" : "把未寄出的黄昏折进信里，等你醒来。"}</p><div class="letter-stats" aria-hidden="true"><span><b>1314</b> Following</span><span><b>5.20k</b> Letters</span></div></div></div>`;
+  if (theme === "nightglow") return `<div class="archive-heading"><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong></div></div>`;
+  if (theme === "greynote") return `<div class="archive-heading"><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
   // 1.0.71 磨砂信笺：结构照抄浅灰信笺，只换样式（src/theme-frostnote.css）。
-  if (theme === "frostnote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
-  if (theme === "mistnote") return `<div class="archive-heading"><div class="mistnote-kicker" aria-hidden="true"><span>LETTERS · MIST</span><i>✦</i></div><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "循光而来" : "雾色来信"}</small><p>${user ? "纸页翻向你，回声停在右岸。" : "长夜很轻，话落成一封未寄出的信。"}</p></div></div>`;
+  if (theme === "frostnote") return `<div class="archive-heading"><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;
+  if (theme === "mistnote") return `<div class="archive-heading"><div class="mistnote-kicker" aria-hidden="true"><span>LETTERS · MIST</span><i>✦</i></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "循光而来" : "雾色来信"}</small><p>${user ? "纸页翻向你，回声停在右岸。" : "长夜很轻，话落成一封未寄出的信。"}</p></div></div>`;
   const vinyl = theme === "vinyl";
-  return `<div class="archive-heading">${vinyl ? '<div class="archive-kicker" aria-hidden="true"><span>REEL 24 / 33⅓ RPM</span><b>✦ SCENE ✦</b><span>CYAN & AMBER ✦</span></div>' : ""}<div class="archive-portrait"><div class="archive-disc" aria-hidden="true"></div><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy">${vinyl ? '<small>SIDE A · CHARACTER ARCHIVE</small>' : ""}<strong class="archive-name">${escapeHtml(name)}</strong>${vinyl ? '<em>Spinning softly, frame by frame.</em><div class="archive-track" aria-hidden="true"><i></i><span>33⅓</span></div>' : ""}</div>${vinyl ? '<div class="archive-caption" aria-hidden="true">ANALOG PHONOGRAPH & CINEMA ARCHIVE</div>' : ""}</div>`;
+  return `<div class="archive-heading">${vinyl ? '<div class="archive-kicker" aria-hidden="true"><span>REEL 24 / 33⅓ RPM</span><b>✦ SCENE ✦</b><span>CYAN & AMBER ✦</span></div>' : ""}<div class="archive-heading-copy">${vinyl ? '<small>SIDE A · CHARACTER ARCHIVE</small>' : ""}<strong class="archive-name">${escapeHtml(name)}</strong>${vinyl ? '<em>Spinning softly, frame by frame.</em><div class="archive-track" aria-hidden="true"><i></i><span>33⅓</span></div>' : ""}</div>${vinyl ? '<div class="archive-caption" aria-hidden="true">ANALOG PHONOGRAPH & CINEMA ARCHIVE</div>' : ""}</div>`;
 }
 function makeMsgEl(role, content, opts) {
   opts = opts || {};
@@ -10420,16 +10420,13 @@ function makeMsgEl(role, content, opts) {
   const legacyLead = Boolean(rpActorName && role === "assistant" && rpProject
     && (!opts.rpSpeakerId || opts.rpSpeakerId === "lead")
     && (!opts.rpSpeakerName || opts.rpSpeakerName === settings.aiName));
-  // v393 客人：主聊天里客人说的话显示他的名字和头像（主人的回复照旧）
+  // v393 客人：主聊天里客人说的话只显示他的名字（1.0.154 起消息头像全去掉）
   const guestSpeaker = role === "assistant" && !rpProject && !isRoleplayConversation() && typeof guestSpeakerView === "function" ? guestSpeakerView(opts) : null;
   const displaySpeakerName = guestSpeaker ? guestSpeaker.name : legacyLead ? rpActorName : (opts.rpSpeakerName || nameFor(role));
   const nameHtml = escapeHtml(displaySpeakerName) + timeHtml;
   const castMember = opts.rpSpeakerId && isRoleplayConversation() ? roleplayMembers(currentConv().rpProject).find(member => member.id === opts.rpSpeakerId) : null;
   const castAvatar = guestSpeaker ? (isGuestImageAvatar(guestSpeaker.avatar) ? guestSpeaker.avatar : "") : castMember ? castMember.avatar : (legacyLead ? rpProject.actorAvatar : opts.rpSpeakerAvatar);
-  const speakerAvatar = guestSpeaker ? `<div class="avatar guest-msg-avatar">${guestAvatarInner(guestSpeaker.name, guestSpeaker.avatar)}</div>`
-    : opts.rpSpeakerName || legacyLead
-    ? (isImageRef(castAvatar) ? `<div class="avatar"><img src="${escapeHtml(castAvatar)}" alt=""></div>` : `<div class="avatar">${escapeHtml(displaySpeakerName.slice(0, 1))}</div>`)
-    : avatarHtml(role);
+  const speakerAvatar = ""; // 1.0.154 所有主题消息头像去掉，抬头只留名字（顶栏悬挂头像保留）
   if (archiveTheme) {
     el.classList.add("archive-row", `archive-${archiveTheme}`);
     el.innerHTML = mainArchiveHeading(archiveTheme, displaySpeakerName, guestSpeaker ? castAvatar : castAvatar || avatarFor(role), role === "user")
@@ -27660,7 +27657,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.153";
+const APP_VERSION = "1.0.154";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

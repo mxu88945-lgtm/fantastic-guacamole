@@ -7,14 +7,14 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 const grey = readFileSync(new URL('../src/theme-greynote.css', import.meta.url), 'utf8')
 const frost = readFileSync(new URL('../src/theme-frostnote.css', import.meta.url), 'utf8')
 
-assert.ok(html.includes('const APP_VERSION = "1.0.153"'), 'app version bumped')
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v554";'), 'service worker bumped')
+assert.ok(html.includes('const APP_VERSION = "1.0.154"'), 'app version bumped')
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v555";'), 'service worker bumped')
 
 // ---- 浅灰信笺不变 ----
 const greyHash = createHash('sha256').update(grey).digest('hex')
 assert.equal(greyHash, '0c7a45d51b5fe4b06aa69365051bf1d0b22baedb2b1052984c9a04ab10f5addd', 'src/theme-greynote.css must stay byte-identical')
 assert.ok(html.includes('  { key: "greynote", name: "浅灰信笺", dark: false, textColor: "#3a3836", textDim: "#8f8c89", vars: {\n    bg:"#f1f1f0", "bg-soft":"#f7f7f6", "bg-panel":"#ffffff", border:"#e2e1df", text:"#3a3836", "text-dim":"#8f8c89", accent:"#8c8a88", "accent-soft":"#ececeb", "assistant-bubble":"#ffffff", "user-bubble":"#fbfafa", "code-bg":"#f2f2f1", "err-bg":"#f6e8e7", "err-text":"#a34d52", "item-active":"#e8e7e6" } },'), 'greynote theme entry unchanged')
-assert.ok(html.includes('if (theme === "greynote") return `<div class="archive-heading"><div class="archive-portrait"><div class="archive-cover">${portrait}</div></div><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;'), 'greynote heading unchanged')
+assert.ok(html.includes('if (theme === "greynote") return `<div class="archive-heading"><div class="archive-heading-copy"><strong class="archive-name">${escapeHtml(name)}</strong><small>${user ? "à toi" : "pour toi"}</small></div></div>`;'), 'greynote heading name-only (1.0.154 no message avatar)')
 assert.ok(!/frostnote/.test(grey), 'greynote css does not mention frostnote')
 // 磨砂样式不能漏到浅灰信笺上
 assert.ok(!/archive-greynote|data-theme-key="greynote"|button\.greynote/.test(frost), 'frostnote css never targets greynote')

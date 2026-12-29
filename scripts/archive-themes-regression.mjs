@@ -47,10 +47,10 @@ const context = vm.createContext({
 vm.runInContext(html.slice(html.indexOf('function mainArchiveHeading('), html.indexOf('function makeMsgEl(')), context);
 const head = context.mainArchiveHeading('vinyl', '<script>name</script>', 'https://example.test/" onerror="x', true);
 assert.ok(head.includes('&lt;script&gt;') && !head.includes('<script>'));
-assert.ok(head.includes('&quot; onerror=&quot;') && !head.includes('" onerror="'));
+assert.ok(!head.includes('onerror') && !head.includes('archive-portrait') && !head.includes('<img'), '1.0.154 archive heading must not render a message avatar');
 assert.ok(!head.includes('archive-grade') && !head.includes('A+'), 'the old autumn grade stamp must be gone');
 const record = context.mainArchiveHeading('vinyl', '角色', '', false);
-assert.ok(record.includes('archive-disc') && record.includes('角色'));
+assert.ok(!record.includes('archive-disc') && !record.includes('archive-portrait') && record.includes('角色'), '1.0.154 vinyl heading keeps name only, no portrait/disc avatar space');
 assert.ok(!record.includes('<button') && !record.includes('archive-grade'));
 assert.ok(keys.includes('mobile'), 'the mobile card theme must be selectable in main chat');
 const mobile = context.mainArchiveHeading('mobile', '<角色>', '', true);
@@ -83,7 +83,7 @@ vm.runInContext(html.slice(html.indexOf('function mainArchiveHeading('), html.in
 for (const theme of ['scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
   sceneTheme = theme;
   const row = renderContext.makeMsgEl('assistant', 'text', { rpSpeakerId: 'support', rpSpeakerName: 'Support', rpSpeakerAvatar: 'https://example.test/support.png' });
-  assert.ok(row.innerHTML.includes('support.png') && row.innerHTML.includes('Support'), 'RP archive header must use the speaking cast member');
+  assert.ok(!row.innerHTML.includes('support.png') && !row.innerHTML.includes('archive-portrait') && row.innerHTML.includes('Support'), '1.0.154 RP archive header keeps speaking cast member name, no avatar');
 }
 
 assert.ok(html.includes('key: "letter", name: "雾白来信"'), 'main Mist Letter theme is missing');
@@ -100,14 +100,14 @@ assert.ok(manuscript.includes('[data-theme-key="letter"]') && manuscript.include
 assert.ok(rpManuscript.includes('[data-rp-theme="scene-letter"]') && rpManuscript.includes('.msg.archive-letter.user'), 'RP Mist Letter user-right layout is missing');
 assert.ok(keys.includes('pudding') && archives.includes('.msg.archive-row.archive-pudding') && archives.includes('.pudding-capsule') && archives.includes('.pudding-letter-top'), 'Pudding Letter must split each message into a name capsule and a letter card');
 assert.ok(archives.includes("url('./pudding-dog.svg')") && !archives.includes('pudding-bone') && archives.includes('-webkit-line-clamp: 2 !important') && archives.includes('white-space: normal !important; text-overflow: clip') && archives.includes("'POMPOMPURIN · SWEET LITTLE MESSAGE ♡'") && archives.includes('border-top: 1.5px dashed #e3cfa3'), 'Pudding Letter: standing dog only (no bone dog), full 2-line signature, dashed footer');
-assert.ok(/\.pudding-capsule \.archive-portrait \{[^}]*width: 84px !important; height: 84px !important;/.test(archives) && !/\.pudding-capsule \.archive-portrait \{[^}]*92px/.test(archives) && /\.pudding-capsule \.archive-name \{[^}]*font: 800 23\.4px\/26px/.test(archives) && !/\.pudding-capsule \.archive-name \{[^}]*26px\/40px/.test(archives), 'v367: Pudding capsule avatar 84px and name 23.4px, matching 惟境 persona window');
+assert.ok(/\.pudding-capsule \.archive-name \{[^}]*font: 800 23\.4px\/26px/.test(archives) && archives.includes('1.0.154 所有主题消息头像去掉') && archives.includes('.archive-pudding .pudding-capsule .archive-heading-copy .archive-name { left: 24px !important;'), '1.0.154 Pudding capsule: no avatar, name space reclaimed, name size kept');
 assert.ok(archives.includes('html body.rp-chat-active[data-rp-theme="scene-pudding"]') && rpManuscript.includes('[data-rp-theme="scene-pudding"]'), 'RP scene-pudding must share the main Pudding Letter layout');
 { const pc = vm.createContext({ isImageRef: v => /^(https?:\/\/|data:image\/)/.test(v || ''), escapeHtml: v => String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') });
   vm.runInContext(html.slice(html.indexOf('function mainArchiveHeading('), html.indexOf('function makeMsgEl(')), pc);
   const me = pc.mainArchiveHeading('pudding', '周惟惟', 'https://example.test/a.jpg', true), him = pc.mainArchiveHeading('pudding', 'Bourne', '', false);
-  assert.ok(me.includes('周惟惟') && me.includes('<img') && me.includes('pudding-dog') && !me.includes('pudding-bone') && me.includes('POMPOM LETTER · FROM ME') && me.indexOf('pudding-capsule') < me.indexOf('pudding-letter-top'), 'Pudding user capsule + letter top');
+  assert.ok(me.includes('周惟惟') && !me.includes('<img') && !me.includes('archive-portrait') && me.includes('pudding-dog') && !me.includes('pudding-bone') && me.includes('POMPOM LETTER · FROM ME') && me.indexOf('pudding-capsule') < me.indexOf('pudding-letter-top'), 'Pudding user capsule + letter top');
   assert.ok(him.includes('Bourne') && him.includes('FOR YOU') && !/USER|CHAR|ᓚ|૮/.test(me + him), 'Pudding char uses the real name and no kaomoji'); }
-assert.ok(manuscript.includes('.archive-letter.user .archive-portrait') && manuscript.includes('width: fit-content; max-width: 100%; margin-left: auto;'), 'main Mist Letter user identity and short dialogue must dock right');
+assert.ok(manuscript.includes('.archive-letter.user .archive-heading-copy') && manuscript.includes('width: fit-content; max-width: 100%; margin-left: auto;'), 'main Mist Letter user identity (name only, 1.0.154) and short dialogue must dock right');
 assert.ok(rpManuscript.includes('.archive-letter.user .archive-heading-copy') && rpManuscript.includes('width: fit-content !important; max-width: 100% !important; margin-left: auto !important;'), 'RP Mist Letter user identity and short dialogue must dock right');
 assert.ok(manuscript.includes(':is(.message-quote,.chat-quote)') && rpManuscript.includes(':is(.message-quote,.chat-quote)'), 'Mist Letter quote capsules are missing');
 for (const theme of ['scene-paper', 'scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistnote']) {
@@ -123,7 +123,7 @@ sceneTheme = 'liquid-pearl';
 assert.ok(!renderContext.makeMsgEl('assistant', 'text', {}).innerHTML.includes('archive-heading'), 'liquid RP must retain its original message structure');
 sceneActive = false;
 assert.ok(renderContext.makeMsgEl('user', 'text', {}).innerHTML.includes('archive-heading'), 'main-chat archive selection must remain independent');
-console.log('archive theme regression: scoped identity headers, escaped avatars and decorative record artwork passed');
+console.log('archive theme regression: scoped identity headers without message avatars passed');
 
 const htmlMist = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 assert.ok(htmlMist.includes('const mistTime = !hideStats && Number.isFinite(Number(opts.ts));') && htmlMist.includes('tm.className = "msg-latency msg-local-time"'), 'Every main-chat theme footer shows local time instead of latency');

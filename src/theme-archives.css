@@ -250,3 +250,16 @@ html[data-theme="dark"] body:not(.rp-chat-active) .composer:focus-within {
   box-shadow: 0 10px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.08) !important;
 }
 
+
+/* 1.0.154 所有主题消息头像去掉：档案抬头不再渲染肖像（index.html mainArchiveHeading），
+   这里把给头像留的空位收回来，抬头只留名字和原有小字/装饰。顶栏悬挂头像不在 #messages 内，不受影响。 */
+html body .main #messages .msg.archive-row .archive-portrait { display: none !important; }
+html body .main #messages .msg.archive-row.archive-pudding .pudding-capsule .archive-heading-copy .archive-name { left: 24px !important; max-width: calc(100% - 110px) !important; }
+html body .main #messages .msg.archive-row.archive-pudding .pudding-capsule .archive-heading-copy small { left: 24px !important; right: 96px !important; }
+html body .main #messages .msg.archive-row.archive-pudding.user .pudding-capsule .archive-heading-copy .archive-name { left: auto !important; right: 24px !important; }
+html body .main #messages .msg.archive-row.archive-pudding.user .pudding-capsule .archive-heading-copy small { left: 96px !important; right: 24px !important; }
+html body .main #messages .msg.archive-row.archive-vinyl .archive-heading { min-height: 0 !important; }
+html body .main #messages .msg.archive-row.archive-vinyl .archive-heading-copy { border-left: 0 !important; padding-left: 0 !important; }
+html body .main #messages .msg.archive-row.archive-mobile .archive-heading { min-height: 0 !important; }
+html body .main #messages .msg.archive-row.archive-mistnote .archive-heading-copy { margin: 13px 0 0 0 !important; }
+html body .main #messages .msg.archive-row.archive-mistnote.user .archive-heading-copy { margin: 13px 0 0 0 !important; }
