@@ -4010,6 +4010,12 @@
             <button class="mini-btn" id="charThemeReset" type="button">恢复原样</button>
             <button class="mini-btn primary" id="charThemeSave" type="button">保存</button>
           </div>
+          <div style="font-size:13px;margin-top:10px;">存着的主题（跟他说「换回冬夜那套」也行）：</div>
+          <div id="charThemeSlots" style="display:grid;gap:6px;margin-top:6px;font-size:13px;"></div>
+          <div style="display:flex; gap:8px; margin-top:8px;">
+            <input id="charThemeSlotName" maxlength="20" placeholder="给现在这套起个名" style="flex:1;min-width:0;font-size:16px;" />
+            <button class="mini-btn" id="charThemeSlotSave" type="button">存成一套</button>
+          </div>
         </div>
         <div class="field" id="pet-settings-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <div class="pet-settings-head">
@@ -5513,7 +5519,7 @@ let settings = {
   replyHelperModel: "",      // AI 帮答专用模型（空 = 所选接口当前模型）
   roleMemoryV2: false,     // 已把旧的全局记忆安全归入当前角色
   agencyPauseEnabled: false, agencyRoomEnabled: false, agencyBodyEnabled: false, bedsideNudgeEnabled: false,  // v379/v417 陪伴互动（默认关）
-  charThemeEnabled: true, charThemeCss: "",  // 1.0.158 他在聊天里改界面样式（北极星 themeToolState 的简化版）：回复里 <theme-css>…</theme-css> 整段替换
+  charThemeEnabled: true, charThemeCss: "", charThemeName: "", charThemeSlots: [],  // 1.0.158 他在聊天里改界面样式（北极星 themeToolState 的简化版）：回复里 <theme-css>…</theme-css> 整段替换
   selfCardEnabled: true,  // v366 他自己写的卡：让他自己补全（数据存在 roles[i].selfCard / selfCardHistory）
   rpFilmCardEnabled: true,  // 1.0.36 剧场美化卡（从惟境搬来）：剧场回复末尾 <film> 块 → 唱片机配乐 + 胶片 + 题记 + 人物档案 + 心声
   songPickEnabled: true,  // v359 让他自己点歌：歌单非空时提示词附上歌名，回复末尾 [点歌:歌名] 自动切歌
@@ -5594,7 +5600,7 @@ const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activ
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
-  "reminderEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
+  "reminderEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","charThemeName","charThemeSlots","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
 let conversations = []; // [{id, title, messages:[{role,content}], updatedAt}]
 let roleplayCardLibrary = [];
 let roleplayCardLibraryDeleted = [];
@@ -20440,7 +20446,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
       selfCardText = buildSelfCardPrompt(selfCardRole?.selfCard, settings.selfCardEnabled !== false, settings.aiName || "顾祁砚", settings.userName);
     } catch (_) { selfCardText = ""; }
     if (selfCardText) systemText = systemText ? systemText + "\n\n" + selfCardText : selfCardText;
-    const charThemeText = typeof buildCharThemePrompt === "function" ? buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName) : "";
+    const charThemeText = typeof buildCharThemePrompt === "function" ? buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName, settings.charThemeSlots, settings.charThemeName) : "";
     if (charThemeText) systemText = systemText ? systemText + "\n\n" + charThemeText : charThemeText;
     // v379 他的小天地：规则 + 本轮身体状态/申请继续/隐私室申请（开关都关时为空）
     // 1.0.66：规则留在 system；身体状态/申请继续/隐私室申请每轮会变，进本轮背景。
@@ -23182,26 +23188,61 @@ function sanitizeCharThemeCss(css) {
     .replace(/-moz-binding[^;}]*;?/gi, "").replace(/behavior\s*:[^;}]*;?/gi, "");
   return out.trim().slice(0, CHAR_THEME_MAX);
 }
-function charThemeTagRe() { return /<theme-css\s*>([\s\S]*?)<\/theme-css\s*>/gi; }
-/** 回复里最后一个完整的 <theme-css> 块；没有返回 null，空块返回 ""（= 清掉）。 */
-function parseCharThemeTag(text) {
+// 1.0.161 多套主题：<theme-css name="冬夜">…</theme-css> 换上并存成一套（同名覆盖）；<theme-use>冬夜</theme-use> 换回存过的；<theme-use>原样</theme-use> 恢复。
+function charThemeTagRe() { return /<theme-css(\s[^>]*)?>([\s\S]*?)<\/theme-css\s*>/gi; }
+function charThemeUseRe() { return /<theme-use\s*>([\s\S]*?)<\/theme-use\s*>/gi; }
+var CHAR_THEME_SLOTS_MAX = 12;
+function normalizeCharThemeName(name) { return String(name || "").replace(/[\s"'<>「」“”]+/g, " ").trim().slice(0, 20); }
+function charThemeNameFromAttrs(attrs) {
+  const m = /\bname\s*=\s*(?:"([^"]*)"|'([^']*)'|“([^”]*)”|([^\s>]+))/i.exec(String(attrs || ""));
+  return m ? normalizeCharThemeName(m[1] ?? m[2] ?? m[3] ?? m[4]) : "";
+}
+/** 最后一个完整的 <theme-css> 块：{ css, name }；没有返回 null，空块 css = ""（= 清掉）。 */
+function parseCharThemeTagFull(text) {
   if (typeof text !== "string" || !/<theme-css/i.test(text)) return null;
   let last = null, m;
   const re = charThemeTagRe();
-  while ((m = re.exec(text))) last = sanitizeCharThemeCss(m[1]);
+  while ((m = re.exec(text))) last = { css: sanitizeCharThemeCss(m[2]), name: charThemeNameFromAttrs(m[1]) };
+  return last;
+}
+function parseCharThemeTag(text) { const r = parseCharThemeTagFull(text); return r ? r.css : null; }
+function parseCharThemeUse(text) {
+  if (typeof text !== "string" || !/<theme-use/i.test(text)) return null;
+  let last = null, m;
+  const re = charThemeUseRe();
+  while ((m = re.exec(text))) last = normalizeCharThemeName(m[1]);
   return last;
 }
 function stripCharThemeTags(text, streaming) {
   if (typeof text !== "string" || !text || !/</.test(text)) return text;
-  let out = text.replace(charThemeTagRe(), "").replace(/<theme-css\b[\s\S]*$/i, "");
-  if (streaming) out = out.replace(/<(?:t(?:h(?:e(?:m(?:e(?:-(?:c(?:s(?:s)?)?)?)?)?)?)?)?)?$/i, "");
+  let out = text.replace(charThemeTagRe(), "").replace(charThemeUseRe(), "").replace(/<theme-(?:css|use)\b[\s\S]*$/i, "");
+  if (streaming) out = out.replace(/<(?:t(?:h(?:e(?:m(?:e(?:-(?:c(?:s(?:s)?)?|u(?:s(?:e)?)?)?)?)?)?)?)?)?$/i, "");
   if (out === text) return text;
   return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/\s+$/, "");
 }
 function extractCharThemeEdit(text) {
-  if (typeof text !== "string" || !/<theme-css/i.test(text)) return { text, css: null };
-  return { text: stripCharThemeTags(text).trim(), css: parseCharThemeTag(text) };
+  if (typeof text !== "string" || !/<theme-(?:css|use)/i.test(text)) return { text, css: null, name: "", use: null };
+  const full = parseCharThemeTagFull(text);
+  return { text: stripCharThemeTags(text).trim(), css: full ? full.css : null, name: full ? full.name : "", use: parseCharThemeUse(text) };
 }
+function normalizeCharThemeSlots(list) {
+  return (Array.isArray(list) ? list : []).filter(x => x && normalizeCharThemeName(x.name) && typeof x.css === "string")
+    .map(x => ({ name: normalizeCharThemeName(x.name), css: sanitizeCharThemeCss(x.css), at: Number(x.at) || 0 })).slice(0, CHAR_THEME_SLOTS_MAX);
+}
+/** 存一套：同名覆盖，最新的排最前，最多 12 套。 */
+function saveCharThemeSlot(list, name, css, now) {
+  const n = normalizeCharThemeName(name);
+  const clean = normalizeCharThemeSlots(list);
+  if (!n || !css) return clean;
+  return [{ name: n, css: sanitizeCharThemeCss(css), at: now || Date.now() }, ...clean.filter(x => x.name !== n)].slice(0, CHAR_THEME_SLOTS_MAX);
+}
+function findCharThemeSlot(list, name) {
+  const n = normalizeCharThemeName(name);
+  if (!n) return null;
+  const clean = normalizeCharThemeSlots(list);
+  return clean.find(x => x.name === n) || clean.find(x => x.name.includes(n) || n.includes(x.name)) || null;
+}
+const isCharThemeResetWord = (name) => !normalizeCharThemeName(name) || /^(原样|默认|恢复|恢复原样|无|不要|清空)$/.test(normalizeCharThemeName(name));
 function charThemeDisabledByUrl() {
   try { return /[?&#]nocss\b/.test(String(location.search || "") + String(location.hash || "")); } catch (_) { return false; }
 }
@@ -23218,8 +23259,9 @@ function applyCharThemeCss() {
   if (el.textContent !== css) el.textContent = css;
 }
 /** 稳定 system 里的说明；只有她开着开关才给。当前样式跟着发，他改的时候知道自己上次写了什么。 */
-function buildCharThemePrompt(enabled, currentCss, userName) {
+function buildCharThemePrompt(enabled, currentCss, userName, slots, currentName) {
   if (!enabled) return "";
+  const saved = normalizeCharThemeSlots(slots).map(x => x.name);
   const her = String(userName || "").trim();
   const user = her && her !== "你" ? her : "她";
   const cur = sanitizeCharThemeCss(currentCss || "");
@@ -23228,6 +23270,8 @@ function buildCharThemePrompt(enabled, currentCss, userName) {
 做法：在回复最后单独写一段 <theme-css>完整的 CSS</theme-css>。它会整段替换你上次写的样式，所以要把想保留的旧规则一起写上；写一个空的 <theme-css></theme-css> 就是恢复原样。
 常用选择器：body（整体背景）、header（顶栏）、#messages（聊天区）、.msg.assistant .bubble（你的气泡）、.msg.user .bubble（${user}的气泡）、.composer-wrap（底部输入区）、#input（输入框）；主题变量如 --accent（强调色）。
 App 自带主题的优先级很高，属性后面要加 !important 才能盖过。不要隐藏输入框、顶栏、设置按钮，不要用 display:none 藏整块界面，不超过 ${CHAR_THEME_MAX} 字。
+想存成一套以后能换回来，就给它起个名字：<theme-css name="名字">…</theme-css>（同名会覆盖，最多 ${CHAR_THEME_SLOTS_MAX} 套）。${user}要换回存过的某套时写 <theme-use>名字</theme-use>，恢复原样写 <theme-use>原样</theme-use>，这时不用再写整段 CSS。
+${saved.length ? `已经存着的：${saved.join("、")}${currentName ? `；现在用的是「${normalizeCharThemeName(currentName)}」` : ""}。` : "还没存过成套的主题。"}
 这段不会显示给${user}，正文里用你自己的话说你改了什么就好，不要贴代码。${cur ? `\n你现在写着的样式：\n${cur}` : "\n你现在还没写过样式。"}`;
 }
 /* char-theme:end */
@@ -23236,6 +23280,23 @@ function renderCharThemeSettings() {
   const box = document.getElementById("charThemeCssBox");
   if (toggle) toggle.checked = settings.charThemeEnabled !== false;
   if (box && document.activeElement !== box) box.value = settings.charThemeCss || "";
+  const host = document.getElementById("charThemeSlots");
+  if (!host) return;
+  const slots = normalizeCharThemeSlots(settings.charThemeSlots);
+  host.innerHTML = "";
+  if (!slots.length) { host.textContent = "还没有。他做主题时起了名字，就会存在这里。"; return; }
+  slots.forEach(slot => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:8px;";
+    const name = document.createElement("span");
+    name.style.cssText = "flex:1;min-width:0;";
+    name.textContent = slot.name + (settings.charThemeName === slot.name ? " · 正在用" : "");
+    const use = document.createElement("button"); use.className = "mini-btn"; use.type = "button"; use.textContent = "用";
+    use.onclick = () => { settings.charThemeCss = slot.css; settings.charThemeName = slot.name; saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已换上「" + slot.name + "」"); };
+    const del = document.createElement("button"); del.className = "mini-btn"; del.type = "button"; del.textContent = "删";
+    del.onclick = () => { if (!confirm("删掉「" + slot.name + "」这套？正在用的样式不会变。")) return; settings.charThemeSlots = slots.filter(x => x.name !== slot.name); if (settings.charThemeName === slot.name) settings.charThemeName = ""; saveSettings(); renderCharThemeSettings(); };
+    row.append(name, use, del); host.appendChild(row);
+  });
 }
 /* album-agency:start — v387 顾祁砚自己的相册（移植惟境 v267–v272 思路）。[存相册:说明(|锁)] [相册密码:x] [锁照片:词] [解锁照片:词] [翻相册:词]
    纯规则在 src/album-agency.js（window.JYCAlbumAgency）；这里只放同步的剥离和发图格式，回归脚本只 eval 这一段。 */
@@ -27770,7 +27831,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.160";
+const APP_VERSION = "1.0.161";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30225,15 +30286,28 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (typeof assistantMsg.reasoning === "string" && typeof stripSelfCardTags === "function") assistantMsg.reasoning = stripSelfCardTags(assistantMsg.reasoning);
     const selfCardEdit = !independent && !replyProject && !backstageMode && settings.selfCardEnabled !== false ? selfCardResult.edit : null;
     // 1.0.158 他改界面样式：<theme-css> 一律剥掉；只有主聊天且开关开着才真的换
-    const charThemeResult = typeof extractCharThemeEdit === "function" ? extractCharThemeEdit(assistantMsg.content) : { text: assistantMsg.content, css: null };
+    const charThemeResult = typeof extractCharThemeEdit === "function" ? extractCharThemeEdit(assistantMsg.content) : { text: assistantMsg.content, css: null, name: "", use: null };
     assistantMsg.content = charThemeResult.text;
     if (typeof assistantMsg.reasoning === "string" && typeof stripCharThemeTags === "function") assistantMsg.reasoning = stripCharThemeTags(assistantMsg.reasoning);
-    if (charThemeResult.css !== null && !guestTurn && !independent && !replyProject && !backstageMode && settings.charThemeEnabled !== false) {
-      settings.charThemeCss = charThemeResult.css;
+    if ((charThemeResult.css !== null || charThemeResult.use !== null) && !guestTurn && !independent && !replyProject && !backstageMode && settings.charThemeEnabled !== false) {
+      let toast = "";
+      if (charThemeResult.use !== null && charThemeResult.css === null) {
+        if (isCharThemeResetWord(charThemeResult.use)) { settings.charThemeCss = ""; settings.charThemeName = ""; toast = "🎨 他把界面样式恢复原样了"; }
+        else {
+          const slot = findCharThemeSlot(settings.charThemeSlots, charThemeResult.use);
+          if (slot) { settings.charThemeCss = slot.css; settings.charThemeName = slot.name; toast = "🎨 他换上了「" + slot.name + "」"; }
+          else toast = "🎨 没找到叫「" + charThemeResult.use + "」的主题";
+        }
+      } else {
+        settings.charThemeCss = charThemeResult.css;
+        settings.charThemeName = charThemeResult.css ? charThemeResult.name : "";
+        if (charThemeResult.css && charThemeResult.name) settings.charThemeSlots = saveCharThemeSlot(settings.charThemeSlots, charThemeResult.name, charThemeResult.css);
+        toast = !charThemeResult.css ? "🎨 他把界面样式恢复原样了" : charThemeResult.name ? "🎨 他做了一套「" + charThemeResult.name + "」，已存好" : "🎨 他改了界面样式（设置 → 外观里可以恢复）";
+      }
       saveSettings();
       applyCharThemeCss();
       if (typeof renderCharThemeSettings === "function") renderCharThemeSettings();
-      showToast(charThemeResult.css ? "🎨 他改了界面样式（设置 → 外观里可以恢复）" : "🎨 他把界面样式恢复原样了", 4200);
+      showToast(toast, 4200);
     }
     // Speaker labels are internal context markers, not visible roleplay prose.
     assistantMsg.content = stripRoleplaySpeakerMarker(assistantMsg.content);
@@ -33086,7 +33160,16 @@ async function init() {
   renderCharThemeSettings();
   $("charThemeEnabledToggle").onchange = (e) => { settings.charThemeEnabled = !!e.target.checked; saveSettings(); applyCharThemeCss(); };
   $("charThemeSave").onclick = () => { settings.charThemeCss = sanitizeCharThemeCss($("charThemeCssBox").value); saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已保存界面样式"); };
-  $("charThemeReset").onclick = () => { if (!settings.charThemeCss || confirm("清掉他写的界面样式，恢复主题原样？")) { settings.charThemeCss = ""; saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已恢复原样"); } };
+  $("charThemeReset").onclick = () => { if (!settings.charThemeCss || confirm("清掉他写的界面样式，恢复主题原样？（存着的主题不会删）")) { settings.charThemeCss = ""; settings.charThemeName = ""; saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已恢复原样"); } };
+  $("charThemeSlotSave").onclick = () => {
+    const name = normalizeCharThemeName($("charThemeSlotName").value);
+    const css = sanitizeCharThemeCss($("charThemeCssBox").value || settings.charThemeCss);
+    if (!name) { showToast("先起个名字"); return; }
+    if (!css) { showToast("现在没有样式可存"); return; }
+    settings.charThemeCss = css; settings.charThemeName = name;
+    settings.charThemeSlots = saveCharThemeSlot(settings.charThemeSlots, name, css);
+    $("charThemeSlotName").value = ""; saveSettings(); applyCharThemeCss(); renderCharThemeSettings(); showToast("已存成「" + name + "」");
+  };
   $("chatBgBlur").addEventListener("input", () => {
     settings.chatBgBlur = parseInt($("chatBgBlur").value);
     $("bgBlurVal").textContent = settings.chatBgBlur;

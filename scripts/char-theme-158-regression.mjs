@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.160"') && sw.includes('const CACHE = "role-chat-cache-v561";'), "version 1.0.159 / sw v560");
+assert.ok(html.includes('const APP_VERSION = "1.0.161"') && sw.includes('const CACHE = "role-chat-cache-v562";'), "version 1.0.159 / sw v560");
 
 const start = html.indexOf("/* char-theme:start");
 const end = html.indexOf("/* char-theme:end */");
@@ -30,8 +30,8 @@ assert.equal(lib.stripCharThemeTags("改好了\n<theme-css>.x{color:", true), "�
 assert.equal(lib.stripCharThemeTags("改好了\n<them", true), "改好了");
 assert.equal(lib.stripCharThemeTags("a < b 还在", true), "a < b 还在");
 const ex = lib.extractCharThemeEdit("行。\n<theme-css>.a{}</theme-css>");
-assert.deepEqual(ex, { text: "行。", css: ".a{}" });
-assert.deepEqual(lib.extractCharThemeEdit("普通"), { text: "普通", css: null });
+assert.deepEqual(ex, { text: "行。", css: ".a{}", name: "", use: null });
+assert.deepEqual(lib.extractCharThemeEdit("普通"), { text: "普通", css: null, name: "", use: null });
 
 // prompt
 assert.equal(lib.buildCharThemePrompt(false, ".a{}", "周惟惟"), "");
@@ -41,11 +41,11 @@ assert.ok(prompt.includes("平时绝不主动改"));
 assert.ok(lib.buildCharThemePrompt(true, "", "").includes("还没写过样式"));
 
 // wiring
-assert.ok(html.includes('charThemeEnabled: true, charThemeCss: ""'), "defaults");
-assert.ok(html.includes('"charThemeEnabled","charThemeCss"'), "synced keys");
+assert.ok(html.includes('charThemeEnabled: true, charThemeCss: "",'), "defaults");
+assert.ok(html.includes('"charThemeEnabled","charThemeCss",'), "synced keys");
 assert.ok(html.includes("typeof stripCharThemeTags === \"function\") text = stripCharThemeTags(text, streaming)"), "streaming strip");
 assert.ok(html.includes("extractCharThemeEdit(assistantMsg.content)") && html.includes("settings.charThemeEnabled !== false) {"), "reply apply");
-assert.ok(html.includes("buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName)"), "prompt wired");
+assert.ok(html.includes("buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName, settings.charThemeSlots, settings.charThemeName)"), "prompt wired");
 assert.ok(html.includes('id="charThemeEnabledToggle"') && html.includes('id="charThemeCssBox"') && html.includes('id="charThemeReset"'), "settings UI");
 assert.ok(html.includes("setTimeout(applyCharThemeCss, 0)"), "applied with theme");
 console.log("char-theme-158 regression passed");

@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 1.0.161（2026-12-29）他做的主题能存好几套（sw v562）
+- 她：做完坚果云再让他存新主题。`<theme-css name="冬夜">…</theme-css>` 换上并存成一套（同名覆盖、最新在前、最多 12 套，settings.charThemeSlots [{name,css,at}]，当前名 settings.charThemeName，都进云同步键）；`<theme-use>冬夜</theme-use>` 换回存过的（先精确后包含匹配），`<theme-use>原样</theme-use>` 恢复。不带名字的 <theme-css> 照旧只换不存。提示词只列套名 + 当前名 + 当前 CSS，不把每套全文都发。流式半截 <theme-u… 也藏。
+- 设置 → 外观「🎨」卡下加「存着的主题」列表（用 / 删）+ 起名「存成一套」；恢复原样不删存着的。回归 char-theme-slots-161，char-theme-158 断言随改，版本号断言同步 1.0.161/v562。未真机验证。
+
 ## 1.0.160（2026-12-29）坚果云 WebDAV 备份（sw v561）
 - 她选北极星第 4 项。设置 → 数据「🥜 坚果云备份」：坚果云账号 + 应用密码（第三方应用管理生成），只存 localStorage（gqydav.user / gqydav.pass），不进设置/备份/同步。坚果云不给网页 CORS，走 weijing-sync Worker 新增的 `/dav/*` 中转（只转发到 dav.jianguoyun.com，来源限 mxu88945-lgtm.github.io / *.zhouweiweihome.top / localhost，账号经 x-dav-auth 头带过去不落盘；Worker 源码 /workspace/work/weijing-sync，已部署）。
 - 坚果云上：gqy-backup/index.json（列表，留 5 份）+ gqy-backup/<id>/c0.bin…（4MB 分块）+ manifest.json。打包拆成 gqyCloudPackage、恢复后半段拆成 gqyCloudApplyRestore，Cloudflare 云备份和坚果云共用。回归 webdav-160，版本号断言同步 1.0.160/v561。未真机验证。
