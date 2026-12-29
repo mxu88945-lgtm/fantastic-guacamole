@@ -4716,6 +4716,30 @@
           </div>
           <span class="hint" id="gqy-cloud-status" role="status" style="display:block;margin-top:8px;"></span>
         </div>
+        <div class="field" id="gqy-dav-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
+          <label style="font-weight:600;">🥜 坚果云备份</label>
+          <span class="hint" style="display:block;margin-top:4px;">备份存进你自己的坚果云。账号填坚果云登录邮箱；密码要用 坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 里「添加应用」生成的应用密码。账号密码只存在这台手机上。</span>
+          <div style="display:grid;gap:8px;margin-top:8px;">
+            <input type="email" id="gqy-dav-user" inputmode="email" autocapitalize="none" autocorrect="off" placeholder="坚果云账号（邮箱）" style="font-size:16px;" />
+            <input type="password" id="gqy-dav-pass" autocapitalize="none" autocorrect="off" autocomplete="off" placeholder="应用密码" style="font-size:16px;" />
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="mini-btn primary" id="gqy-dav-save">保存并测试</button>
+              <button class="mini-btn" id="gqy-dav-forget">清掉账号</button>
+            </div>
+          </div>
+          <div id="gqy-dav-main" style="display:none;margin-top:10px;">
+            <div style="font-size:13px;margin-bottom:4px;">要备份哪些（设置、角色卡、工作台总是带上）：</div>
+            <div id="gqy-dav-parts" style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin-bottom:8px;"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="main" checked style="width:auto;" /> 主聊天</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="phone" checked style="width:auto;" /> 小手机</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="rp" checked style="width:auto;" /> 剧场</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="album" checked style="width:auto;" /> 相册</label><label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-part="reading" checked style="width:auto;" /> 书房</label></div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+              <input type="checkbox" id="gqy-dav-withkey" style="width:auto;" /> 备份里包含 API Key
+            </label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+              <button class="mini-btn primary" id="gqy-dav-upload">备份到坚果云</button>
+            </div>
+            <div id="gqy-dav-list" style="display:grid;gap:6px;margin-top:10px;font-size:13px;"></div>
+          </div>
+          <span class="hint" id="gqy-dav-status" role="status" style="display:block;margin-top:8px;"></span>
+        </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">🔄 检查更新</label>
           <div style="margin-top:8px;">
@@ -27746,7 +27770,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.159";
+const APP_VERSION = "1.0.160";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -27967,7 +27991,7 @@ async function gqyCloudRetry(run, onRetry) {
 const GQY_PART_NAMES = { main: "主聊天", phone: "小手机", rp: "剧场", album: "相册", reading: "书房" };
 const GQY_ALL_PARTS = ["main", "phone", "rp", "album", "reading"];
 const gqyConvPart = (c) => (c && c.phone === true) ? "phone" : (c && c.rpProject) ? "rp" : "main";
-function gqyCloudParts() { return [...document.querySelectorAll("#gqy-cloud-parts input[data-part]")].filter(i => i.checked).map(i => i.dataset.part); }
+function gqyCloudParts(box) { return [...document.querySelectorAll("#" + (box || "gqy-cloud-parts") + " input[data-part]")].filter(i => i.checked).map(i => i.dataset.part); }
 function gqyCloudSay(text) { const el = $("gqy-cloud-status"); if (el) el.textContent = text || ""; }
 let gqyCloudBusy = false;
 function gqyCloudRender() {
@@ -28029,25 +28053,39 @@ async function gqyCloudLogout() {
   try { localStorage.removeItem("gqycloud.token"); } catch (_) {}
   gqyCloudSay("已退出云端账号，本机数据不受影响。"); gqyCloudRender();
 }
+// 1.0.160 打包拆出来：Cloudflare 云备份和坚果云共用同一份备份格式
+async function gqyCloudPackage(parts, withKey) {
+  if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }
+  if (!parts.length) throw new Error("至少勾一项");
+  const full = GQY_ALL_PARTS.every(p => parts.includes(p));
+  const album = parts.includes("album") && window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : undefined;
+  const readingRoom = parts.includes("reading") && window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : undefined;
+  let backupSettings = settingsDedupedForStore(settings);
+  if (!withKey) backupSettings = settingsWithoutSecrets(backupSettings);
+  const fields = backupFields(backupSettings, album, readingRoom);
+  const convs = full ? conversations : conversations.filter(c => parts.includes(gqyConvPart(c)));
+  fields[0] = ["conversations", convs, true];
+  const head = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() };
+  if (!full) head.cloudParts = parts;
+  const blob = await backupBuildBlob(head, fields, null);
+  return { blob, convs, parts, full, withKey };
+}
+// 恢复的后半段也共用：文本 → 分段合并 → importBackup。返回 false = 她取消了。
+function gqyCloudApplyRestore(text, entry) {
+  const partsIn = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : null;
+  const transform = partsIn ? (data) => {
+    const keep = conversations.filter(c => !partsIn.includes(gqyConvPart(c)));
+    data.conversations = [...keep, ...(Array.isArray(data.conversations) ? data.conversations : [])];
+  } : null;
+  if (partsIn && !confirm("这份只有「" + partsIn.map(p => GQY_PART_NAMES[p] || p).join("、") + "」，恢复时只换这几样，其它保留本机的。")) return false;
+  importBackup({ name: "cloud.json" }, { text, mediaMap: new Map(), mediaParts: new Set(), transform });
+  return true;
+}
 async function gqyCloudUpload() {
   if (gqyCloudBusy) return;
   gqyCloudBusy = true; gqyCloudRender(); gqyCloudSay("正在打包…");
   try {
-    if (!imgAllResolved) { try { await convImgResolveAll(); } catch (_) {} }
-    const parts = gqyCloudParts();
-    if (!parts.length) throw new Error("至少勾一项");
-    const full = GQY_ALL_PARTS.every(p => parts.includes(p));
-    const album = parts.includes("album") && window.JYCAlbum ? await window.JYCAlbum.exportSnapshot() : undefined;
-    const readingRoom = parts.includes("reading") && window.JYCReadingRoom ? await window.JYCReadingRoom.exportSnapshot() : undefined;
-    const withKey = $("gqy-cloud-withkey").checked;
-    let backupSettings = settingsDedupedForStore(settings);
-    if (!withKey) backupSettings = settingsWithoutSecrets(backupSettings);
-    const fields = backupFields(backupSettings, album, readingRoom);
-    const convs = full ? conversations : conversations.filter(c => parts.includes(gqyConvPart(c)));
-    fields[0] = ["conversations", convs, true];
-    const head = { app: "jyc-chat", version: 1, exportedAt: new Date().toISOString() };
-    if (!full) head.cloudParts = parts;
-    const blob = await backupBuildBlob(head, fields, null);
+    const { blob, convs, parts, full, withKey } = await gqyCloudPackage(gqyCloudParts(), $("gqy-cloud-withkey").checked);
     const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
     const total = Math.max(1, Math.ceil(blob.size / GQY_CLOUD_PART));
     for (let i = 0; i < total; i++) {
@@ -28075,16 +28113,151 @@ async function gqyCloudRestore(entry) {
     }
     const text = await new Blob(parts, { type: "application/json" }).text();
     gqyCloudSay("");
-    const partsIn = Array.isArray(entry.parts) && entry.parts.length ? entry.parts : null;
     // 分段备份：没备的那几类对话保留本机的，相册 / 书房没备就不动（字段本来就不在备份里）
-    const transform = partsIn ? (data) => {
-      const keep = conversations.filter(c => !partsIn.includes(gqyConvPart(c)));
-      data.conversations = [...keep, ...(Array.isArray(data.conversations) ? data.conversations : [])];
-    } : null;
-    if (partsIn && !confirm("这份只有「" + partsIn.map(p => GQY_PART_NAMES[p] || p).join("、") + "」，恢复时只换这几样，其它保留本机的。")) { gqyCloudBusy = false; gqyCloudRender(); gqyCloudSay(""); return; }
-    importBackup({ name: "cloud.json" }, { text, mediaMap: new Map(), mediaParts: new Set(), transform });
+    gqyCloudApplyRestore(text, entry);
   } catch (e) { gqyCloudSay("恢复没完成：" + e.message); }
   gqyCloudBusy = false; gqyCloudRender();
+}
+
+// ---------- 1.0.160 坚果云 WebDAV 备份（北极星 webdavBackup 思路）----------
+// 坚果云不给网页跨域，走 sync.zhouweiweihome.top/dav/ 中转（只转发到 dav.jianguoyun.com，不存账号密码）。
+// 账号和应用密码只存在本机 localStorage（不进设置、不进备份）。坚果云上：gqy-backup/index.json + gqy-backup/<id>/c0.bin… + manifest.json，留最近 5 份。
+/* gqy-dav:start */
+const GQY_DAV_DIR = "gqy-backup";
+const GQY_DAV_KEEP = 5;
+function gqyDavAuthHeader(user, pass) {
+  user = String(user || "").trim(); pass = String(pass || "").trim();
+  if (!user || !pass) throw new Error("先填坚果云账号和应用密码");
+  const bytes = new TextEncoder().encode(user + ":" + pass);
+  let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+  return "Basic " + btoa(bin);
+}
+function gqyDavErrorText(status) {
+  if (status === 401) return "坚果云账号或应用密码不对（要用 坚果云网页版 → 账户信息 → 安全选项 → 第三方应用管理 里生成的应用密码，不是登录密码）";
+  if (status === 403) return "坚果云拒绝了（403），可能是这个月流量或请求次数超了，过一会再试";
+  if (status === 404) return "坚果云上找不到这份";
+  if (status === 507) return "坚果云空间满了";
+  return "坚果云出错（" + status + "）";
+}
+function gqyDavNextIndex(list, entry, keep) {
+  const next = [entry, ...(Array.isArray(list) ? list : []).filter(x => x && x.id !== entry.id)];
+  return { list: next.slice(0, keep || GQY_DAV_KEEP), drop: next.slice(keep || GQY_DAV_KEEP) };
+}
+/* gqy-dav:end */
+const gqyDavUser = () => { try { return localStorage.getItem("gqydav.user") || ""; } catch (_) { return ""; } };
+const gqyDavPass = () => { try { return localStorage.getItem("gqydav.pass") || ""; } catch (_) { return ""; } };
+function gqyDavSay(text) { const el = $("gqy-dav-status"); if (el) el.textContent = text || ""; }
+let gqyDavBusy = false;
+async function gqyDavCall(method, path, body, as, headers) {
+  const auth = gqyDavAuthHeader(gqyDavUser(), gqyDavPass());
+  let res;
+  try { res = await fetch(GQY_CLOUD + "/dav/" + path, { method, headers: Object.assign({ "x-dav-auth": auth }, headers || {}), body }); }
+  catch (_) { throw new Error("连不上中转（网络或 VPN？）"); }
+  if (method === "MKCOL" && (res.ok || res.status === 405)) return null;   // 405 = 文件夹已经有了
+  if (method === "DELETE" && res.status === 404) return null;
+  if (!res.ok) {
+    let msg = gqyDavErrorText(res.status);
+    if (res.status === 400 || res.status === 403) { try { const j = await res.clone().json(); if (j && j.error) msg = j.error; } catch (_) {} }
+    const err = new Error(msg); err.status = res.status; throw err;
+  }
+  if (as === "blob") return res.blob();
+  if (as === "json") return res.json();
+  return null;
+}
+async function gqyDavIndex() {
+  try { const j = await gqyDavCall("GET", GQY_DAV_DIR + "/index.json", undefined, "json"); return Array.isArray(j && j.backups) ? j.backups : []; }
+  catch (e) { if (e.status === 404) return []; throw e; }
+}
+function gqyDavRender() {
+  const has = !!(gqyDavUser() && gqyDavPass());
+  if ($("gqy-dav-user") && !$("gqy-dav-user").value) $("gqy-dav-user").value = gqyDavUser();
+  if ($("gqy-dav-pass")) $("gqy-dav-pass").placeholder = has ? "已保存（要改就重新填）" : "应用密码";
+  if ($("gqy-dav-main")) $("gqy-dav-main").style.display = has ? "" : "none";
+  ["gqy-dav-save", "gqy-dav-upload", "gqy-dav-forget"].forEach(id => { if ($(id)) $(id).disabled = gqyDavBusy; });
+}
+async function gqyDavSave() {
+  const user = $("gqy-dav-user").value.trim(), pass = $("gqy-dav-pass").value.trim() || gqyDavPass();
+  if (!user || !pass) { gqyDavSay("账号和应用密码都要填"); return; }
+  try { localStorage.setItem("gqydav.user", user); localStorage.setItem("gqydav.pass", pass); } catch (_) {}
+  $("gqy-dav-pass").value = "";
+  gqyDavBusy = true; gqyDavRender(); gqyDavSay("正在连坚果云…");
+  try { await gqyDavCall("MKCOL", GQY_DAV_DIR + "/"); gqyDavSay("连上了，备份会放在坚果云的 " + GQY_DAV_DIR + " 文件夹。"); await gqyDavList(); }
+  catch (e) { gqyDavSay(e.message); }
+  gqyDavBusy = false; gqyDavRender();
+}
+function gqyDavForget() {
+  if (!confirm("清掉本机存的坚果云账号和应用密码？坚果云上的备份不会删。")) return;
+  try { localStorage.removeItem("gqydav.user"); localStorage.removeItem("gqydav.pass"); } catch (_) {}
+  $("gqy-dav-user").value = ""; $("gqy-dav-list").innerHTML = ""; gqyDavSay("已清掉。"); gqyDavRender();
+}
+async function gqyDavList() {
+  const box = $("gqy-dav-list");
+  box.textContent = "正在读坚果云列表…";
+  let list;
+  try { list = await gqyDavIndex(); } catch (e) { box.textContent = ""; gqyDavSay(e.message); return; }
+  box.innerHTML = "";
+  if (!list.length) { box.textContent = "坚果云上还没有备份。"; return; }
+  list.forEach(entry => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:8px;";
+    const info = document.createElement("span");
+    info.style.cssText = "flex:1;min-width:0;";
+    info.textContent = gqyWhen(entry.createdAt) + " · " + (Array.isArray(entry.parts) && entry.parts.length ? entry.parts.map(p => GQY_PART_NAMES[p] || p).join("+") : "整份") + " · " + ((entry.size || 0) / 1048576).toFixed(1) + " MB" + (entry.withKeys ? " · 含 Key" : "") + (entry.device ? " · " + entry.device : "");
+    const rb = document.createElement("button"); rb.className = "mini-btn"; rb.textContent = "恢复"; rb.onclick = () => gqyDavRestore(entry);
+    const db = document.createElement("button"); db.className = "mini-btn"; db.textContent = "删"; db.onclick = async () => {
+      if (gqyDavBusy || !confirm("删掉坚果云上 " + gqyWhen(entry.createdAt) + " 这份备份？")) return;
+      gqyDavBusy = true; gqyDavRender();
+      try {
+        await gqyDavCall("DELETE", GQY_DAV_DIR + "/" + entry.id + "/");
+        const left = (await gqyDavIndex()).filter(x => x.id !== entry.id);
+        await gqyDavCall("PUT", GQY_DAV_DIR + "/index.json", JSON.stringify({ backups: left }), null, { "content-type": "application/json" });
+      } catch (e) { gqyDavSay(e.message); }
+      gqyDavBusy = false; gqyDavRender(); void gqyDavList();
+    };
+    row.append(info, rb, db); box.appendChild(row);
+  });
+}
+async function gqyDavUpload() {
+  if (gqyDavBusy) return;
+  gqyDavBusy = true; gqyDavRender(); gqyDavSay("正在打包…");
+  try {
+    const { blob, convs, parts, full, withKey } = await gqyCloudPackage(gqyCloudParts("gqy-dav-parts"), $("gqy-dav-withkey").checked);
+    const id = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+    await gqyCloudRetry(() => gqyDavCall("MKCOL", GQY_DAV_DIR + "/"));
+    await gqyCloudRetry(() => gqyDavCall("MKCOL", GQY_DAV_DIR + "/" + id + "/"));
+    const total = Math.max(1, Math.ceil(blob.size / GQY_CLOUD_PART));
+    for (let i = 0; i < total; i++) {
+      const part = blob.slice(i * GQY_CLOUD_PART, (i + 1) * GQY_CLOUD_PART);
+      gqyDavSay("正在传到坚果云 " + (i + 1) + "/" + total + "…");
+      await gqyCloudRetry(() => gqyDavCall("PUT", GQY_DAV_DIR + "/" + id + "/c" + i + ".bin", part, null, { "content-type": "application/octet-stream" }),
+        (n) => gqyDavSay("第 " + (i + 1) + "/" + total + " 块网络不稳，重试 " + n + "…"));
+    }
+    const device = /iPhone/.test(navigator.userAgent) ? "iPhone" : (navigator.platform || "");
+    const entry = { id, createdAt: new Date().toISOString(), keys: convs.length, chunks: total, size: blob.size, device, withKeys: withKey, parts: full ? undefined : parts };
+    await gqyCloudRetry(() => gqyDavCall("PUT", GQY_DAV_DIR + "/" + id + "/manifest.json", JSON.stringify(entry), null, { "content-type": "application/json" }));
+    const { list, drop } = gqyDavNextIndex(await gqyDavIndex(), entry, GQY_DAV_KEEP);
+    await gqyCloudRetry(() => gqyDavCall("PUT", GQY_DAV_DIR + "/index.json", JSON.stringify({ backups: list }), null, { "content-type": "application/json" }));
+    for (const old of drop) { try { await gqyDavCall("DELETE", GQY_DAV_DIR + "/" + old.id + "/"); } catch (_) {} }
+    gqyDavSay("传好了（" + (full ? "整份" : parts.map(p => GQY_PART_NAMES[p]).join("、")) + "）：" + convs.length + " 个对话 · " + (blob.size / 1048576).toFixed(1) + " MB" + (withKey ? "，含 API Key" : "，不含 API Key") + "。坚果云上最多留最近 5 份。");
+    void gqyDavList();
+  } catch (e) { gqyDavSay("上传没完成：" + e.message); }
+  gqyDavBusy = false; gqyDavRender();
+}
+async function gqyDavRestore(entry) {
+  if (gqyDavBusy) return;
+  gqyDavBusy = true; gqyDavRender(); gqyDavSay("正在从坚果云下载…");
+  try {
+    const manifest = await gqyCloudRetry(() => gqyDavCall("GET", GQY_DAV_DIR + "/" + entry.id + "/manifest.json", undefined, "json"));
+    const blobs = [];
+    for (let i = 0; i < manifest.chunks; i++) {
+      gqyDavSay("正在下载 " + (i + 1) + "/" + manifest.chunks + "…");
+      blobs.push(await gqyCloudRetry(() => gqyDavCall("GET", GQY_DAV_DIR + "/" + entry.id + "/c" + i + ".bin", undefined, "blob")));
+    }
+    const text = await new Blob(blobs, { type: "application/json" }).text();
+    gqyDavSay("");
+    gqyCloudApplyRestore(text, manifest);
+  } catch (e) { gqyDavSay("恢复没完成：" + e.message); }
+  gqyDavBusy = false; gqyDavRender();
 }
 
 // Export all data (conversations + settings) as a downloadable JSON file.
@@ -32985,6 +33158,10 @@ async function init() {
   $("gqy-cloud-send").onclick = () => void gqyCloudSendCode();
   $("gqy-cloud-verify").onclick = () => void gqyCloudVerify();
   $("gqy-cloud-upload").onclick = () => void gqyCloudUpload();
+  $("gqy-dav-save").onclick = () => void gqyDavSave();
+  $("gqy-dav-forget").onclick = gqyDavForget;
+  $("gqy-dav-upload").onclick = () => void gqyDavUpload();
+  try { gqyDavRender(); if (gqyDavUser() && gqyDavPass()) void gqyDavList(); } catch (e) { console.warn("[dav] render", e); }
   $("gqy-cloud-logout").onclick = () => void gqyCloudLogout();
   $("gqy-cloud-code").oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); };
   try { gqyCloudRender(); } catch (e) { console.warn("[cloud] render", e); }

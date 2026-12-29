@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 1.0.160（2026-12-29）坚果云 WebDAV 备份（sw v561）
+- 她选北极星第 4 项。设置 → 数据「🥜 坚果云备份」：坚果云账号 + 应用密码（第三方应用管理生成），只存 localStorage（gqydav.user / gqydav.pass），不进设置/备份/同步。坚果云不给网页 CORS，走 weijing-sync Worker 新增的 `/dav/*` 中转（只转发到 dav.jianguoyun.com，来源限 mxu88945-lgtm.github.io / *.zhouweiweihome.top / localhost，账号经 x-dav-auth 头带过去不落盘；Worker 源码 /workspace/work/weijing-sync，已部署）。
+- 坚果云上：gqy-backup/index.json（列表，留 5 份）+ gqy-backup/<id>/c0.bin…（4MB 分块）+ manifest.json。打包拆成 gqyCloudPackage、恢复后半段拆成 gqyCloudApplyRestore，Cloudflare 云备份和坚果云共用。回归 webdav-160，版本号断言同步 1.0.160/v561。未真机验证。
+
 ## 1.0.159（2026-12-29）换壁纸没换成功、不显示修复（sw v560）
 - 她：删完主题后主题换壁纸没换成功、不显示。根因链：壁纸旧逻辑必须等 IndexedDB 写成功才显示，iOS 从相册选图回来 PWA 被挂起、旧连接失效时写入挂起/超时（v376 已知问题），壁纸就一直不显示；dbPut 还不像 dbGet 那样丢旧连接重试。另有三处会让壁纸「消失」：切主题/云同步时 loadThemeBackground 读失败就把正显示的壁纸清掉；1.0.158 他写的 theme-css 能把 #chat-bg 藏掉或用不透明底盖住；主页 dashboard 不透明底整块盖住壁纸（在主页换完关设置像没换）。
 - 修：setChatBgFile 先换上显示再落盘，写入走队列不因 revision 变化被静默丢弃（写选图时那套主题的键），保存失败明确 toast 且壁纸先留着；dbPut 失败丢旧连接重试一次（幂等）；loadThemeBackground 读失败保留正显示的壁纸；clearChatBackground 走同一写入队列防复活；applyCharThemeCss 末尾加壁纸守卫（data-chat-bg=1 且非剧场时 #chat-bg 必须显示、.main/.chat 透明，没壁纸时他改背景不受影响，theme-css 功能不删）；dashboard.css 有壁纸时主页底改半透明透出壁纸。已删 10 主题与调色板不加回，挂着的头像、滚钮 v238、启动恢复、发送/剧场隔离/按窗口选模型未动。回归新增 wallpaper-159，版本号断言同步 1.0.159/v560。未真机验证。

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.159"') && sw.includes('const CACHE = "role-chat-cache-v560";'), "version 1.0.159 / sw v560");
+assert.ok(html.includes('const APP_VERSION = "1.0.160"') && sw.includes('const CACHE = "role-chat-cache-v561";'), "version 1.0.159 / sw v560");
 
 const start = html.indexOf("/* char-theme:start");
 const end = html.indexOf("/* char-theme:end */");
