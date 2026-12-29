@@ -1172,11 +1172,6 @@
     .text-color-row { grid-template-columns: 52px 36px minmax(0, 1fr); }
     .text-opacity-control { grid-column: 1 / -1; }
   }
-  .swatch {
-    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
-    border: 2px solid transparent; padding: 0;
-  }
-  .swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg-soft) inset; }
   .theme-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
   .theme-card {
     border: 2px solid var(--border); border-radius: 12px; padding: 8px; cursor: pointer;
@@ -3952,13 +3947,6 @@
         <div class="field" style="grid-column: 1 / -1;">
           <label>主题风格（整套配色，点卡片切换；顶部 🌙 也能快速轮换）</label>
           <div id="theme-cards" class="theme-cards"></div>
-        </div>
-        <div class="field" style="grid-column: 1 / -1;">
-          <label>微调强调色（在主题基础上单独换个强调色）</label>
-          <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <div id="accent-swatches" style="display:contents;"></div>
-            <input type="color" id="accent-color-picker" title="自定义颜色" style="width:30px;height:30px;border:none;background:none;cursor:pointer;padding:0;flex-shrink:0;" />
-          </div>
         </div>
         <div class="field" id="system-text-style-card" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">✒️ 系统文字 · Tavo 式</label>
@@ -27674,7 +27662,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.156";
+const APP_VERSION = "1.0.157";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30358,16 +30346,6 @@ function setSending(on) {
 }
 
 // ---------- Theme ----------
-const ACCENT_PRESETS = [
-  { name: "暮光紫", color: "#7c83ff" },
-  { name: "丁香", color: "#b06bff" },
-  { name: "樱花粉", color: "#ff6fa5" },
-  { name: "蜜桃橘", color: "#ff8a5b" },
-  { name: "薄荷绿", color: "#36c8a0" },
-  { name: "海洋蓝", color: "#3aa0ff" },
-  { name: "柠檬黄", color: "#f0b429" },
-  { name: "玫瑰红", color: "#f0506e" },
-];
 // Full theme presets: each defines the whole palette (CSS variables).
 const THEMES = [
   // Claude 官端（默认）— 暖纸画布、平铺回答与右侧用户气泡。
@@ -30983,12 +30961,14 @@ async function clearChatBackground() {
   showToast("已清除这套主题的背景");
 }
 function applyAccent() {
-  document.documentElement.style.setProperty("--accent", settings.accent || currentTheme().vars.accent);
+  // 1.0.157 微调强调色调色板已删：强调色一律用主题自己的，旧的自定义值回退主题默认。
+  settings.accent = currentTheme().vars.accent;
+  document.documentElement.style.setProperty("--accent", settings.accent);
 }
 function setTheme(key) {
   settings.themeName = key;
   settings.accent = currentTheme().vars.accent; // reset accent to the theme's own
-  saveSettings(); applyTheme(); renderThemeCards(); renderAccentSwatches();
+  saveSettings(); applyTheme(); renderThemeCards();
 }
 function toggleTheme() {
   // header button cycles through all themes
@@ -31011,25 +30991,6 @@ function renderThemeCards() {
     card.onclick = () => setTheme(t.key);
     box.appendChild(card);
   }
-}
-function setAccent(color) {
-  settings.accent = color;
-  saveSettings(); applyAccent(); renderAccentSwatches();
-}
-function renderAccentSwatches() {
-  const box = $("accent-swatches");
-  if (!box) return;
-  box.innerHTML = "";
-  for (const p of ACCENT_PRESETS) {
-    const b = document.createElement("button");
-    b.className = "swatch" + (p.color.toLowerCase() === (settings.accent || "").toLowerCase() ? " active" : "");
-    b.style.background = p.color; b.title = p.name;
-    b.onclick = () => setAccent(p.color);
-    box.appendChild(b);
-  }
-  // sync the static color picker value without touching the DOM node
-  const picker = $("accent-color-picker");
-  if (picker) picker.value = settings.accent || "#7c83ff";
 }
 
 // ---------- Model quick switcher ----------
@@ -31348,7 +31309,6 @@ function syncSettingsToUI() {
   renderMemoryApiControls();
   applySystemTextColor();
   renderThemeCards();
-  renderAccentSwatches();
   updateProviderHint();
   roleWakeRenderStatus(); if (typeof barkRenderStatus === "function") barkRenderStatus();
   updateStatusLine();
@@ -32558,8 +32518,6 @@ async function init() {
     btn.onclick = () => openBigEditor(btn.dataset.edit, btn.dataset.title));
   $("editor-done").onclick = closeBigEditor;
   if ($("editor-cancel")) $("editor-cancel").onclick = cancelBigEditor;
-  $("accent-color-picker").oninput = (e) => { settings.accent = e.target.value; saveSettings(); applyAccent(); };
-  $("accent-color-picker").onchange = () => renderAccentSwatches();
   const bindTextStyleControl = (prefix, colorKey, opacityKey) => {
     $(prefix + "-color-picker").oninput = (e) => {
       settings[colorKey] = e.target.value;

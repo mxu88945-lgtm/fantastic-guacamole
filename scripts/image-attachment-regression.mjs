@@ -51,7 +51,7 @@ requireText(
   'file action does not use the iOS-safe picker path',
 )
 
-if (!sw.includes('const CACHE = "role-chat-cache-v557";')) {
+if (!sw.includes('const CACHE = "role-chat-cache-v558";')) {
   throw new Error('service worker cache was not bumped for the image fixes')
 }
 

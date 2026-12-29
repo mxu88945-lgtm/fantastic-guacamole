@@ -10,8 +10,8 @@ const slice = (start, end) => {
   assert.ok(a >= 0 && b > a, `missing source section ${start}`)
   return html.slice(a, b)
 }
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v557";'))
-assert.ok(html.includes('const APP_VERSION = "1.0.156"'))
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v558";'))
+assert.ok(html.includes('const APP_VERSION = "1.0.157"'))
 assert.ok(html.includes('id="visionProvider"') && html.includes('id="imageProvider"'), 'provider selects missing')
 assert.ok(html.includes('visionProviderId: "",') && html.includes('imageProviderId: "",'), 'defaults missing')
 assert.ok(html.includes('"visionProviderId","imageProviderId"'), 'provider ids not synced')

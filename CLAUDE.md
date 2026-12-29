@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.157（2026-12-29）删掉微调强调色调色板（sw v558）
+- 她：主题下面那个调色板也删了吧。删「外观·主题」下微调强调色一排色点 + 自定义取色器入口，及 ACCENT_PRESETS/setAccent/renderAccentSwatches/picker 绑定/.swatch 样式。applyAccent 改为一律用当前主题自己的 accent 并覆盖 settings.accent，旧自定义强调色启动即回退主题默认、不残留。保留 10 个主题、挂着的头像、滚钮、启动恢复、系统文字·Tavo 式正文/旁白颜色设置未动。回归新增 accent-palette-157，版本号断言同步 1.0.157/v558。未真机验证。
+
 ## 1.0.156（2026-12-29）发文件给他看：PDF / Word / Excel（sw v557）
 - 「＋」文件 accept 加 .pdf/.docx/.xlsx；stageTextFile 开头遇到文档走 window.gqyReadDocument（src/doc-reader.js）在本机转文字，push 成普通 type:"file" 文本附件，后续发送 / 只读附件边界 / 预算截断全复用原链路。PDF=pdfjs-dist legacy 按需加载，docx/xlsx=fflate 解压取文字；30MB、12 万字上限。依赖 pdfjs-dist@4.10.38、fflate@0.8.2（devDependencies，vite 打包）。回归 doc-reader-156，file-attachment accept 断言随改，版本号断言同步 1.0.156/v557。未真机验证。
 
