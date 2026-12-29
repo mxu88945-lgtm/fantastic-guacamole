@@ -7,8 +7,8 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 const grey = readFileSync(new URL('../src/theme-greynote.css', import.meta.url), 'utf8')
 const frost = readFileSync(new URL('../src/theme-frostnote.css', import.meta.url), 'utf8')
 
-assert.ok(html.includes('const APP_VERSION = "1.0.154"'), 'app version bumped')
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v555";'), 'service worker bumped')
+assert.ok(html.includes('const APP_VERSION = "1.0.155"'), 'app version bumped')
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v556";'), 'service worker bumped')
 
 // ---- 浅灰信笺不变 ----
 const greyHash = createHash('sha256').update(grey).digest('hex')
@@ -24,7 +24,7 @@ assert.ok(html.includes('<link rel="stylesheet" href="./src/theme-greynote.css" 
 assert.ok(html.includes('{ key: "frostnote", name: "磨砂信笺", dark: false'))
 assert.equal((html.match(/{ key: "frostnote"/g) || []).length, 1)
 assert.ok(html.includes('if (theme === "frostnote") return `<div class="archive-heading">'))
-assert.equal((html.match(/"nightglow", "pudding", "greynote", "frostnote"\]/g) || []).length, 2, 'frostnote is an archive theme in makeMsgEl and applyTheme')
+assert.equal((html.match(/\["greynote", "frostnote"\]/g) || []).length, 2, 'frostnote is an archive theme in makeMsgEl and applyTheme')
 assert.ok(html.includes('card.dataset.themeKey = t.key;'), 'theme cards expose their key for the frosted preview')
 // 自己没设背景时只读借浅灰信笺壁纸；她清除过就不借
 assert.ok(html.includes('if (!(blob instanceof Blob) && theme === "frostnote" && !settings.frostnoteBgCleared) {'))

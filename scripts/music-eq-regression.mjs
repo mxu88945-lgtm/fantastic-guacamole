@@ -78,6 +78,6 @@ assert.ok(music.includes('document.addEventListener("visibilitychange"'), "resum
 assert.ok(music.includes("eqCtx.onstatechange"), "statechange handler");
 assert.ok(/el\.addEventListener\("error", \(\) => \{ if \(el !== audio \|\| !audio\.src \|\| eqQuiet\) return;/.test(music));
 assert.ok(html.includes('id="music-eq-row"'), "EQ chips in the full player");
-assert.ok(html.includes('const APP_VERSION = "1.0.154"'));
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v555";'));
+assert.ok(html.includes('const APP_VERSION = "1.0.155"'));
+assert.ok(sw.includes('const CACHE = "role-chat-cache-v556";'));
 console.log("music-eq regression passed");

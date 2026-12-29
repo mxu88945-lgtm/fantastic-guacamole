@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+## 1.0.155（2026-12-29）删掉她标记的 10 个主聊天主题（sw v556）
+- 她截图标记 + 追加：雾蓝纸笺 paper、白笺通讯 mobile、雾白来信 letter、雾蓝长笺 mistnote、暗夜流光 nightglow、墨绿夜红 noirrouge、未送达·夜 unsent-dark、山河·夜 shanhe-dark、布丁来信 pudding、青橙唱片 vinyl（她当时正用这个）。保留 10 个：Claude 官端、极简白、磨砂气泡、浅灰信笺、磨砂信笺、玫瑰塔罗、雾灰书页、银雾余像、未送达、山河。
+- 做法：THEMES 条目移除（列表与 🌙 轮换都从 THEMES 来）；10 个 key 进 REMOVED_MAIN_THEMES，存着已删 key（含当前 vinyl）启动时 applyTheme 回落 THEMES[0]=Claude 官端，不白屏。剧场同名 scene-paper/mobile/letter/mistnote/nightglow/vinyl/pudding 保留（入口、预设、mainArchiveHeading 分支、共用样式文件 theme-archives/manuscript/rp-manuscript 都不删）；未送达/山河浅色版保留，其 css 里的深色段留着无入口。墨绿夜红是主聊天专属，样式链接与 src/theme-noirrouge.css 一并删除。archiveTheme/applyTheme 重渲染名单收成 greynote/frostnote；quote-solo 名单收成 unsent/shanhe。挂着的头像、滚钮、启动恢复、发送链路未动。回归 archive/theme/frostnote/greynote 断言随改，版本号断言同步 1.0.155/v556。未真机验证。
+
 ## 1.0.154（2026-12-29）所有主题消息头像去掉（sw v555）
 - 她：顾祁砚所有主题头像都去掉（有几个已经去掉了），挂在上面的头像不要去掉。核对：普通主主题消息头像 1.0.145/1.0.146 已隐藏；还留着的是档案主题抬头肖像（布丁/白笺/雾白来信/雾蓝长笺/暗夜流光/浅灰/磨砂/青橙唱片，主聊天+剧场 scene-* 共用 mainArchiveHeading）、剧场平铺头像（云瓷/雾霁等）、主聊天客人头像（原规则特意豁免）。
 - 做法：makeMsgEl 不再渲染 speakerAvatar（抬头只留名字，正在输入行同理）；mainArchiveHeading 不再渲染 archive-portrait（含唱片 disc）；index 隐藏规则扩到所有 .msg .avatar/.archive-portrait 兜底。theme-archives.css 末尾收回空位：布丁胶囊名字/签名左移、唱片/白笺抬头去最小高度、雾蓝长笺文案去头像边距。顶栏悬挂头像胶囊 #main-chat-capsule 保留不动；小手机微信头像、设置/侧栏头像、剧场美化卡 film-frame 图不动。滚钮/启动恢复/发送链路未动。回归新增 msg-avatar-154，archive/frostnote 断言随改。未真机验证。

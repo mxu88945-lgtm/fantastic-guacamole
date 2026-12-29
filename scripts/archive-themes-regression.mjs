@@ -9,10 +9,10 @@ const catalogContext = vm.createContext({ settings: { themeName: 'snowblush' } }
 vm.runInContext(html.slice(html.indexOf('const THEMES = ['), html.indexOf('function applyTheme()')), catalogContext);
 const keys = vm.runInContext('THEMES.map(theme => theme.key)', catalogContext);
 for (const key of ['snowblush', 'diffuse', 'gold', 'mistgreen', 'tidalpearl', 'tidalharbor']) assert.ok(!keys.includes(key), `retired theme ${key} must not appear in picker or cycling`);
-for (const key of ['claude', 'white', 'frostbubble', 'paper', 'vinyl', 'letter', 'mistnote']) assert.ok(keys.includes(key), `retained theme ${key} must remain available`);
+for (const key of ['claude', 'white', 'frostbubble', 'greynote', 'frostnote', 'rosearcana', 'mistgrey', 'afterimage', 'unsent', 'shanhe']) assert.ok(keys.includes(key), `retained theme ${key} must remain available`);
 assert.equal(catalogContext.currentTheme().key, 'claude', 'a retired saved theme must have a usable fallback');
 // 1.0.107 删掉的两个主题：不在列表里，存着它们的 key 也回落到默认主题
-for (const key of ['amberglow', 'liquidglass', 'scrapbook', 'academy', 'warmtea']) {
+for (const key of ['amberglow', 'liquidglass', 'scrapbook', 'academy', 'warmtea', 'paper', 'mobile', 'letter', 'mistnote', 'nightglow', 'vinyl', 'noirrouge', 'unsent-dark', 'shanhe-dark', 'pudding']) {
   assert.ok(!keys.includes(key), `removed theme ${key} must be gone from THEMES`);
   const ctx = vm.createContext({ settings: { themeName: key } });
   vm.runInContext(html.slice(html.indexOf('const THEMES = ['), html.indexOf('function applyTheme()')), ctx);
@@ -52,7 +52,7 @@ assert.ok(!head.includes('archive-grade') && !head.includes('A+'), 'the old autu
 const record = context.mainArchiveHeading('vinyl', '角色', '', false);
 assert.ok(!record.includes('archive-disc') && !record.includes('archive-portrait') && record.includes('角色'), '1.0.154 vinyl heading keeps name only, no portrait/disc avatar space');
 assert.ok(!record.includes('<button') && !record.includes('archive-grade'));
-assert.ok(keys.includes('mobile'), 'the mobile card theme must be selectable in main chat');
+assert.ok(!keys.includes('mobile'), '1.0.155 mobile theme removed from main chat (scene-mobile kept)');
 const mobile = context.mainArchiveHeading('mobile', '<角色>', '', true);
 assert.ok(mobile.includes('&lt;角色&gt;') && mobile.includes('我的消息') && mobile.includes('mobile-status'));
 const mobileCharacter = context.mainArchiveHeading('mobile', '顾祁砚', '', false);
@@ -65,7 +65,7 @@ assert.ok(html.includes('priorThemeKey !== t.key') && html.includes('renderMessa
 let sceneTheme = 'scene-vinyl';
 let sceneActive = true;
 const renderContext = vm.createContext({
-  settings: { themeName: 'vinyl' },
+  settings: { themeName: 'greynote' }, // 1.0.155 vinyl 主聊天主题已删，主聊天档案主题只剩 greynote/frostnote
   currentConv: () => ({ rpProject: { rpTheme: sceneTheme, actorName: 'Lead' } }),
   isRoleplayConversation: () => sceneActive,
   nameFor: role => role === 'user' ? 'User' : 'Lead',
@@ -86,10 +86,10 @@ for (const theme of ['scene-vinyl', 'scene-mobile', 'scene-letter', 'scene-mistn
   assert.ok(!row.innerHTML.includes('support.png') && !row.innerHTML.includes('archive-portrait') && row.innerHTML.includes('Support'), '1.0.154 RP archive header keeps speaking cast member name, no avatar');
 }
 
-assert.ok(html.includes('key: "letter", name: "雾白来信"'), 'main Mist Letter theme is missing');
+assert.ok(!keys.includes('letter'), '1.0.155 main Mist Letter theme removed (scene-letter kept)');
 assert.ok(html.includes('"scene-letter": "letter"'), 'RP Mist Letter archive mapping is missing');
 assert.ok(html.includes('theme === "letter"'), 'Mist Letter profile heading is missing');
-assert.ok(html.includes('key: "mistnote", name: "雾蓝长笺"'), 'main Mist Note theme is missing');
+assert.ok(!keys.includes('mistnote'), '1.0.155 main Mist Note theme removed (scene-mistnote kept)');
 assert.ok(html.includes('"scene-mistnote": "mistnote"'), 'RP Mist Note archive mapping is missing');
 assert.ok(html.includes('theme === "mistnote"'), 'Mist Note identity heading is missing');
 assert.ok(archives.includes('.archive-mistnote.user') && archives.includes('display: table; width: fit-content; max-width: 100%;'), 'main Mist Note right-side user and independent quote bubbles are missing');
@@ -98,7 +98,7 @@ assert.ok(archives.includes('.archive-mistnote:not(.user) .archive-body :is(.mes
 assert.ok(rpManuscript.includes('[data-rp-theme="scene-mistnote"]') && rpManuscript.includes('margin: 0 0 1.18em !important'), 'RP Mist Note prose spacing is missing');
 assert.ok(manuscript.includes('[data-theme-key="letter"]') && manuscript.includes('.msg.archive-letter.user'), 'main Mist Letter user-right layout is missing');
 assert.ok(rpManuscript.includes('[data-rp-theme="scene-letter"]') && rpManuscript.includes('.msg.archive-letter.user'), 'RP Mist Letter user-right layout is missing');
-assert.ok(keys.includes('pudding') && archives.includes('.msg.archive-row.archive-pudding') && archives.includes('.pudding-capsule') && archives.includes('.pudding-letter-top'), 'Pudding Letter must split each message into a name capsule and a letter card');
+assert.ok(!keys.includes('pudding') && archives.includes('.msg.archive-row.archive-pudding') && archives.includes('.pudding-capsule') && archives.includes('.pudding-letter-top'), 'Pudding Letter must split each message into a name capsule and a letter card');
 assert.ok(archives.includes("url('./pudding-dog.svg')") && !archives.includes('pudding-bone') && archives.includes('-webkit-line-clamp: 2 !important') && archives.includes('white-space: normal !important; text-overflow: clip') && archives.includes("'POMPOMPURIN · SWEET LITTLE MESSAGE ♡'") && archives.includes('border-top: 1.5px dashed #e3cfa3'), 'Pudding Letter: standing dog only (no bone dog), full 2-line signature, dashed footer');
 assert.ok(/\.pudding-capsule \.archive-name \{[^}]*font: 800 23\.4px\/26px/.test(archives) && archives.includes('1.0.154 所有主题消息头像去掉') && archives.includes('.archive-pudding .pudding-capsule .archive-heading-copy .archive-name { left: 24px !important;'), '1.0.154 Pudding capsule: no avatar, name space reclaimed, name size kept');
 assert.ok(archives.includes('html body.rp-chat-active[data-rp-theme="scene-pudding"]') && rpManuscript.includes('[data-rp-theme="scene-pudding"]'), 'RP scene-pudding must share the main Pudding Letter layout');
@@ -129,7 +129,7 @@ const htmlMist = readFileSync(new URL("../index.html", import.meta.url), "utf8")
 assert.ok(htmlMist.includes('const mistTime = !hideStats && Number.isFinite(Number(opts.ts));') && htmlMist.includes('tm.className = "msg-latency msg-local-time"'), 'Every main-chat theme footer shows local time instead of latency');
 assert.ok(archives.includes('.archive-mistnote:not(.user) .mistnote-kicker { flex-direction: row-reverse; }'), 'Mist Note kicker: his on the right');
 // v316 暗夜流光（v331 起浅色）
-assert.ok(html.includes('key: "nightglow", name: "暗夜流光", dark: false') && html.includes('"scene-nightglow": "nightglow"') && html.includes('theme === "nightglow"'), 'Nightglow theme wiring missing');
+assert.ok(!keys.includes('nightglow') && html.includes('"scene-nightglow": "nightglow"') && html.includes('theme === "nightglow"'), 'Nightglow theme wiring missing');
 assert.ok(archives.includes('.archive-nightglow.user .archive-heading { flex-direction: row-reverse !important; }') && archives.includes('color:#a8383c!important') && archives.includes('"Huiwen-mincho"') && archives.includes('#f6f1ee'), 'Nightglow user right + red serif quotes missing');
 assert.ok(rpManuscript.includes('[data-rp-theme="scene-nightglow"]'), 'RP Nightglow css missing');
 // v331: card-authored HTML in the theater still takes the scene theme (quotes marked as .chat-quote, nightglow font)
