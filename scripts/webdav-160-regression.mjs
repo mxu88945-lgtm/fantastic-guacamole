@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.163"') && sw.includes('const CACHE = "role-chat-cache-v564";'), "version 1.0.162 / sw v563");
+assert.ok(html.includes('const APP_VERSION = "1.0.164"') && sw.includes('const CACHE = "role-chat-cache-v565";'), "version 1.0.162 / sw v563");
 
 const start = html.indexOf("/* gqy-dav:start */"), end = html.indexOf("/* gqy-dav:end */");
 assert.ok(start > 0 && end > start, "gqy-dav block");

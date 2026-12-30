@@ -1551,3 +1551,6 @@ gpt-6.3-astra 的 /v1/chat/completions 只收文字和图片，之前把视频�
 回归为 `scripts/rp-theater-regression.mjs`，并同步所有旧回归的 Service Worker 断言到 `role-chat-cache-v419`；提交前仍需运行天气时间注入器，不提交 `dist/`。
 
 - 2026-11-23 v1.0.7 / sw v420：修复时光胶囊提示词引用块内 const selfCardRole，导致主聊天报 Can't find variable: selfCardRole、所有模型都发不出。改为 selfCardRoleFor(currentConv())，time-capsule-regression 加断言。
+
+## 1.0.164（2026-12-30，Hark）
+- Tavily 搜索（聊天联网 + 每日新闻）先走她的域名中转 https://search.zhouweiweihome.top/search（Cloudflare Worker tavily-relay，只转发不存 Key），连不上再直连 api.tavily.com。sw v565。回归 tavily-relay-164。

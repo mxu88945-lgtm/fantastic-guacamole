@@ -22713,11 +22713,17 @@ function webSearchFallbackUrl(query) {
 }
 // Returns a compact text digest of the top results to feed back to the model.
 // v408：和惟境一样走 Tavily——Key 以 tvly- 开头就自动用 Tavily（Jina 免费线路现在常拒绝无 Key 请求）。
+// 1.0.164：Tavily 先走她自己的域名中转（search.zhouweiweihome.top → api.tavily.com，不存 Key），国内不开 VPN 也能搜；中转连不上再直连。
+const TAVILY_RELAY = "https://search.zhouweiweihome.top/search";
+async function tavilyFetch(init) {
+  try { return await fetch(TAVILY_RELAY, init); }
+  catch (e) { if (e && e.name === "AbortError") throw e; return fetch("https://api.tavily.com/search", init); }
+}
 async function tavilyWebSearch(query, key) {
   const news = /新闻|热搜|发布|最新|最近|今天|昨天|刚刚|发生了什么|怎么回事/.test(query);
   let resp;
   try {
-    resp = await fetch("https://api.tavily.com/search", {
+    resp = await tavilyFetch({
       method: "POST",
       headers: { "content-type": "application/json", "authorization": "Bearer " + key },
       body: JSON.stringify(Object.assign({ query: String(query).slice(0, 380), max_results: 5, include_answer: true, search_depth: news ? "advanced" : "basic" }, news ? { topic: "news", days: 3 } : {})),
@@ -22939,7 +22945,7 @@ async function dailyNewsSearch(query) {
   try {
     const tvly = dailyNewsTavilyKey();
     if (tvly) {
-      const resp = await fetch("https://api.tavily.com/search", { method: "POST", signal: ctrl.signal,
+      const resp = await tavilyFetch({ method: "POST", signal: ctrl.signal,
         headers: { "content-type": "application/json", "authorization": "Bearer " + tvly },
         body: JSON.stringify({ query: String(query).slice(0, 380), topic: "news", days: 2, max_results: 6, include_answer: true, search_depth: "basic" }) });
       if (!resp.ok) throw new Error(resp.status === 401 ? "Tavily Key 无效" : "搜索 HTTP " + resp.status);
@@ -28165,7 +28171,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.163";
+const APP_VERSION = "1.0.164";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
