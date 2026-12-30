@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 1.0.163（2026-12-30）他每天自己刷新闻（sw v564）
+- 她：想让顾祁砚每天自己去搜新闻快讯、看看世界发生了什么，再自己主动聊起，更像活人。
+- 抓取：`onAppActive` → `dailyNewsAuto()`。每天（Asia/Shanghai 日期，`dailyNewsDay`）第一次前台时，设置开着（`settings.dailyNewsEnabled`，默认 true，进云同步键）且 `settings.webSearch` 开着，后台静默搜 2~3 条：「X年X月X日 国内国际要闻」「… 热点 科技 娱乐 快讯」+ 按当前主聊天角色人设关键词规则挑的一条（`dailyNewsInterestQuery`，挑不出就跳过）。`dailyNewsSearch` 是独立 fetch 包装：自己的 AbortController + 20s 超时，**不碰全局 abortController**（她点停止不误伤，也不会停掉她的对话）；tvly- Key 走 Tavily `topic:"news", days:2`，否则走 Jina/后备线路。失败静默（console.warn），当天最多 2 次、间隔 ≥10 分钟；手动「现在刷一下」不限次数。
+- 整理：用 `latestRoleConversation()` 那条主聊天的渠道 + 模型（`dailyNewsRoute`，不是当前开着的小手机/剧场）发一次 `completeOnce`，max_tokens 1500、空了 3000 再试、去 <think>（1.0.131 的坑）。输出每行「关键词｜一句话新闻≤40字｜他的一句反应」，`dailyNewsParse` 取 3~5 条。存 localStorage `gqy-daily-news` {roleId:{YYYY-MM-DD:{items:[{news,take,kw,mentioned}],tries,lastTry,at,error}}}，只留 3 天；不进备份/云。
+- 注入：主聊天（非剧场/小手机/客人/独立角色/后台）每轮 `addTurnContext(dailyNewsTurnNoteFor(conv))`：【你今天刷到的】列表 + 「自然时顺口提一件、别全倒出来、别像播新闻、聊过的别重复、她在说自己的事先顾她」，不进 system，缓存不受影响。他回复（主聊天收尾，表情回应之后）或主动消息（`appendProactiveMessage`）里出现某条关键词 → `dailyNewsAfterReply` 标 mentioned，之后注入归到「已经跟她聊过」一行。
+- 主动消息：`wakeBuildPackage` 的 pkg.memory 末尾 + `pushSyncContext` 的 system 末尾附 `dailyNewsWakeText`（只列没聊过的 ≤3 条，「可以拿一件开头，比如『刚看到个新闻…』，不合适就别提」）。worker 没改。
+- 设置 → 陪伴小功能 → 主动陪伴卡里（点歌下面）「📰 他每天自己刷新闻」开关 + 灰字状态（没开联网/没 tvly Key 时提示去 设置 → 模型与服务 → 联网搜索 填 Tavily Key；刷过显示时间和条数/已聊过数）+ 可展开「他今天刷到的」只读列表 + 「现在刷一下」。代码段 index.html `daily-news:start/end`（纯函数）+ 紧随其后的网络/界面部分。
+- 回归 scripts/daily-news-163-regression.mjs（43 项）；版本号断言同步 1.0.163/v564。**未真机验证**（Tavily 国内直连需 VPN、主聊天模型整理输出格式、iPhone PWA 前台触发时机都没真机试）。
+
 ## 1.0.162（2026-12-29）他写的样式不再盖住壁纸（sw v563）
 - 她：换壁纸一直换不成功，提示「这套主题的背景已更换」但看不到。推断（未真机确认）：他写的 char-theme CSS 给 #chat / #messages / .main 上了背景，ID 选择器优先级高过 1.0.159 的类选择器守卫，把 #chat-bg 盖住了。守卫改成叠 ID（div.main.main.main > #chat-bg#chat-bg#chat-bg 强制显示；.main / #chat#chat#chat / #messages#messages#messages 背景透明；.main、#chat 的 ::before/::after 隐藏——#messages::after 是输入框留白，不动）。提示词加：她设了壁纸时别动 body/.main/#chat/#messages 背景。回归 wallpaper-guard-162。
 

@@ -25,8 +25,8 @@ function constLine(name) {
 }
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.162"', 'APP_VERSION must be 1.0.115')
-ok(sw.includes('const CACHE = "role-chat-cache-v563"'), 'sw cache must be v516')
+has('const APP_VERSION = "1.0.163"', 'APP_VERSION must be 1.0.115')
+ok(sw.includes('const CACHE = "role-chat-cache-v564"'), 'sw cache must be v516')
 
 // ---------- prompt notes: 微信模式 only ----------
 {

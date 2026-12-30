@@ -4491,6 +4491,17 @@
                 <span class="hint" style="display:block;font-weight:400;margin-top:2px;">歌单里有歌时，他偶尔会替你点一首，回复完自动切过去。</span>
               </span>
             </label>
+            <div style="padding:8px 12px;border-top:1px solid var(--border);">
+              <label style="display:flex;align-items:center;gap:10px;min-height:34px;font-size:13px;font-weight:600;cursor:pointer;">
+                <input type="checkbox" id="dailyNewsEnabled" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI(); dailyNewsRenderSettings();" />
+                <span>📰 他每天自己刷新闻
+                  <span class="hint" style="display:block;font-weight:400;margin-top:2px;">每天第一次打开 App 时，他自己去看看世界上发生了什么；主聊天里偶尔顺口聊起一件，主动找你时也可能拿来开头。只在主聊天，剧场和小手机不受影响。</span>
+                </span>
+              </label>
+              <small class="hint" id="daily-news-hint" style="display:block;margin-top:4px;color:var(--text-dim);"></small>
+              <details id="daily-news-details" style="margin-top:6px;font-size:13px;"><summary style="cursor:pointer;">他今天刷到的</summary><div id="daily-news-list" style="margin-top:4px;"></div></details>
+              <div style="display:flex;justify-content:flex-end;margin-top:6px;"><button type="button" class="mini-btn" id="daily-news-refresh" onclick="dailyNewsManualRefresh()">现在刷一下</button></div>
+            </div>
             <label style="display:flex;align-items:center;gap:10px;min-height:50px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;border-top:1px solid var(--border);">
               <input type="checkbox" id="rpFilmCardEnabled" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
               <span>🎞 剧场美化卡
@@ -5522,6 +5533,7 @@ let settings = {
   charThemeEnabled: true, charThemeCss: "", charThemeName: "", charThemeSlots: [],  // 1.0.158 他在聊天里改界面样式（北极星 themeToolState 的简化版）：回复里 <theme-css>…</theme-css> 整段替换
   selfCardEnabled: true,  // v366 他自己写的卡：让他自己补全（数据存在 roles[i].selfCard / selfCardHistory）
   rpFilmCardEnabled: true,  // 1.0.36 剧场美化卡（从惟境搬来）：剧场回复末尾 <film> 块 → 唱片机配乐 + 胶片 + 题记 + 人物档案 + 心声
+  dailyNewsEnabled: true,  // 1.0.163 他每天自己刷新闻（要开联网搜索；默认开）
   songPickEnabled: true,  // v359 让他自己点歌：歌单非空时提示词附上歌名，回复末尾 [点歌:歌名] 自动切歌
   reminderEnabled: true,  // 任务提醒：让江屹琛能写 [提醒:做的事|分钟] 给惟惟下个带倒计时的任务（卡片作为消息存进对话）
   companionFeaturesV1: false, // 一次性恢复曾被设置页重构误停用的主动招呼与任务卡
@@ -5600,7 +5612,7 @@ const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activ
   "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
-  "reminderEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","charThemeName","charThemeSlots","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
+  "reminderEnabled","dailyNewsEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","charThemeName","charThemeSlots","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
 let conversations = []; // [{id, title, messages:[{role,content}], updatedAt}]
 let roleplayCardLibrary = [];
 let roleplayCardLibraryDeleted = [];
@@ -20550,6 +20562,10 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     try { addTurnContext(xsjTheaterPhoneNote(currentConv(), activeSpeaker, conversations, settings.roles, Date.now(), { independent: false, she: String(settings.userName || "她").trim() || "她", query: messageText(latestRoleplayUserMessage() || {}) })); }
     catch (error) { console.warn("[xsj] theater phone note skipped", error); }
   }
+  // 1.0.163 他今天自己刷到的新闻：只主聊天（剧场 / 小手机 / 客人 / 独立角色不带），本轮背景，不进 system
+  if (typeof dailyNewsTurnNoteFor === "function" && !rpProject && !independent && !backstageMode && !guestTurn && !(typeof isPhoneConversation === "function" && isPhoneConversation(currentConv()))) {
+    try { addTurnContext(dailyNewsTurnNoteFor(currentConv())); } catch (error) { console.warn("[daily news] turn note skipped", error); }
+  }
   const memSaveNote = backstageMode
     ? "【剧场暂停】本轮是后台本体对话，不写入剧情记忆，也不要输出任何剧情记忆标记。"
     : isRoleplayConversation()
@@ -22766,6 +22782,316 @@ async function webSearch(query) {
   const text = await resp.text().catch(() => "");
   const digest = compactSearchPayload(text);
   return usedFallback ? "【无 Key 后备搜索结果】\n" + digest : digest;
+}
+/* daily-news:start — 1.0.163 他每天自己刷新闻：每天第一次打开 App（Asia/Shanghai 换日）后台静默搜 2~3 条，
+   用主聊天那条渠道整理成他第一人称的「今天刷到的」3~5 条（每条 ≤40 字 + 他一句反应），存 localStorage（按角色 + 日期，留 3 天）。
+   主聊天每轮本轮背景带【你今天刷到的】（剧场 / 小手机 / 客人 / 独立角色不带）；他回复里出现某条的关键词 → 标「已聊过」。
+   主动找她（role-wake 包 / 推送 /context）时附上还没聊过的几条。后台搜索有自己的 AbortController，她点「停止」不会误伤，反过来也不会。 */
+var DAILY_NEWS_KEY = "gqy-daily-news";
+var DAILY_NEWS_KEEP_DAYS = 3, DAILY_NEWS_MAX_TRIES = 2, DAILY_NEWS_RETRY_GAP_MS = 10 * 60 * 1000;
+var DAILY_NEWS_MIN_TOKENS = 1500, DAILY_NEWS_RETRY_TOKENS = 3000;   // 思考模型先吃 token（1.0.131 朋友圈 200 token 被想完的坑）
+var DAILY_NEWS_INTERESTS = [
+  [/金融|投行|股票|股市|基金|投资|资本|并购|财经|华尔街|集团总裁|董事/g, "今日 财经 股市 要闻"],
+  [/科技|互联网|人工智能|\bAI\b|程序员|代码|芯片|工程师|黑客/gi, "今日 科技 AI 新闻"],
+  [/篮球|NBA/gi, "NBA 篮球 最新战报"],
+  [/足球|英超|欧冠|西甲/g, "足球 英超 欧冠 最新"],
+  [/赛车|F1|车手|赛道/g, "F1 赛车 最新消息"],
+  [/电竞|游戏|英雄联盟|LOL/gi, "电竞 游戏 最新消息"],
+  [/医生|医院|医学|外科|手术|主任医师/g, "医学 健康 最新研究"],
+  [/律师|法律|法院|法官|检察官/g, "法治 案件 新闻"],
+  [/军人|部队|特种兵|军校|军区|少校|上校/g, "军事 新闻"],
+  [/警察|刑警|警官|缉毒|刑侦/g, "警方 通报 案件"],
+  [/音乐|歌手|乐队|钢琴|小提琴|大提琴|作曲/g, "音乐 乐坛 新闻"],
+  [/电影|导演|演员|影帝|剧组|明星|娱乐圈/g, "电影 影视 娱乐新闻"],
+  [/画家|艺术|美术|展览|画廊|雕塑/g, "艺术 展览 新闻"],
+  [/摄影|相机|镜头/g, "摄影 新闻"],
+  [/汽车|跑车|机车|摩托/g, "汽车 新车 消息"],
+  [/航天|宇航|天文|星空|火箭/g, "航天 天文 最新"],
+  [/厨师|美食|烹饪|料理|甜品|做饭/g, "美食 餐饮 新闻"],
+  [/建筑师|建筑|室内设计/g, "建筑 设计 新闻"],
+  [/作家|小说|文学|诗人|图书/g, "文学 图书 新闻"],
+  [/健身|拳击|格斗|运动员|游泳|网球/g, "体育 新闻"],
+  [/咖啡/g, "咖啡 行业 新闻"],
+  [/猫|狗|宠物/g, "萌宠 趣闻"],
+];
+var DAILY_NEWS_STOP = new Set(["今天", "今日", "最新", "消息", "新闻", "快讯", "热点", "网友", "官方", "发布", "宣布", "中国", "国际", "国内", "全球", "世界", "我们", "他们", "一个", "这个", "已经"]);
+function dailyNewsDay(ts) {
+  const d = new Date(Number(ts) || Date.now());
+  try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(d); }
+  catch (_) { const s = new Date(d.getTime() + 8 * 3600000); return s.toISOString().slice(0, 10); }
+}
+function dailyNewsDateLabel(ts) {
+  const [y, m, d] = dailyNewsDay(ts).split("-");
+  return y + "年" + Number(m) + "月" + Number(d) + "日";
+}
+/** 从人设里挑一个他自己会关心的话题（规则：哪类关键词出现最多；一个都没有 → ""，跳过第三条查询）。 */
+function dailyNewsInterestQuery(persona) {
+  const text = String(persona || "");
+  let best = "", bestN = 0;
+  for (const [re, q] of DAILY_NEWS_INTERESTS) {
+    const n = (text.match(re) || []).length;
+    if (n > bestN) { best = q; bestN = n; }
+  }
+  return best;
+}
+function dailyNewsQueries(persona, ts) {
+  const date = dailyNewsDateLabel(ts);
+  const out = [date + " 国内国际要闻", date + " 热点 科技 娱乐 快讯"];
+  const interest = dailyNewsInterestQuery(persona);
+  if (interest) out.push(interest + " " + date);
+  return out;
+}
+function dailyNewsKeywords(raw, news) {
+  const pick = s => String(s || "").split(/[、,，;；/\s]+/).map(w => w.trim()).filter(w => Array.from(w).length >= 2 && Array.from(w).length <= 12 && !DAILY_NEWS_STOP.has(w));
+  let kw = pick(raw);
+  if (!kw.length) kw = String(news || "").split(/[，。、：:；！？!?\s“”"‘’（）()·《》—\-]+/).map(w => w.trim()).filter(w => { const n = Array.from(w).length; return n >= 2 && n <= 6 && !DAILY_NEWS_STOP.has(w); });
+  return Array.from(new Set(kw)).slice(0, 4);
+}
+/** 模型输出 → [{ news, take, kw, mentioned:false }]。每行：关键词｜一句话新闻｜他的反应（2 段也认：新闻｜反应）。 */
+function dailyNewsParse(text) {
+  const items = [];
+  const clip = (s, n) => Array.from(String(s || "").replace(/\s+/g, " ").trim()).slice(0, n).join("");
+  for (let line of String(text || "").split(/\n+/)) {
+    line = line.replace(/^\s*(?:[-*•·]|\d+[.、)）]|[（(]\d+[)）])\s*/, "").replace(/\*\*/g, "").trim();
+    if (!line || /^(?:无|没有|none)$/i.test(line)) continue;
+    const parts = line.split(/\s*[｜|]\s*/).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) continue;
+    const three = parts.length >= 3;
+    const news = clip(three ? parts[1] : parts[0], 60), take = clip(three ? parts.slice(2).join("，") : parts[1], 80);
+    if (!news || Array.from(news).length < 4) continue;
+    items.push({ news, take, kw: dailyNewsKeywords(three ? parts[0] : "", news), mentioned: false });
+    if (items.length >= 5) break;
+  }
+  return items;
+}
+function dailyNewsPrune(store, ts) {
+  const out = {};
+  const today = dailyNewsDay(ts);
+  const keep = new Set(Array.from({ length: DAILY_NEWS_KEEP_DAYS }, (_, i) => dailyNewsDay(Date.parse(today + "T12:00:00+08:00") - i * 86400000)));
+  for (const [roleId, days] of Object.entries(store || {})) {
+    if (!days || typeof days !== "object") continue;
+    const kept = {};
+    for (const [day, entry] of Object.entries(days)) if (keep.has(day) && entry && typeof entry === "object") kept[day] = entry;
+    if (Object.keys(kept).length) out[roleId] = kept;
+  }
+  return out;
+}
+function dailyNewsLoad() {
+  try { const v = JSON.parse(localStorage.getItem(DAILY_NEWS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (_) { return {}; }
+}
+function dailyNewsSave(store) {
+  try { localStorage.setItem(DAILY_NEWS_KEY, JSON.stringify(dailyNewsPrune(store, Date.now()))); } catch (_) {}
+}
+function dailyNewsRoleKey(roleId) { return String(roleId || "main"); }
+function dailyNewsEntry(roleId, ts, store) {
+  store = store || dailyNewsLoad();
+  return (store[dailyNewsRoleKey(roleId)] || {})[dailyNewsDay(ts)] || null;
+}
+/** 主聊天每轮的本轮背景尾巴。没刷到 / 关掉 → ""。 */
+function dailyNewsTurnNote(entry) {
+  const items = entry && Array.isArray(entry.items) ? entry.items : [];
+  if (!items.length) return "";
+  const fresh = items.filter(i => !i.mentioned), told = items.filter(i => i.mentioned);
+  const lines = ["【你今天刷到的】（你今天自己刷手机看到的，不是她说的；只是你知道这些事）"];
+  fresh.forEach((i, n) => lines.push((n + 1) + ". " + i.news + (i.take ? " —— 你当时的想法：" + i.take : "")));
+  if (told.length) lines.push("已经跟她聊过（别再主动重复，她问起可以接着聊）：" + told.map(i => i.news).join("；"));
+  if (fresh.length) lines.push("像真人一样，聊天里自然时可以顺口提一件，别一次全倒出来、别像播新闻；她没兴趣就放下。已经跟她聊过的那条不要再重复。她在说自己的事、难过或忙的时候先顾她，别插新闻。");
+  return lines.join("\n");
+}
+/** 主动找她时（role-wake 包 / 推送 /context）附带的：只列还没聊过的，最多 3 条。 */
+function dailyNewsWakeText(entry) {
+  const fresh = (entry && Array.isArray(entry.items) ? entry.items : []).filter(i => !i.mentioned).slice(0, 3);
+  if (!fresh.length) return "";
+  return "【你今天自己刷到的新闻（还没跟她聊过）】\n" + fresh.map(i => "- " + i.news + (i.take ? "（你的看法：" + i.take + "）" : "")).join("\n")
+    + "\n主动找她时如果合适，可以拿其中一件开头，比如「刚看到个新闻…」再说你的看法；不合适就别提，一次最多一件，别像播新闻。";
+}
+/** 他的回复里出现某条的关键词 → 标 mentioned。返回这次新标了几条。 */
+function dailyNewsMarkMentioned(entry, replyText) {
+  const text = String(replyText || "");
+  if (!entry || !Array.isArray(entry.items) || !text) return 0;
+  let n = 0;
+  for (const item of entry.items) {
+    if (item.mentioned) continue;
+    const kws = Array.isArray(item.kw) ? item.kw : [];
+    if (kws.some(k => k && Array.from(String(k)).length >= 2 && text.includes(k))) { item.mentioned = true; item.mentionedAt = Date.now(); n++; }
+  }
+  return n;
+}
+/* daily-news:end */
+// ---- 下面是要碰网络 / 设置 / 界面的部分 ----
+var dailyNewsBusy = false;
+function dailyNewsMainConv() {
+  try { if (typeof latestRoleConversation === "function") return latestRoleConversation(); } catch (_) {}
+  return null;
+}
+function dailyNewsRoleIdOf(conv) { return String((conv && conv.roleId) || settings.activeRoleId || (typeof activeRole === "function" && activeRole()?.id) || "main"); }
+function dailyNewsPersonaFor(roleId) {
+  const role = (settings.roles || []).find(r => r && r.id === roleId);
+  const text = roleId === settings.activeRoleId ? (settings.systemPrompt || role?.systemPrompt || "") : (role?.systemPrompt || "");
+  return String(text || "");
+}
+function dailyNewsTavilyKey() { const k = String(settings.webSearchKey || "").trim(); return /^tvly-/i.test(k) ? k : ""; }
+function dailyNewsSearchReady() { return settings.webSearch === true; }
+/** 后台专用搜索：不用全局 abortController（她点停止不会误伤，也不会把她的对话停掉），20 秒超时。 */
+async function dailyNewsSearch(query) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const tvly = dailyNewsTavilyKey();
+    if (tvly) {
+      const resp = await fetch("https://api.tavily.com/search", { method: "POST", signal: ctrl.signal,
+        headers: { "content-type": "application/json", "authorization": "Bearer " + tvly },
+        body: JSON.stringify({ query: String(query).slice(0, 380), topic: "news", days: 2, max_results: 6, include_answer: true, search_depth: "basic" }) });
+      if (!resp.ok) throw new Error(resp.status === 401 ? "Tavily Key 无效" : "搜索 HTTP " + resp.status);
+      const data = await resp.json().catch(() => ({}));
+      const results = Array.isArray(data.results) ? data.results : [];
+      return [data.answer ? "概要：" + String(data.answer).replace(/\s+/g, " ").slice(0, 300) : "",
+        ...results.slice(0, 6).map((r, i) => (i + 1) + ". " + (r.title || "") + (r.published_date ? "（" + String(r.published_date).slice(0, 10) + "）" : "") + "\n" + String(r.content || "").replace(/\s+/g, " ").slice(0, 300))].filter(Boolean).join("\n\n");
+    }
+    const raw = String(settings.webSearchUrl || "https://s.jina.ai/").trim();
+    const headers = { "Accept": "application/json" };
+    if (settings.webSearchKey) headers["Authorization"] = "Bearer " + settings.webSearchKey;
+    const canFallback = !settings.webSearchKey && typeof isDefaultJinaSearch === "function" && isDefaultJinaSearch(raw);
+    let resp = null;
+    try { resp = await fetch(raw.replace(/\/+$/, "") + "/" + encodeURIComponent(query), { headers, signal: ctrl.signal }); }
+    catch (e) { if (!canFallback) throw e; }
+    if ((!resp || resp.status === 401 || resp.status === 403) && canFallback && typeof webSearchFallbackUrl === "function")
+      resp = await fetch(webSearchFallbackUrl(query), { headers: { "Accept": "text/plain" }, signal: ctrl.signal });
+    if (!resp || !resp.ok) throw new Error("搜索 HTTP " + (resp ? resp.status : "?"));
+    const text = await resp.text().catch(() => "");
+    return typeof compactSearchPayload === "function" ? compactSearchPayload(text) : text.slice(0, 3000);
+  } finally { clearTimeout(timer); }
+}
+/** 主聊天那条对话的渠道 + 模型（不是当前开着的小手机 / 剧场）。 */
+function dailyNewsRoute(conv) {
+  const profile = (typeof conversationProvider === "function" && conversationProvider(conv)) || activeProvider();
+  return { provider: profile?.provider || settings.provider, baseUrl: profile?.baseUrl || settings.baseUrl,
+    apiKey: profile?.apiKey || settings.apiKey, model: (typeof conversationModel === "function" && conversationModel(conv)) || profile?.model || "" };
+}
+function dailyNewsStrip(t) {
+  return typeof xsjMoStripThink === "function" ? xsjMoStripThink(t) : String(t || "").replace(/<(think|thinking|reasoning)>[\s\S]*?(?:<\/\1>|$)/gi, "").trim();
+}
+async function dailyNewsSummarize(conv, roleId, digests) {
+  const route = dailyNewsRoute(conv);
+  if (!route.apiKey) throw new Error("主聊天渠道没有 API Key");
+  const he = (roleId === settings.activeRoleId ? settings.aiName : ((settings.roles || []).find(r => r.id === roleId)?.aiName || (settings.roles || []).find(r => r.id === roleId)?.name)) || "顾祁砚";
+  const persona = dailyNewsPersonaFor(roleId).slice(0, 3000);
+  const sys = "你是" + he + "。下面是你的人设，照着它的性格和口吻：\n" + persona
+    + "\n\n【任务】今天你自己刷手机看了看新闻。从下面的搜索结果里挑 3~5 件你真会留意的（真实、今天或这两天的事；广告、旧闻、看不懂的跳过；不许编结果里没有的细节）。"
+    + "每件一行，格式严格是：关键词｜一句话说这件事｜你的一句真实反应\n"
+    + "- 关键词：2~3 个这件事特有的名词（人名、地名、品牌、事件名），用顿号隔开，别写「今天」「新闻」这种泛词\n"
+    + "- 一句话说这件事：≤40 字，像你自己转述，不要标题腔\n- 你的反应：一句，第一人称，按你的人设口吻，可以有态度、吐槽、联想到她\n"
+    + "只输出这几行，不要序号外的任何解释。一件都挑不出就只写「无」。";
+  const user = "今天是" + dailyNewsDateLabel(Date.now()) + "。搜索结果：\n\n" + digests.map((d, i) => "### 查询 " + (i + 1) + "\n" + String(d).slice(0, 2200)).join("\n\n");
+  let out = "";
+  const isEmpty = e => /没有返回可用正文/.test(String(e && e.message || e));
+  try { out = dailyNewsStrip(await completeOnce(sys, user, DAILY_NEWS_MIN_TOKENS, route, { temperature: 0.7 })); }
+  catch (e) { if (!isEmpty(e)) throw e; }
+  if (!out) out = dailyNewsStrip(await completeOnce(sys, user, DAILY_NEWS_RETRY_TOKENS, route, { temperature: 0.7 }).catch(e => { if (isEmpty(e)) return ""; throw e; }));
+  return dailyNewsParse(out);
+}
+/** 抓今天的。force = 手动「现在刷一下」（不看次数）。返回 { ok, items, reason }，失败不抛。 */
+async function dailyNewsRun(force = false) {
+  if (dailyNewsBusy) return { ok: false, reason: "正在刷" };
+  if (!force && settings.dailyNewsEnabled === false) return { ok: false, reason: "开关关着" };
+  if (!dailyNewsSearchReady()) return { ok: false, reason: "联网搜索没开" };
+  const conv = dailyNewsMainConv();
+  const roleId = dailyNewsRoleIdOf(conv), rk = dailyNewsRoleKey(roleId), day = dailyNewsDay(Date.now());
+  const store = dailyNewsLoad();
+  const days = store[rk] = store[rk] || {};
+  const entry = days[day] = days[day] || { items: [], tries: 0 };
+  if (!force) {
+    if (Array.isArray(entry.items) && entry.items.length) return { ok: true, items: entry.items, reason: "今天刷过了" };
+    if ((entry.tries || 0) >= DAILY_NEWS_MAX_TRIES) return { ok: false, reason: "今天试过了" };
+    if (entry.lastTry && Date.now() - entry.lastTry < DAILY_NEWS_RETRY_GAP_MS) return { ok: false, reason: "刚试过" };
+  }
+  dailyNewsBusy = true;
+  entry.tries = (entry.tries || 0) + 1; entry.lastTry = Date.now();
+  dailyNewsSave(store);
+  try {
+    const queries = dailyNewsQueries(dailyNewsPersonaFor(roleId), Date.now());
+    const results = await Promise.allSettled(queries.map(q => dailyNewsSearch(q)));
+    const digests = results.filter(r => r.status === "fulfilled" && r.value && !/^（/.test(String(r.value))).map(r => r.value);
+    if (!digests.length) { const bad = results.find(r => r.status === "rejected"); throw new Error(bad ? String(bad.reason?.message || bad.reason) : "没搜到"); }
+    const items = await dailyNewsSummarize(conv, roleId, digests);
+    if (!items.length) throw new Error("没挑出能聊的");
+    const fresh = dailyNewsLoad();
+    const fd = fresh[rk] = fresh[rk] || {};
+    fd[day] = { items, tries: entry.tries, lastTry: entry.lastTry, at: Date.now() };
+    dailyNewsSave(fresh);
+    return { ok: true, items };
+  } catch (e) {
+    console.warn("[daily news] skipped", e);
+    const fresh = dailyNewsLoad();
+    const fe = ((fresh[rk] = fresh[rk] || {})[day] = fresh[rk][day] || { items: [], tries: entry.tries, lastTry: entry.lastTry });
+    fe.error = String(e && e.message || e).slice(0, 80);
+    dailyNewsSave(fresh);
+    return { ok: false, reason: fe.error };
+  } finally {
+    dailyNewsBusy = false;
+    try { dailyNewsRenderSettings(); } catch (_) {}
+  }
+}
+/** onAppActive 调：静默，失败不弹错，当天最多 2 次、间隔 ≥10 分钟。 */
+function dailyNewsAuto() {
+  if (window.__jycSafeBoot || settings.dailyNewsEnabled === false || !dailyNewsSearchReady()) return;
+  void dailyNewsRun(false);
+}
+/** 主聊天（不是剧场 / 小手机）这一轮该带的【你今天刷到的】。 */
+function dailyNewsTurnNoteFor(conv) {
+  if (settings.dailyNewsEnabled === false || !conv || conv.phone === true || conv.space === "roleplay") return "";
+  return dailyNewsTurnNote(dailyNewsEntry(dailyNewsRoleIdOf(conv), Date.now()));
+}
+function dailyNewsWakeTextFor(conv) {
+  if (settings.dailyNewsEnabled === false) return "";
+  return dailyNewsWakeText(dailyNewsEntry(dailyNewsRoleIdOf(conv), Date.now()));
+}
+/** 他主聊天回复 / 主动消息落地后：出现关键词的那条标「已聊过」。 */
+function dailyNewsAfterReply(conv, text) {
+  if (!conv || conv.phone === true || conv.space === "roleplay") return;
+  const store = dailyNewsLoad();
+  const entry = (store[dailyNewsRoleKey(dailyNewsRoleIdOf(conv))] || {})[dailyNewsDay(Date.now())];
+  if (entry && dailyNewsMarkMentioned(entry, text)) { dailyNewsSave(store); try { dailyNewsRenderSettings(); } catch (_) {} }
+}
+function dailyNewsRenderSettings() {
+  const hint = $("daily-news-hint"), list = $("daily-news-list"), box = $("dailyNewsEnabled");
+  if (box) box.checked = settings.dailyNewsEnabled !== false;
+  if (!hint && !list) return;
+  const conv = dailyNewsMainConv();
+  const entry = dailyNewsEntry(dailyNewsRoleIdOf(conv), Date.now());
+  const items = entry && Array.isArray(entry.items) ? entry.items : [];
+  if (hint) {
+    let t = "";
+    if (!settings.webSearch) t = "需要先在 设置 → 模型与服务 → 联网搜索 打开，并填 Tavily Key（tvly- 开头）。";
+    else if (!dailyNewsTavilyKey()) t = "没填 Tavily Key 时走免费线路，经常搜不到；建议在 设置 → 模型与服务 → 联网搜索 填 Tavily Key（tvly- 开头）。";
+    if (dailyNewsBusy) t = (t ? t + " " : "") + "正在刷…";
+    else if (items.length) t = (t ? t + " " : "") + "今天 " + new Date(entry.at || Date.now()).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) + " 刷过 · " + items.length + " 条（已聊过 " + items.filter(i => i.mentioned).length + "）";
+    else if (entry && entry.error) t = (t ? t + " " : "") + "今天没刷成：" + entry.error;
+    else if (settings.webSearch) t = (t ? t + " " : "") + "今天还没刷（打开 App 后会自己刷）";
+    hint.textContent = t;
+  }
+  if (list) {
+    list.innerHTML = "";
+    if (!items.length) { const p = document.createElement("div"); p.className = "hint"; p.textContent = "还没有"; list.appendChild(p); }
+    items.forEach(i => {
+      const row = document.createElement("div");
+      row.style.cssText = "padding:6px 0;border-top:1px dashed var(--border);font-size:12.5px;line-height:1.6;font-weight:400;";
+      const b = document.createElement("div"); b.textContent = (i.mentioned ? "✓ " : "· ") + i.news;
+      const s = document.createElement("div"); s.className = "hint"; s.textContent = i.take ? "他：" + i.take : "";
+      row.appendChild(b); if (i.take) row.appendChild(s);
+      list.appendChild(row);
+    });
+  }
+  const btn = $("daily-news-refresh"); if (btn) btn.disabled = dailyNewsBusy;
+}
+async function dailyNewsManualRefresh() {
+  if (!settings.webSearch) { showToast("先在 模型与服务 → 联网搜索 打开并填 Tavily Key"); return; }
+  showToast("📰 他去刷一下新闻…");
+  const p = dailyNewsRun(true);
+  try { dailyNewsRenderSettings(); } catch (_) {}
+  const r = await p;
+  showToast(r.ok ? "📰 刷到 " + (r.items || []).length + " 条" : "没刷成：" + (r.reason || "未知原因"), 3600);
+  const d = $("daily-news-details"); if (r.ok && d) d.open = true;
 }
 /* image-memo:start — v376/v377 图记 + 图片归档。纯函数，回归脚本只 eval 这一段。
    v377 规则：真图只在它发出的那一轮（含重新生成这一轮）随请求发给主模型；从她下一轮起，
@@ -26286,7 +26612,10 @@ function wakeBuildPackage(conv) {
   const system = snap ? snap.system : [settings.systemPrompt || role?.systemPrompt || "", typeof TL_TIME_RULE === "string" ? TL_TIME_RULE : ""].filter(Boolean).join("\n\n").slice(0, WAKE_SYSTEM_CHARS);
   const history = wakeHistoryRows(conv);
   const lastUser = history.slice().reverse().find(r => r.role === "user");
-  return { pkg: { v: 2, system, history, memory: snap ? snap.memory : "", facts: { userName: settings.userName && settings.userName !== "你" ? settings.userName : "" }, syncedAt: Date.now() }, lastUserAt: lastUser?.ts || 0 };
+  // 1.0.163 他今天刷到、还没跟她聊过的新闻一起带上（只改发出的上下文文字，worker 不用改）
+  let news = ""; try { news = typeof dailyNewsWakeTextFor === "function" ? dailyNewsWakeTextFor(conv) : ""; } catch (_) { news = ""; }
+  const memory = [snap ? snap.memory : "", news].filter(Boolean).join("\n\n");
+  return { pkg: { v: 2, system, history, memory, facts: { userName: settings.userName && settings.userName !== "你" ? settings.userName : "" }, syncedAt: Date.now() }, lastUserAt: lastUser?.ts || 0 };
 }
 function wakeIsSkipText(text) {
   const s = String(text || "").trim();
@@ -26369,6 +26698,7 @@ function pushSyncContext() {
     // 2026-12-08：推送服务（push.zhouweiweihome.top，代码不在仓库）自己拼主动消息的提示词，改不到；
     // 这里至少把近况改成带绝对时间的原文、system 末尾加「自己醒着时怎么说话」的规则（不给 [不发]，那边可能原样推出去）。
     sys += "\n\n" + WAKE_PUSH_RULE;
+    try { const news = typeof dailyNewsWakeTextFor === "function" ? dailyNewsWakeTextFor(conv) : ""; if (news) sys += "\n\n" + news; } catch (_) {}   // 1.0.163
     pushPost("/context", { perDay, system: sys.slice(-16000), recent: (typeof wakeTimedRecent === "function" ? wakeTimedRecent(conv) : recentConversationForMailbox(conv)).slice(-5000),
       name: settings.aiName || "顾祁砚", conv: conv.id, url: location.href.split("#")[0] }).catch(() => {});
   } catch (e) { console.warn("push context failed", e); }
@@ -27835,7 +28165,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.162";
+const APP_VERSION = "1.0.163";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -28857,6 +29187,7 @@ function appendProactiveMessage(conv, text, meta = {}) {
   if (normalized && conv.messages.slice(-48).some(m => m && m.role === "assistant" && String(m.content || "").toLowerCase().replace(/[\s，。！？、；：“”‘’（）()《》〈〉…—\-_.!?;:'"]/g, "").slice(0, 180) === normalized && (m.proactive || m.ts > Date.now() - 7 * 86400000))) return null;
   const msg = { id: uid(), role: "assistant", content: text.trim(), ts: Date.now(), ...(meta.proactive ? meta : { proactive: true, ...meta }) };
   conv.messages.push(msg);
+  try { if (typeof dailyNewsAfterReply === "function") dailyNewsAfterReply(conv, msg.content); } catch (_) {}   // 1.0.163 主动消息聊了新闻也算聊过
   conv.updatedAt = Date.now();
   conversations = [conv, ...conversations.filter(c => c.id !== conv.id)];
   saveConversations();
@@ -29870,6 +30201,7 @@ function onAppActive() {
   roleWakePullInbox();
   maybeNotifyTimeCapsules();
   notionAutoSync();
+  try { if (typeof dailyNewsAuto === "function") dailyNewsAuto(); } catch (_) {}   // 1.0.163 每天第一次打开：他自己刷新闻（静默）
   try { if (typeof xsjPeerAuto === "function") xsjPeerAuto(); } catch (_) {}   // 1.0.129 朋友圈好友互评（前台、节流）
   if (maybeReadMailbox()) return;
   if (maybeCycleReminder()) return;
@@ -30262,6 +30594,10 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
         const reacted = applyAssistantReaction(replyMessages, replyMessages.indexOf(assistantMsg), reactionResult.emoji);
         if (reacted && currentId === replyConversationId) refreshMsgReactionsFor(reacted);
       }
+    }
+    // 1.0.163 他这条回复聊到了今天刷到的某条新闻 → 标「已聊过」（只主聊天）
+    if (typeof dailyNewsAfterReply === "function" && !independent && !replyProject && !backstageMode && !guestTurn && !speaker && !isPhoneConversation(replyConv)) {
+      try { dailyNewsAfterReply(replyConv, assistantMsg.content); } catch (_) {}
     }
     if (typeof assistantMsg.reasoning === "string" && typeof stripSongPickTags === "function") assistantMsg.reasoning = stripSongPickTags(assistantMsg.reasoning);
     if (typeof assistantMsg.reasoning === "string" && typeof stripSongAnnotationTags === "function") assistantMsg.reasoning = stripSongAnnotationTags(assistantMsg.reasoning);
@@ -31576,6 +31912,7 @@ function syncSettingsToUI() {
   pushStatusText();
   if (typeof gateRenderSettings === "function") gateRenderSettings(false);
   if ($("songPickEnabled")) $("songPickEnabled").checked = settings.songPickEnabled !== false;
+  try { if (typeof dailyNewsRenderSettings === "function") dailyNewsRenderSettings(); } catch (_) {}   // 1.0.163
   if ($("rpFilmCardEnabled")) $("rpFilmCardEnabled").checked = settings.rpFilmCardEnabled !== false;
   if (typeof refreshSelfCardEntryStatus === "function") refreshSelfCardEntryStatus();
   $("cycleEnabled").checked = cycleData().enabled !== false;
@@ -31868,6 +32205,7 @@ function readSettingsFromUI() {
   settings.systemInstruction = $("systemInstruction").value;
   settings.reminderEnabled = $("reminderEnabled").checked;
   if ($("songPickEnabled")) settings.songPickEnabled = $("songPickEnabled").checked;
+  if ($("dailyNewsEnabled")) settings.dailyNewsEnabled = $("dailyNewsEnabled").checked;   // 1.0.163
   if ($("rpFilmCardEnabled")) settings.rpFilmCardEnabled = $("rpFilmCardEnabled").checked;
   settings.memory = $("memory").value;
   settings.memSummary = $("memSummary").value;
