@@ -10,7 +10,7 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 let checks = 0
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++ }
 
-ok(html.includes('const APP_VERSION = "1.0.164"') && sw.includes('const CACHE = "role-chat-cache-v565";'), 'version 1.0.163 / sw v564')
+ok(html.includes('const APP_VERSION = "1.0.165"') && sw.includes('const CACHE = "role-chat-cache-v566";'), 'version 1.0.163 / sw v564')
 
 // ---- 纯函数段 ----
 const seg = html.match(/\/\* daily-news:start[\s\S]*?\*\/([\s\S]*?)\/\* daily-news:end \*\//)?.[1]

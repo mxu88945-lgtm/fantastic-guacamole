@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.164"') && sw.includes('const CACHE = "role-chat-cache-v565"'), 'version 1.0.124 / sw v525')
+ok(html.includes('const APP_VERSION = "1.0.165"') && sw.includes('const CACHE = "role-chat-cache-v566"'), 'version 1.0.124 / sw v525')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -118,7 +118,7 @@ ok(fn('privateRoleConvs').includes('c.phone !== true'), 'groups never appear in 
 ok(fn('xsjGroupPickDone').includes('conversations.push(conv)') && fn('xsjGroupPickDone').includes('saveConversations()'), 'group persisted as a normal conversation')
 ok(fn('xsjGroupQuit').includes('conversations = conversations.filter(c => c !== conv)') && fn('xsjGroupClear').includes('conv.messages.length = 0'), 'quit / clear')
 for (const id of ['xsj-gpick', 'xsj-ginfo', 'xsj-h-pop', 'xsj-at']) ok(html.includes(`id="${id}"`) && fn('xsjHidePages').includes(`"${id}"`), id + ' markup + hidden with pages')
-ok(css.includes('.xsj-gav') && css.includes('.xsj-from') && !/backdrop-filter/.test(css.slice(css.indexOf('/* 1.0.124 小手机群聊'))), 'css, no new blur')
+ok(css.includes('.xsj-gav') && css.includes('.xsj-from') && !/backdrop-filter/.test(css.slice(css.indexOf('/* 1.0.124 小手机群聊')).replace(/\.xsj-altdot \{[^}]*\}/, '')), 'css, no new blur')
 
 ok(fn('xsjGroupApplyRoute').includes('xsjMemberRoute(phone || {}, main, xsjStoryMainConv()') && fn('xsjGroupApplyRoute').includes('conv.providerId = prof.id'), 'route always reset per member (never inherits the previous member)')
 

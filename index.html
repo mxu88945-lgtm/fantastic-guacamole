@@ -3360,7 +3360,12 @@
         <input type="file" id="xsj-cam" capture="environment" hidden />
         <input type="file" id="xsj-stk-file" multiple hidden />
         <input type="file" id="xsj-file" multiple hidden />
+        <input type="file" id="xsj-alt-file" hidden />
       </div>
+      <!-- 1.0.165 群聊「我的其他身份」：屏幕边上可拖的浮动小圆点 + 切换菜单（只在有身份的小手机群聊里出现） -->
+      <button type="button" class="xsj-altdot" id="xsj-altdot" hidden aria-label="切换说话身份"></button>
+      <div class="xsj-altmenu-mask" id="xsj-altmenu-mask" hidden></div>
+      <div class="xsj-altmenu" id="xsj-altmenu" hidden role="menu"></div>
       <!-- 1.0.117 朋友圈：层内全屏（随小手机层走 data-kb），无裸 header，只有顶栏 blur -->
       <div class="xsj-moments" id="xsj-moments" hidden>
         <div class="xsj-top xsj-m-top">
@@ -7370,7 +7375,7 @@ async function exportChatImage(msgsOverride) {
       const picSizes = pics.map(im => { const w = Math.min(bubbleMax, im.naturalWidth || 240); const h = w * (im.naturalHeight || 180) / (im.naturalWidth || 240); return { im, w, h }; });
       let bodyH = lines.length ? lines.length * lineH + bubblePad * 2 : 0;
       for (const ps of picSizes) bodyH += ps.h + 8;
-      blocks.push({ isUser, lines, picSizes, hasText: lines.length > 0, blockH: 20 + bodyH + 16 });
+      blocks.push({ isUser, altName: isUser && m.asAlt ? String(m.altName || "") : "", lines, picSizes, hasText: lines.length > 0, blockH: 20 + bodyH + 16 });
     }
     const headerH = 72, footerH = 22;
     let totalH = headerH + footerH;
@@ -7392,7 +7397,7 @@ async function exportChatImage(msgsOverride) {
     let y = headerH;
     for (const b of blocks) {
       const isUser = b.isUser;
-      const name = isUser ? (settings.userName || "你") : (settings.aiName || "当前角色");
+      const name = isUser ? (b.altName || settings.userName || "你") : (settings.aiName || "当前角色");   // 1.0.165
       const avTxt = isUser ? settings.userAvatar : settings.aiAvatar;
       const avImg = isUser ? userAvImg : aiAvImg;
       const avX = isUser ? (W - padX - avatar) : padX;
@@ -7933,7 +7938,7 @@ function buildCompactionTranscript(prefix, batch, byteBudget) {
     const day = stampRows ? tlDayKey(m.ts) : "";
     const stamp = day && day !== lastDay ? tlDayMarker(m.ts) : "";
     if (day) lastDay = day;
-    return { lead: stamp + normalizeMemoryTransportText((m.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(m) ? "〔客人" + (m.speakerName || "") + "〕" : "") || nameFor(m.role)) + "："), body };
+    return { lead: stamp + normalizeMemoryTransportText((m.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(m) ? "〔客人" + (m.speakerName || "") + "〕" : "") || (m.role === "user" && m.asAlt && typeof xsjAuthorName === "function" ? xsjAuthorName(m, "", currentConv(), { tag: true }) : "") || nameFor(m.role)) + "："), body };   // 1.0.165 身份发言署身份名
   });
   const structuralBytes = utf8ByteLength(safePrefix)
     + rows.reduce((sum, row) => sum + utf8ByteLength(row.lead) + 1, 0);
@@ -12653,7 +12658,7 @@ function buildPendingContinuityBridge(historyWindow) {
   const rows = boundary.map(message => {
     const body = messageText(message).replace(/\s+/g, " ").trim()
       || (messageImages(message).length ? "[图片]" : "");
-    return (message.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(message) ? "〔客人" + (message.speakerName || "") + "〕" : "") || nameFor(message.role)) + "：" + clipUnicodeChars(body, 180);
+    return (message.rpSpeakerName || (typeof isGuestMessage === "function" && isGuestMessage(message) ? "〔客人" + (message.speakerName || "") + "〕" : "") || (message.role === "user" && message.asAlt && typeof xsjAuthorName === "function" ? xsjAuthorName(message, "", currentConv(), { tag: true }) : "") || nameFor(message.role)) + "：" + clipUnicodeChars(body, 180);   // 1.0.165
   });
   return clipUnicodeChars(
     "【尚未进入连续性档案的近段原文衔接桥】\n" + rows.join("\n")
@@ -13921,7 +13926,15 @@ function sendContent(m) {
   if (m.role === "assistant" && typeof content === "string" && typeof stripInnerVoiceTags === "function") content = stripInnerVoiceTags(content);
   if (m.role === "assistant" && typeof content === "string" && typeof stripReactionTags === "function") content = stripReactionTags(content);
   if (m.role === "user" && m.voiceMsg && typeof content === "string") content = "（语音）" + content;   // 1.0.118 她发的语音条
-  const rx = (out) => typeof withReactionNote === "function" ? withReactionNote(out, m) : out;   // 1.0.147 她贴过表情的消息末尾附一行小注
+  // 1.0.165 小手机群里她用「其他身份」发的（_altLabel 只在 xsjGroupWire 的请求副本上）：前面加【名字｜群里另一位真人用户的发言】
+  const altLead = (out) => {
+    if (m.role !== "user" || !m._altLabel || typeof xsjAltLabel !== "function") return out;
+    const lead = xsjAltLabel(m._altLabel);
+    if (typeof out === "string") return lead + "\n" + out;
+    if (Array.isArray(out)) return [{ type: "text", text: lead }, ...out];
+    return out;
+  };
+  const rx = (out) => { out = altLead(out); return typeof withReactionNote === "function" ? withReactionNote(out, m) : out; };   // 1.0.147 她贴过表情的消息末尾附一行小注
   // 1.0.116 小手机里她长按「引用」了某句：发给模型时前面带一行引用
   if (m.role === "user" && m.quoteOf && m.quoteOf.text) {
     const lead = "「引用 " + (m.quoteOf.who || "") + "：" + m.quoteOf.text + "」";
@@ -14328,6 +14341,9 @@ function xsjRowHtml(m, opts = {}) {
   const read = user && m.readNoReply ? `<div class="xsj-read">已读</div>` : "";
   // 1.0.124 群聊：他那边的气泡上面写名字、头像换成说话的那个人（opts.sender = { name, face }，UI 给）
   const sender = !user && opts.sender ? opts.sender : null;
+  // 1.0.165 她用「其他身份」发的（opts.alt = { name, face }）：右边，浅蓝气泡，上面小字名字、头像换成身份的
+  const alt = user && opts.alt ? opts.alt : null;
+  if (alt) return `<div class="xsj-row me xsj-alt" data-mid="${xsjEsc(m.id || "")}"><span class="xsj-av" aria-hidden="true">${alt.face}</span><div class="xsj-col"><div class="xsj-from">${xsjEsc(alt.name)}</div>${xsjBodyHtml(m, opts)}${quote}${read}</div></div>`;
   const av = sender ? (m.innerVoice ? `<button type="button" class="xsj-av has-voice xsj-tap" data-xsj-voice="1" aria-label="看${xsjEsc(sender.name)}的心声">${sender.face}</button>` : `<span class="xsj-av" aria-hidden="true">${sender.face}</span>`)
     : xsjAvatarHtml(user, !user && !!m.innerVoice);
   return `<div class="xsj-row ${user ? "me" : "him"}${sender ? " xsj-grow" : ""}" data-mid="${xsjEsc(m.id || "")}">${av}<div class="xsj-col">${sender ? `<div class="xsj-from">${xsjEsc(sender.name)}</div>` : ""}${xsjBodyHtml(m, opts)}${quote}${read}</div></div>`;
@@ -14335,7 +14351,7 @@ function xsjRowHtml(m, opts = {}) {
 function xsjRowSig(m, opts = {}) {
   const c = typeof m.content === "string" ? m.content
     : (m.content || []).map(p => p ? p.type + ":" + (p.text || p.name || (p.previewDataUrl || p.dataUrl || "").length) : "").join("|");
-  return [m.role, c, m.readNoReply ? 1 : 0, m.quoteOf ? m.quoteOf.id + m.quoteOf.text : "", m.innerVoice || "", m.responseState || "", xsjImages.ai.length, xsjImages.user.length, opts.status || "", m.voiceMsg ? 1 : 0, m.xsjVt ? JSON.stringify(m.xsjVt) : "", xsjVoiceAuto() ? 1 : 0, opts.sender ? opts.sender.name + ":" + opts.sender.face.length : ""].join("\u0001");
+  return [m.role, c, m.readNoReply ? 1 : 0, m.quoteOf ? m.quoteOf.id + m.quoteOf.text : "", m.innerVoice || "", m.responseState || "", xsjImages.ai.length, xsjImages.user.length, opts.status || "", m.voiceMsg ? 1 : 0, m.xsjVt ? JSON.stringify(m.xsjVt) : "", xsjVoiceAuto() ? 1 : 0, opts.sender ? opts.sender.name + ":" + opts.sender.face.length : "", opts.alt ? "alt:" + opts.alt.name + ":" + opts.alt.face.length : ""].join("\u0001");
 }
 
 // ---------- 1.0.117 语音条 / 小手机单独线路 / 朋友圈（纯函数，回归会 eval） ----------
@@ -15792,10 +15808,12 @@ function xsjGroupPlan(speakers, latestText) {
   const order = [...named, ...list.map(s => s.id).filter(id => !named.includes(id))];
   return { mode: "natural", order, must: [], cap: Math.min(XSJ_GROUP_CALLS, order.length) };
 }
-/** 发给模型的历史：每段回复段首标【名字】（同一个人连着的只标第一条；sendContent 认 _guestLabel）。 */
-function xsjGroupWire(list, nameOf) {
+/** 发给模型的历史：每段回复段首标【名字】（同一个人连着的只标第一条；sendContent 认 _guestLabel）。
+ *  1.0.165 她用「其他身份」发的：_altLabel = 身份名，sendContent 在前面加【名字｜群里另一位真人用户的发言】。 */
+function xsjGroupWire(list, nameOf, altOf) {
   let prev = "";
   return (list || []).map(m => {
+    if (m && m.role === "user" && m.asAlt) { prev = ""; return { ...m, _altLabel: (altOf && altOf(m)) || m.altName || "群友" }; }
     if (!m || m.role !== "assistant") { if (m && m.role === "user") prev = ""; return m; }
     const key = m.xsjFrom || "";
     if (!key || key === prev) { prev = key; return m; }
@@ -15807,13 +15825,17 @@ function xsjGroupWire(list, nameOf) {
 function xsjGroupTurnText(o) {
   const self = o.self, she = o.she || "她", others = (o.others || []).filter(n => n && n !== self);
   const said = (o.said || []).length ? "\n这一轮前面已经有人回了（大家都看到了）：\n" + o.said.map(s => "【" + s.name + "】" + s.text).join("\n") + "\n可以接着他们的话说，别重复。" : "";
-  const why = o.mode === "mention" ? she + "这条 @ 了你，一定要回她。"
+  const why = o.mode === "mention" ? (o.asker ? o.asker + "这条 @ 了你，一定要回 TA。" : she + "这条 @ 了你，一定要回她。")
     : "接不接话你自己决定：和你有关、你想说就说，像在群里那样。";
   const skip = o.allowSkip ? "\n要是这一轮你不想接话，就只回一行 " + XSJ_GROUP_SKIP + "（不会显示）。" : "";
-  return "【微信群聊「" + (o.group || "群聊") + "」】这是一个微信群，不是你和" + she + "的私聊。群里有：" + she + "（她本人）、" + [self, ...others].join("、") + "。"
+  // 1.0.165 群里还有她的「其他身份」（对成员来说是别的真人群友）：列进群成员，并加【群里的真人用户】段
+  const humans = (o.humans || []).filter(h => h && h.name);
+  const humansNote = typeof xsjAltHumansNote === "function" ? xsjAltHumansNote(she, humans) : "";
+  return "【微信群聊「" + (o.group || "群聊") + "」】这是一个微信群，不是你和" + she + "的私聊。群里有：" + she + "（她本人）、" + [...humans.map(h => h.name), self, ...others].join("、") + "。"
     + "记录里每段回复开头的【名字】是应用标的，说明是谁发的；不是你发的就不是你说的。\n"
     + "- 你只以「" + self + "」本人发言，不写【名字】标记，不替别人或" + she + "说话；群里大家都看得到，你和" + she + "私聊里的私事、你自己的秘密别在群里说穿。\n"
     + "- 群聊里说话更短，一两条就够；可以 @ 别人（写 @名字）。不要发 [稍后:…]、不要发起视频通话。\n"
+    + (humansNote ? humansNote + "\n" : "")
     + "【本轮发言｜轮到 " + self + "】" + why + said + skip;
 }
 /** 只留轮到的这个人自己的话：段首自己的【名字】去掉，顺手替别人写的段落丢掉。 */
@@ -15846,7 +15868,7 @@ function xsjGroupContextNote(conv, all, roleId, now = Date.now(), opts = {}) {
   for (const g of groups) {
     const rows = xsjCrossRows(g, now).slice(-XSJ_GROUP_CTX_LINES);
     if (!rows.length) continue;
-    const lines = rows.map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? she : (r.m.xsjFrom === roleId ? "你" : nameOf(r.m.xsjFrom) || r.m.xsjFromName || "群成员")) + "：" + r.text);
+    const lines = rows.map(r => "[" + xsjStamp(r.ts) + "] " + (r.m.role === "user" ? xsjAuthorName(r.m, she, g, { tag: true }) : (r.m.xsjFrom === roleId ? "你" : nameOf(r.m.xsjFrom) || r.m.xsjFromName || "群成员")) + "：" + r.text);
     while (lines.length > 2 && used + lines.join("\n").length > XSJ_GROUP_CTX_TOTAL) lines.shift();
     used += lines.join("\n").length;
     blocks.push({ ts: rows[rows.length - 1].ts, text: "【你在微信群「" + xsjGroupName(g, nameOf) + "」里最近的聊天】\n" + lines.join("\n") });
@@ -15868,9 +15890,162 @@ function xsjGroupRows(convs, nameOf) {
     const last = xsjLastShowable(conv);
     let text = last ? xsjPreview(last) : "";
     if (last && last.role === "assistant" && last.xsjFrom && text) text = (nameOf(last.xsjFrom) || last.xsjFromName || "") + "：" + text;
+    else if (last && last.role === "user" && last.asAlt && text) text = xsjAuthorName(last, "", conv) + "：" + text;   // 1.0.165 她用其他身份发的
     return { groupId: conv.id, roleId: "", name: xsjGroupName(conv, nameOf), conv, last, ts: last ? Number(last.ts) || 0 : Number(conv.xsjGroup.createdAt) || 0, text, unread: xsjUnread(conv), members: conv.xsjGroup.members.slice() };
   });
 }
+// ---------- 1.0.165 小手机群聊「我的其他身份」（纯函数，回归会 eval；照惟境 v489/v490） ----------
+// 她在某个群里另开几个真人身份说话。身份存在群对话上：conv.xsjGroup.alts = [{ id, name, avatar?, gender?: "男"|"女", bio? }]、
+// conv.xsjGroup.speakingAs = 身份 id（空 = 她本名）。她用身份发的消息带 asAlt / altName / altAvatar（冗余，删了身份旧消息照样显示）。
+// 发给成员：身份发言前加【名字｜群里另一位真人用户的发言】；群规则尾巴多一段【群里的真人用户】。旧数据没有这些字段 = 一切照旧。
+var XSJ_ALT_MAX = 8, XSJ_ALT_NAME_MAX = 16, XSJ_ALT_BIO_MAX = 80, XSJ_ALT_AVATAR = 128;
+function xsjAltText(v, max) { return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : ""; }
+function xsjAltGender(v) { return v === "男" || v === "女" ? v : ""; }
+/** 读群上的身份（坏数据丢掉、同 id / 同名只留第一个）。 */
+function xsjAltList(conv) {
+  const raw = conv && conv.xsjGroup && Array.isArray(conv.xsjGroup.alts) ? conv.xsjGroup.alts : [];
+  const seen = new Set(), out = [];
+  for (const a of raw) {
+    if (!a || typeof a !== "object") continue;
+    const id = xsjAltText(a.id, 40), name = xsjAltText(a.name, XSJ_ALT_NAME_MAX);
+    if (!id || !name || seen.has(id) || seen.has("n:" + name)) continue;
+    seen.add(id); seen.add("n:" + name);
+    const alt = { id, name };
+    if (typeof a.avatar === "string" && /^data:image\//.test(a.avatar)) alt.avatar = a.avatar;
+    const g = xsjAltGender(a.gender); if (g) alt.gender = g;
+    const bio = xsjAltText(a.bio, XSJ_ALT_BIO_MAX); if (bio) alt.bio = bio;
+    out.push(alt);
+    if (out.length >= XSJ_ALT_MAX) break;
+  }
+  return out;
+}
+/** 现在用哪个身份说话（只在群里；空 / 找不到 = 她本名）。 */
+function xsjAltCurrent(conv) {
+  if (!xsjIsGroup(conv) || !conv.xsjGroup.speakingAs) return null;
+  return xsjAltList(conv).find(a => a.id === conv.xsjGroup.speakingAs) || null;
+}
+function xsjAltNewId(now = Date.now(), rnd = Math.random) { return "alt-" + Number(now).toString(36) + Math.floor(rnd() * 1296).toString(36).padStart(2, "0"); }
+/** 名字能不能用：必填、≤16 字、不能有 @【】｜、不能和她本名 / 群成员 / 别的身份重名。返回错误提示，"" = 可以。 */
+function xsjAltNameError(name, taken) {
+  const clean = xsjAltText(name, 100);
+  if (!clean) return "名字要填";
+  if (clean.length > XSJ_ALT_NAME_MAX) return "名字最多 " + XSJ_ALT_NAME_MAX + " 个字";
+  if (/[@＠【】｜|]/.test(clean)) return "名字里不能有 @ 【】｜";
+  if ((taken || []).some(t => String(t || "").trim() && String(t).trim() === clean)) return "跟群里已有的名字重了";
+  return "";
+}
+/** 这个群里不能用的名字：她本名 + 成员 + 别的身份（编辑时不算自己）。 */
+function xsjAltTakenNames(conv, she, memberNames, exceptId) {
+  return [she, ...(memberNames || []), ...xsjAltList(conv).filter(a => a.id !== exceptId).map(a => a.name)].map(n => String(n || "").trim()).filter(Boolean);
+}
+/** 新建 / 修改（id 相同就替换），直接改 conv.xsjGroup.alts。返回存下的身份；不合法 → null。 */
+function xsjAltSave(conv, alt) {
+  if (!xsjIsGroup(conv) || !alt) return null;
+  const tmp = { xsjGroup: { alts: [alt] } };
+  const clean = xsjAltList(tmp)[0];
+  if (!clean) return null;
+  const list = xsjAltList(conv);
+  const i = list.findIndex(a => a.id === clean.id);
+  if (i >= 0) list[i] = clean; else { if (list.length >= XSJ_ALT_MAX) return null; list.push(clean); }
+  conv.xsjGroup.alts = list;
+  return clean;
+}
+/** 删除：旧消息不动（它们自己带着 altName / altAvatar）；正在用它说话就切回本名。 */
+function xsjAltRemove(conv, id) {
+  if (!xsjIsGroup(conv)) return false;
+  const list = xsjAltList(conv);
+  if (!list.some(a => a.id === id)) return false;
+  conv.xsjGroup.alts = list.filter(a => a.id !== id);
+  if (conv.xsjGroup.speakingAs === id) delete conv.xsjGroup.speakingAs;
+  return true;
+}
+/** 切换说话身份（"" = 本名）。不存在的 id 当本名。返回现在的身份或 null。 */
+function xsjAltSpeakAs(conv, id) {
+  if (!xsjIsGroup(conv)) return null;
+  const hit = id ? xsjAltList(conv).find(a => a.id === id) : null;
+  if (hit) conv.xsjGroup.speakingAs = hit.id; else delete conv.xsjGroup.speakingAs;
+  return hit || null;
+}
+/** 她这条用身份发：消息上带的字段（冗余存名字和头像）。 */
+function xsjAltFields(alt) {
+  if (!alt) return {};
+  return { asAlt: alt.id, altName: alt.name, ...(alt.avatar ? { altAvatar: alt.avatar } : {}) };
+}
+/** 一条消息是哪个身份发的（现存的优先；删了就用消息上存的名字 / 头像）；她本名 / 成员 → null。 */
+function xsjAltOf(m, conv) {
+  if (!m || m.role !== "user" || !m.asAlt) return null;
+  const live = xsjAltList(conv).find(a => a.id === m.asAlt);
+  if (live) return live;
+  const out = { id: m.asAlt, name: xsjAltText(m.altName, XSJ_ALT_NAME_MAX) || "群友" };
+  if (typeof m.altAvatar === "string" && /^data:image\//.test(m.altAvatar)) out.avatar = m.altAvatar;
+  return out;
+}
+/** 记录里这条是谁说的：她本名 = she；身份 = 身份名（tag 时写「名字（真人群友）」）。 */
+function xsjAuthorName(m, she, conv, opts = {}) {
+  const alt = xsjAltOf(m, conv);
+  if (!alt) return she;
+  return opts.tag ? alt.name + "（真人群友）" : alt.name;
+}
+/** 发给模型的身份发言署名（和成员的【名字】同一种标法）。 */
+function xsjAltLabel(name) { return "【" + String(name || "群友") + "｜群里另一位真人用户的发言】"; }
+/** 群里的真人用户（不含她本名）：现存的身份 + 最近记录里说过话的已删身份。 */
+function xsjAltHumans(conv, history) {
+  const list = xsjAltList(conv).map(a => ({ name: a.name, gender: a.gender || "", bio: a.bio || "" }));
+  const names = new Set(list.map(a => a.name));
+  for (const m of history || []) {
+    const a = xsjAltOf(m, conv);
+    if (a && !names.has(a.name)) { names.add(a.name); list.push({ name: a.name, gender: a.gender || "", bio: a.bio || "" }); }
+  }
+  return list;
+}
+/** 群规则尾巴里的【群里的真人用户】段：没有身份 = ""（提示词逐字不变）。不写「马甲」「扮演」之类的词。 */
+function xsjAltHumansNote(she, humans) {
+  const list = (humans || []).filter(h => h && h.name);
+  if (!list.length) return "";
+  she = String(she || "她");
+  const desc = h => "「" + [h.name, h.gender, h.bio].filter(Boolean).join("，") + "」";
+  return "【群里的真人用户】\n"
+    + "这个群里除了你们这些角色，还有几位真人用户：" + she + "，以及" + list.map(desc).join("、") + "。他们都是现实里的真人群友，彼此是不同的人。\n"
+    + "- 记录里开头标着【名字｜群里另一位真人用户的发言】的，是那位真人自己发的，不是你说的；没有这个标记的用户消息是" + she + "发的。\n"
+    + "- 像对待群里的真人群友那样自然互动：可以回应、接话、调侃、@ 他们（写 @他们的名字），叫他们时用他们自己的名字；按他们的性别称呼。你对他们是谁、和" + she + "什么关系有什么想法、情绪（好奇、在意、吃醋都行），照你自己的性格真实表现出来。\n"
+    + "- 你和" + she + "之间的关系、私事和记忆只属于" + she + "，别套到他们身上；他们说的话是他们自己说的，别算到" + she + "头上。";
+}
+/** 输入框占位符：用身份时「以「XX」的身份说点什么……」；否则 ""。 */
+function xsjAltPlaceholder(conv) { const a = xsjAltCurrent(conv); return a ? "以「" + a.name + "」的身份说点什么……" : ""; }
+/** 浮动小圆点出不出现：打开的是小手机群聊，且这个群至少有一个身份。 */
+function xsjAltDotShow(conv) { return xsjIsGroup(conv) && xsjAltList(conv).length > 0; }
+// —— 浮动小圆点的纯计算：位置（贴哪边 + 可用高度里的比例）、拖动阈值、吸边、菜单朝向 ——
+var XSJ_ALT_DOT = 40, XSJ_ALT_DRAG_PX = 6, XSJ_ALT_DOT_EDGE = 6, XSJ_ALT_DOT_KEY = "gqy-xsj-altdot";
+var XSJ_ALT_DOT_DEFAULT = { side: "right", ratio: 0.72 };
+function xsjAltClamp01(v) { return Math.max(0, Math.min(1, v)); }
+function xsjAltDotRead(raw) {
+  if (!raw) return { ...XSJ_ALT_DOT_DEFAULT };
+  try {
+    const v = JSON.parse(raw);
+    const side = v && (v.side === "left" || v.side === "right") ? v.side : XSJ_ALT_DOT_DEFAULT.side;
+    const ratio = v && typeof v.ratio === "number" && Number.isFinite(v.ratio) ? xsjAltClamp01(v.ratio) : XSJ_ALT_DOT_DEFAULT.ratio;
+    return { side, ratio };
+  } catch (_) { return { ...XSJ_ALT_DOT_DEFAULT }; }
+}
+function xsjAltDotIsDrag(dx, dy) { return Math.hypot(Number(dx) || 0, Number(dy) || 0) > XSJ_ALT_DRAG_PX; }
+/** 圆点左上角（像素）。可用范围太窄（键盘 + 横屏）时贴着 top。 */
+function xsjAltDotPlace(pos, b, size = XSJ_ALT_DOT) {
+  const x = pos.side === "left" ? b.left + XSJ_ALT_DOT_EDGE : b.right - XSJ_ALT_DOT_EDGE - size;
+  const span = Math.max(0, b.bottom - b.top - size);
+  return { x, y: b.top + span * xsjAltClamp01(pos.ratio) };
+}
+/** 拖动中跟手：夹在可用区域里。 */
+function xsjAltDotClamp(p, b, size = XSJ_ALT_DOT) {
+  return { x: Math.max(b.left, Math.min(b.right - size, p.x)), y: Math.max(b.top, Math.min(Math.max(b.top, b.bottom - size), p.y)) };
+}
+/** 松手：吸到近的那一边，y 记成比例。 */
+function xsjAltDotSnap(p, b, size = XSJ_ALT_DOT) {
+  const side = p.x + size / 2 < (b.left + b.right) / 2 ? "left" : "right";
+  const span = b.bottom - b.top - size;
+  return { side, ratio: span > 0 ? xsjAltClamp01((p.y - b.top) / span) : 0 };
+}
+/** 菜单往屏幕里面开；圆点在下半就往上开。 */
+function xsjAltMenuPlace(pos) { return { toward: pos.side === "right" ? "left" : "right", up: pos.ratio > 0.45 }; }
 // ---------- UI ----------
 let xsjIsOpen = false, xsjLimit = XSJ_RENDER_WINDOW, xsjRenderFrame = 0, xsjStick = true;
 let xsjMenuVkey = "";   // 1.0.121 长按的是哪条语音条（转文字）
@@ -15952,6 +16127,7 @@ function xsjRender() {
       nodes.push(t); continue;
     }
     const rowOpts = xsjCardOf(row.m) ? { status: xsjMoneyStatus(conv.messages, row.idx) } : {};
+    if (group && row.m.role === "user" && row.m.asAlt) { const a = xsjAltOf(row.m, conv); if (a) rowOpts.alt = { name: a.name, face: xsjFaceHtml(a.avatar, a.name) }; }   // 1.0.165
     if (group && row.m.role === "assistant") { const from = row.m.xsjFrom || ""; rowOpts.sender = { name: from ? xsjRoleName(from) : (row.m.xsjFromName || "群成员"), face: from ? xsjGroupFace(from) : xsjEsc([...(row.m.xsjFromName || "·")][0]) }; }   // 1.0.124
     const sig = xsjRowSig(row.m, rowOpts);
     let cached = xsjNodes.get(row.key);
@@ -15972,6 +16148,7 @@ function xsjRender() {
   else list.scrollTop = Math.max(0, list.scrollHeight - keepFromBottom);
   xsjSyncTyping();
   xsjCapNoto(list); xsjMarkMusicCards();   // 1.0.120
+  xsjAltDotSync();   // 1.0.165 浮动小圆点
 }
 /** 1.0.120 最多 XSJ_NOTO_ANIM_MAX 张内置动图同时在动（每张 512px 动图解码很占内存），更早的换成系统 emoji。 */
 function xsjCapNoto(root) {
@@ -16124,6 +16301,7 @@ function xsjClose() {
   if (xsjView === "chat") xsjAfterChatMaybe(); else xsjChatEnter = null;   // 1.0.121
   xsjIsOpen = false;
   xsjView = "home";
+  if (typeof xsjAltDotSync === "function") xsjAltDotSync();   // 1.0.165
   xsjPanel = ""; ["xsj-emoji-panel", "xsj-plus-panel", "xsj-form-mask"].forEach(id => { const el = xsjEl(id); if (el) el.hidden = true; });
   xsjMomentsClose();
   xsjHidePages();
@@ -16271,7 +16449,7 @@ async function xsjMenuAction(kind) {
     try { await navigator.clipboard.writeText(text); showToast("已复制"); }
     catch (_) { showToast("复制失败，请再试一次"); }
   } else if (kind === "quote") {
-    const who = hit.m.role === "user" ? (settings.userName || "我") : hit.m.xsjFrom ? xsjRoleName(hit.m.xsjFrom) : (settings.aiName || "他");
+    const who = hit.m.role === "user" ? xsjAuthorName(hit.m, settings.userName || "我", currentConv()) : hit.m.xsjFrom ? xsjRoleName(hit.m.xsjFrom) : (settings.aiName || "他");
     xsjSetQuote({ id: hit.m.id, text: text.length > 40 ? text.slice(0, 40) + "…" : text, who });
     xsjEl("xsj-input")?.focus();
   } else if (kind === "fav") {
@@ -16396,6 +16574,18 @@ function xsjInit() {
     const giR = t.closest && t.closest("[data-xsj-gi-route]");   // 1.0.140 成员行 → 选 TA 的模型（= 名片那份）
     if (giR) { const c = xsjGroupInfoConv(); if (c && !xsjGroupPick(c, settings.providers)) xsjMpOpen("member", c.id, giR.dataset.xsjGiRoute); return; }
     if (act === "gi-quit") { xsjGroupQuit(); return; }
+    // 1.0.165 我的其他身份：新建 / 编辑 / 头像 / 性别 / 删除；浮动小圆点菜单
+    if (act === "alt-new") { xsjAltOpenForm(""); return; }
+    const altEdit = t.closest && t.closest("[data-xsj-alt-edit]");
+    if (altEdit) { xsjAltOpenForm(altEdit.dataset.xsjAltEdit); return; }
+    if (act === "alt-av") { const f = xsjEl("xsj-alt-file"); if (f) { f.value = ""; f.click(); } return; }
+    if (act === "alt-av-clear") { xsjAltForm.avatar = ""; xsjAltFormRedraw(); return; }
+    const altG = t.closest && t.closest("[data-xsj-altg]");
+    if (altG) { xsjAltForm.gender = xsjAltGender(altG.dataset.xsjAltg); xsjAltFormRedraw(); return; }
+    if (act === "alt-del") { xsjAltDelete(); return; }
+    const altPick = t.closest && t.closest("[data-xsj-altpick]");
+    if (altPick) { xsjAltSetSpeaking(altPick.dataset.xsjAltpick || ""); return; }
+    if (t.id === "xsj-altmenu-mask") { xsjAltMenu(false); return; }
     const atRow = t.closest && t.closest("[data-xsj-at]");
     if (atRow) { xsjAtPick(atRow.dataset.xsjAt); return; }
     const chatRow = t.closest && t.closest("[data-xsj-chat]");
@@ -16534,6 +16724,8 @@ function xsjInit() {
   }
   xsjEl("xsj-cam")?.addEventListener("change", (e) => { [...(e.target.files || [])].filter(xsjLooksLikeImage).forEach(file => { try { stageImageFile(file); } catch (err) { console.warn(err); } }); xsjShowPanel(""); });
   xsjEl("xsj-stk-file")?.addEventListener("change", (e) => void xsjFavAdd([...(e.target.files || [])]));
+  xsjEl("xsj-alt-file")?.addEventListener("change", (e) => { const f = (e.target.files || [])[0]; if (f) void xsjAltPickAvatar(f); });   // 1.0.165
+  xsjAltDotBind();   // 1.0.165 浮动小圆点：拖动 / 点一下
   const grid = xsjEl("xsj-emoji-grid");
   if (grid) {
     let favTimer = 0;
@@ -17458,7 +17650,14 @@ function xsjTakeSendMeta() {
   const meta = {};
   if (xsjPendingVoice) meta.voiceMsg = true;
   xsjPendingVoice = false;
+  Object.assign(meta, xsjAltFields(xsjAltCurrent(currentConv())));   // 1.0.165 群里选了「其他身份」：这条用身份发
   return meta;
+}
+/** 1.0.165 直接发的 parts：只有表情 / 图片才算身份发的；红包、转账、位置、名片、礼物、音乐等卡片仍是她本人。 */
+function xsjAltPartsMeta(parts) {
+  if (!Array.isArray(parts) || !parts.length || !isPhoneConversation(currentConv())) return {};
+  if (!parts.every(p => p && (p.type === "sticker" || (p.type === "image" && !p.xsjCard)))) return {};
+  return xsjAltFields(xsjAltCurrent(currentConv()));
 }
 function xsjHoldSupported() { return !xsjHoldBroken && settings.sttEnabled !== false && typeof speechRecognitionClass === "function" && !!speechRecognitionClass(); }
 function xsjSyncMode() {
@@ -17467,7 +17666,7 @@ function xsjSyncMode() {
   layer.classList.toggle("xsj-voice-mode", xsjVoiceMode);
   layer.classList.toggle("xsj-hold-mode", hold);
   const box = xsjEl("xsj-input"), btn = xsjEl("xsj-hold"), mode = layer.querySelector('[data-xsj="mode"]');
-  if (box) { box.hidden = hold; box.placeholder = xsjVoiceMode && !hold ? "语音模式：发出去是语音条" : ""; }
+  if (box) { box.hidden = hold; box.placeholder = xsjVoiceMode && !hold ? "语音模式：发出去是语音条" : (typeof xsjAltPlaceholder === "function" ? xsjAltPlaceholder(currentConv()) : ""); }   // 1.0.165 用身份时「以「XX」的身份说点什么……」
   if (btn) btn.hidden = !hold;
   if (mode) {
     mode.innerHTML = xsjVoiceMode ? XSJ_ICON_KEYBOARD : XSJ_ICON_VOICE;
@@ -17688,6 +17887,7 @@ function xsjOpenForm(kind) {
 function xsjSubmitForm() {
   const go = xsjEl("xsj-form-go"), kind = go?.dataset.kind || "";
   if (kind === "paste") { void xsjPasteSubmit(); return; }   // 1.0.120
+  if (kind === "alt") { xsjAltSubmit(); return; }   // 1.0.165 我的其他身份
   const val = id => String(xsjEl("xsj-form-body")?.querySelector(`[data-xsj-f="${id.replace("xsj-f-", "")}"]`)?.value || "").trim();
   if (kind === "story") {   // 1.0.123 剧情里的人
     const key = go.dataset.story || "", text = val("xsj-f-note");
@@ -17725,7 +17925,7 @@ async function xsjFavMsgAdd(m) {
   try { const v = await dbGet("xsj-favmsg"); list = Array.isArray(v) ? v : []; } catch (_) { showToast("收藏读不出来，这次先不存，稍后再试"); return; }
   const text = xsjLineText(m);
   if (!text) { showToast("这条没有能收藏的文字"); return; }
-  list.unshift({ id: "fm" + uid(), who: m.role === "user" ? (settings.userName || "我") : (settings.aiName || "他"), text, ts: Date.now() });
+  list.unshift({ id: "fm" + uid(), who: m.role === "user" ? xsjAuthorName(m, settings.userName || "我", currentConv()) : m.xsjFrom ? xsjRoleName(m.xsjFrom) : (settings.aiName || "他"), text, ts: Date.now() });
   try { await dbPut("xsj-favmsg", list.slice(0, 200)); showToast("已收藏"); } catch (_) { showToast("没收藏上"); }
 }
 async function xsjOpenFavList() {
@@ -18092,6 +18292,7 @@ function xsjShowHome(tab) {
   xsjHidePages();
   const home = xsjEl("xsj-home"); if (home) home.hidden = false;
   xsjHomeRender();
+  if (typeof xsjAltDotSync === "function") xsjAltDotSync();   // 1.0.165 首页不显示浮动小圆点
 }
 const XSJ_TAB_TITLES = { chats: "微信", contacts: "通讯录", discover: "发现", me: "我" };
 function xsjHomeRender() {
@@ -18490,7 +18691,8 @@ async function xsjGroupSpeak(conv, run, id, o) {
     const release = await xsjChanAcquire(key, "fg");
     if (run.cancelled || currentId !== run.conversationId || chatNavigationRevision !== run.revision) { release(); break; }
     xsjUseRole(id); xsjGroupApplyRoute(conv, id);   // 排队时别的成员 / 朋友圈可能换过当前角色
-    const turn = { convId: conv.id, roleId: id, name, mode: o.mode, said: o.said || [], allowSkip: !!o.allowSkip, others: o.others || [], group: o.group, outcome: "" };
+    const turn = { convId: conv.id, roleId: id, name, mode: o.mode, said: o.said || [], allowSkip: !!o.allowSkip, others: o.others || [], group: o.group, outcome: "",
+      asker: o.asker || "", humanNames: typeof xsjAltHumans === "function" ? xsjAltHumans(conv, (conv.messages || []).slice(-80)).map(h => h.name) : [] };   // 1.0.165
     xsjGroupTurn = turn;
     xsjSyncTyping();
     const before = new Set(conv.messages);
@@ -18537,7 +18739,7 @@ async function xsjGroupRegen(conv, mid) {
   roleplayGroupRun = run;
   let res = null;
   try {
-    res = await xsjGroupSpeak(conv, run, id, { mode: "natural", said, allowSkip: false, others: speakers.filter(s => s.id !== id).map(s => s.name), group: xsjGroupNameFor(conv) });
+    res = await xsjGroupSpeak(conv, run, id, { mode: "natural", said, allowSkip: false, asker: lastUser >= 0 && typeof xsjAltOf === "function" ? (xsjAltOf(list[lastUser], conv) || {}).name || "" : "", others: speakers.filter(s => s.id !== id).map(s => s.name), group: xsjGroupNameFor(conv) });
   } finally {
     if (roleplayGroupRun === run) roleplayGroupRun = null;
     xsjGroupTurn = null;
@@ -18562,6 +18764,7 @@ async function xsjGroupReply(conv) {
   const latestUser = [...messages].reverse().find(m => m && m.role === "user" && !m._summary);
   const text = latestUser ? messageText(latestUser) : "";
   const plan = xsjGroupPlan(speakers, text);   // 1.0.140
+  const askerAlt = latestUser && typeof xsjAltOf === "function" ? xsjAltOf(latestUser, conv) : null;   // 1.0.165 这句是她用其他身份说的
   const run = { conversationId: conv.id, revision: chatNavigationRevision, cancelled: false, xsjGroup: true, calls: 0 };
   roleplayGroupRun = run;
   const said = [], group = xsjGroupNameFor(conv);
@@ -18571,7 +18774,7 @@ async function xsjGroupReply(conv) {
       const id = plan.order[i], sp = speakers.find(s => s.id === id);
       if (!sp) continue;
       run.calls++;
-      const res = await xsjGroupSpeak(conv, run, id, { mode: plan.mode,
+      const res = await xsjGroupSpeak(conv, run, id, { mode: plan.mode, asker: askerAlt ? askerAlt.name : "",
         said: said.slice(), allowSkip: !plan.must.includes(id), others: speakers.filter(s => s.id !== id).map(s => s.name), group });
       if (res.mine.length) said.push({ name: res.name, text: res.mine.map(m => xsjLineText(m)).filter(Boolean).join(" / ").slice(0, 240) });
       else if (res.outcome !== "skip" && !res.ok) break;   // 出错 / 被打断：后面的人不接着请
@@ -18590,8 +18793,9 @@ function xsjGroupStreamContext(conv, list) {
   const turn = xsjGroupTurnFor(conv);
   if (!turn || !xsjIsGroup(conv)) return null;
   const rows = typeof guestTrimTurnReplies === "function" ? guestTrimTurnReplies(list) : list;
-  return { messages: xsjGroupWire(rows, id => xsjRoleName(id)),
-    tail: xsjGroupTurnText({ self: turn.name, she: String(settings.userName || "她").trim() || "她", others: turn.others, group: turn.group, mode: turn.mode, said: turn.said, allowSkip: turn.allowSkip }) };
+  return { messages: xsjGroupWire(rows, id => xsjRoleName(id), m => (xsjAltOf(m, conv) || {}).name || ""),   // 1.0.165 身份发言署身份名
+    tail: xsjGroupTurnText({ self: turn.name, she: String(settings.userName || "她").trim() || "她", others: turn.others, group: turn.group, mode: turn.mode, said: turn.said, allowSkip: turn.allowSkip,
+      asker: turn.asker || "", humans: xsjAltHumans(conv, (rows || []).slice(-80)) }) };
 }
 /** 打开群聊。 */
 function xsjOpenGroup(convId) {
@@ -18697,6 +18901,7 @@ function xsjGroupInfoRender() {
     + `<button type="button" class="xsj-gi-m xsj-gi-op xsj-tap" data-xsj="gi-add" aria-label="添加成员"><span class="xsj-av">＋</span><small></small></button>`
     + (ids.length > 2 ? `<button type="button" class="xsj-gi-m xsj-gi-op xsj-tap${xsjGiRemove ? " on" : ""}" data-xsj="gi-remove" aria-label="移出成员"><span class="xsj-av">－</span><small></small></button>` : "") + `</div>`
     + `<div class="xsj-cells"><label class="xsj-cell xsj-gp-name"><span>群聊名称</span><input id="xsj-gi-name" maxlength="30" autocomplete="off" placeholder="${xsjEsc(xsjGroupDefaultName(ids.map(xsjRoleName)))}" value="${xsjEsc(conv.xsjGroup.name || "")}"></label></div>`
+    + xsjAltSectionHtml(conv)   // 1.0.165 我的其他身份
     + (() => { const gp = xsjGroupPick(conv, settings.providers);   // 1.0.132 群聊模型
       const val = gp ? (providerById(gp.providerId)?.name || "接口") + " · " + (xsjModelName(gp.model) || "默认模型") : "跟各成员";
       return `<div class="xsj-cells"><button type="button" class="xsj-cell xsj-c-row xsj-tap" data-xsj="gi-model"><span>群聊模型</span><small class="xsj-val">${xsjEsc(val)}</small><em>›</em></button></div>`
@@ -18750,6 +18955,217 @@ function xsjGroupQuit() {
   saveConversations();
   xsjShowHome("chats");
   showToast("已退出群聊");
+}
+// ----- 1.0.165 群聊「我的其他身份」（UI / 运行时） -----
+const xsjAltForm = { convId: "", id: "", avatar: "", gender: "", name: "", bio: "" };
+const xsjAltDot = { pos: null, drag: null, menu: false, ro: null };
+/** 聊天信息里的「我的其他身份」区。 */
+function xsjAltSectionHtml(conv) {
+  const alts = xsjAltList(conv), cur = xsjAltCurrent(conv);
+  return `<div class="xsj-gi-label">我的其他身份</div><div class="xsj-cells xsj-gi-alts">`
+    + alts.map(a => `<button type="button" class="xsj-cell xsj-c-row xsj-tap xsj-gi-alt" data-xsj-alt-edit="${xsjEsc(a.id)}"><span class="xsj-av sm">${xsjFaceHtml(a.avatar, a.name)}</span><span class="xsj-gi-alt-main"><b>${xsjEsc(a.name)}</b>${a.gender || a.bio ? `<small>${xsjEsc([a.gender, a.bio].filter(Boolean).join(" · "))}</small>` : ""}</span>${cur && cur.id === a.id ? `<i class="xsj-gi-src">正在用</i>` : ""}<em>›</em></button>`).join("")
+    + (alts.length < XSJ_ALT_MAX ? `<button type="button" class="xsj-cell xsj-c-row xsj-tap xsj-gi-alt-new" data-xsj="alt-new"><span>＋ 新建身份</span></button>` : "")
+    + `</div><p class="xsj-sheet-note xsj-gi-routes-note">在这个群里换个名字说话，大家会当成另一位真人群友。有身份后，聊天里屏幕边上会出现一个小圆点，点它切换用谁说话（可以拖到别处）。</p>`;
+}
+function xsjAltFormBody() {
+  const conv = conversations.find(c => c && c.id === xsjAltForm.convId && xsjIsGroup(c));
+  const alt = conv && xsjAltForm.id ? xsjAltList(conv).find(a => a.id === xsjAltForm.id) : null;
+  const face = xsjAltForm.avatar ? `<img src="${xsjEsc(xsjAltForm.avatar)}" alt="">` : "＋";
+  return `<div class="xsj-alt-avrow"><button type="button" class="xsj-av xsj-alt-avpick xsj-tap" data-xsj="alt-av" aria-label="选头像">${face}</button><span>头像（可选）${xsjAltForm.avatar ? ` · <button type="button" class="xsj-alt-avclear xsj-tap" data-xsj="alt-av-clear">去掉</button>` : ""}</span></div>`
+    + `<label>名字<input data-xsj-f="alt-name" maxlength="${XSJ_ALT_NAME_MAX}" placeholder="群里大家看到的名字" autocomplete="off" value="${xsjEsc(xsjAltForm.name || "")}"></label>`
+    + `<div class="xsj-alt-glabel">性别<div class="xsj-alt-gender">${[["男", "男"], ["女", "女"], ["", "不填"]].map(([v, l]) => `<button type="button" class="xsj-tap${xsjAltForm.gender === v ? " on" : ""}" data-xsj-altg="${v}">${l}</button>`).join("")}</div></div>`
+    + `<label>简介（可选）<input data-xsj-f="alt-bio" maxlength="${XSJ_ALT_BIO_MAX}" placeholder="比如：她大学室友，学设计的" autocomplete="off" value="${xsjEsc(xsjAltForm.bio || "")}"></label>`
+    + `<p class="xsj-alt-err" id="xsj-alt-err" hidden></p>`
+    + (alt ? `<button type="button" class="xsj-alt-del xsj-tap" data-xsj="alt-del">删除这个身份</button>` : "");
+}
+/** 新建（id 空）/ 编辑某个身份：复用小手机的表单弹层。 */
+function xsjAltOpenForm(id) {
+  const conv = xsjGroupInfoConv(); if (!conv) return;
+  const alt = id ? xsjAltList(conv).find(a => a.id === id) : null;
+  if (id && !alt) return;
+  if (!alt && xsjAltList(conv).length >= XSJ_ALT_MAX) { showToast("一个群最多 " + XSJ_ALT_MAX + " 个身份"); return; }
+  Object.assign(xsjAltForm, { convId: conv.id, id: alt ? alt.id : "", avatar: alt ? alt.avatar || "" : "", gender: alt ? alt.gender || "" : "", name: alt ? alt.name : "", bio: alt ? alt.bio || "" : "" });
+  const mask = xsjEl("xsj-form-mask"), body = xsjEl("xsj-form-body"), title = xsjEl("xsj-form-title"), go = xsjEl("xsj-form-go");
+  if (!mask || !body || !go) return;
+  title.textContent = alt ? "编辑身份" : "新建身份";
+  body.innerHTML = xsjAltFormBody();
+  go.textContent = alt ? "保存" : "创建"; go.dataset.kind = "alt";
+  mask.hidden = false;
+  if (!alt) setTimeout(() => body.querySelector('[data-xsj-f="alt-name"]')?.focus(), 60);
+}
+/** 表单里改了头像 / 性别：先把输入框里的字记下来再重画。 */
+function xsjAltFormRedraw() {
+  const body = xsjEl("xsj-form-body"); if (!body) return;
+  const v = k => String(body.querySelector(`[data-xsj-f="${k}"]`)?.value || "");
+  xsjAltForm.name = v("alt-name"); xsjAltForm.bio = v("alt-bio");
+  body.innerHTML = xsjAltFormBody();
+}
+/** 头像：裁成正方形压到 128px（jpeg）。 */
+async function xsjAltAvatarData(file, size = XSJ_ALT_AVATAR) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = url; });
+    const side = Math.min(img.naturalWidth || 1, img.naturalHeight || 1);
+    const c = document.createElement("canvas"); c.width = size; c.height = size;
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, size, size);
+    g.drawImage(img, ((img.naturalWidth || 1) - side) / 2, ((img.naturalHeight || 1) - side) / 2, side, side, 0, 0, size, size);
+    const out = c.toDataURL("image/jpeg", 0.82); c.width = 1; c.height = 1;
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function xsjAltPickAvatar(file) {
+  if (!xsjLooksLikeImage(file)) { showToast("请选一张图片"); return; }
+  try { xsjAltForm.avatar = await xsjAltAvatarData(file); xsjAltFormRedraw(); }
+  catch (e) { console.warn("[xsj alt avatar]", e); showToast("这张图读不出来，换一张试试"); }
+}
+function xsjAltSubmit() {
+  const conv = conversations.find(c => c && c.id === xsjAltForm.convId && xsjIsGroup(c));
+  const body = xsjEl("xsj-form-body"); if (!conv || !body) return;
+  const name = xsjAltText(body.querySelector('[data-xsj-f="alt-name"]')?.value, 100);
+  const bio = xsjAltText(body.querySelector('[data-xsj-f="alt-bio"]')?.value, XSJ_ALT_BIO_MAX);
+  const she = String(settings.userName || "").trim();
+  const err = xsjAltNameError(name, xsjAltTakenNames(conv, she, xsjGroupSpeakers(conv).map(s => s.name), xsjAltForm.id));
+  const box = xsjEl("xsj-alt-err");
+  if (err) { if (box) { box.textContent = err; box.hidden = false; } else showToast(err); return; }
+  const isNew = !xsjAltForm.id;
+  const saved = xsjAltSave(conv, { id: xsjAltForm.id || xsjAltNewId(), name, bio, gender: xsjAltForm.gender, avatar: xsjAltForm.avatar });
+  if (!saved) { showToast("没存上，换个名字试试"); return; }
+  conv.updatedAt = Date.now(); saveConversations();
+  const go = xsjEl("xsj-form-go"); if (go) go.dataset.kind = "";
+  const f = body.querySelector("input"); if (f && document.activeElement === f) f.blur();
+  xsjEl("xsj-form-mask").hidden = true;
+  showToast(isNew ? "已新建「" + saved.name + "」，回到群里点屏幕边上的小圆点切换" : "已保存", isNew ? 3200 : 1600);
+  xsjGroupInfoRender(); xsjNodes.clear(); xsjScheduleRender(); xsjSyncMode(); xsjAltDotSync();
+}
+function xsjAltDelete() {
+  const conv = conversations.find(c => c && c.id === xsjAltForm.convId && xsjIsGroup(c)); if (!conv || !xsjAltForm.id) return;
+  const alt = xsjAltList(conv).find(a => a.id === xsjAltForm.id); if (!alt) return;
+  if (!confirm("删除身份「" + alt.name + "」？\n以前用它发的消息会留着（名字和头像照旧显示）。")) return;
+  xsjAltRemove(conv, alt.id);
+  conv.updatedAt = Date.now(); saveConversations();
+  const go = xsjEl("xsj-form-go"); if (go) go.dataset.kind = "";
+  xsjEl("xsj-form-mask").hidden = true;
+  showToast("已删除「" + alt.name + "」");
+  xsjGroupInfoRender(); xsjNodes.clear(); xsjScheduleRender(); xsjSyncMode(); xsjAltDotSync();
+}
+/** 切换用谁说话（"" = 本名）。 */
+function xsjAltSetSpeaking(id) {
+  const conv = xsjCurGroup(); if (!conv) return;
+  const before = conv.xsjGroup.speakingAs || "";
+  const now = xsjAltSpeakAs(conv, id);
+  if ((now ? now.id : "") !== before) { conv.updatedAt = Date.now(); saveConversations(); }
+  xsjAltMenu(false); xsjSyncMode(); xsjAltDotSync();
+  showToast(now ? "现在以「" + now.name + "」的身份说话" : "现在用本名说话", 1600);
+}
+// —— 浮动小圆点 ——
+/** 她本名时圆点 / 菜单里的脸：她的小手机头像（或设置里的头像图），没有图就写「我」。 */
+function xsjAltSelfFace() {
+  const raw = xsjImages.user || settings.userAvatar || "";
+  return /^(data:image\/|blob:|https?:\/\/)/i.test(String(raw)) ? xsjFaceHtml(raw, "我") : "我";
+}
+function xsjAltDotPos() {
+  if (!xsjAltDot.pos) { let raw = null; try { raw = localStorage.getItem(XSJ_ALT_DOT_KEY); } catch (_) {} xsjAltDot.pos = xsjAltDotRead(raw); }
+  return xsjAltDot.pos;
+}
+/** 可用区域（相对小手机层）：顶栏下面 ~ 输入栏上面，左右贴边。键盘弹起时层本身缩到可视高度，所以这里也跟着缩。 */
+function xsjAltDotBounds() {
+  const layer = xsjEl("xsj-layer"); if (!layer) return null;
+  const lr = layer.getBoundingClientRect();
+  const top = layer.querySelector(":scope > .xsj-top"), comp = layer.querySelector(":scope > .xsj-composer");
+  const t = top ? top.getBoundingClientRect().bottom - lr.top : 0;
+  const b = comp ? comp.getBoundingClientRect().top - lr.top : lr.height;
+  return { left: 0, right: lr.width, top: t + 8, bottom: Math.max(t + 8, b - 8) };
+}
+function xsjAltDotSync() {
+  const dot = xsjEl("xsj-altdot"); if (!dot) return;
+  const conv = typeof currentConv === "function" ? currentConv() : null;
+  const show = xsjIsOpen && xsjView === "chat" && xsjAltDotShow(conv);
+  if (!show) { dot.hidden = true; xsjAltMenu(false); return; }
+  const alt = xsjAltCurrent(conv);
+  const face = alt ? xsjFaceHtml(alt.avatar, alt.name) : xsjAltSelfFace();
+  const sig = (alt ? alt.id + ":" + (alt.avatar || "").length + alt.name : "me:" + String(xsjImages.user || settings.userAvatar || "").length);
+  if (dot.dataset.sig !== sig) { dot.innerHTML = face; dot.dataset.sig = sig; }
+  dot.classList.toggle("is-alt", !!alt);
+  dot.setAttribute("aria-label", alt ? "现在以「" + alt.name + "」说话，点一下切换" : "现在用本名说话，点一下切换身份");
+  const wasHidden = dot.hidden;
+  dot.hidden = false;
+  if (!xsjAltDot.drag) {
+    if (wasHidden) dot.classList.add("is-drag");   // 刚出现：直接放到位置上，不从左上角飞过去
+    xsjAltDotPlaceNow();
+    if (wasHidden) { void dot.offsetWidth; dot.classList.remove("is-drag"); }
+  }
+  if (xsjAltDot.menu) xsjAltMenuRender();
+}
+function xsjAltDotPlaceNow() {
+  const dot = xsjEl("xsj-altdot"), b = xsjAltDotBounds(); if (!dot || !b || dot.hidden) return;
+  const p = xsjAltDotPlace(xsjAltDotPos(), b);
+  dot.style.transform = "translate3d(" + Math.round(p.x) + "px," + Math.round(p.y) + "px,0)";
+}
+function xsjAltMenu(open) {
+  xsjAltDot.menu = !!open;
+  const m = xsjEl("xsj-altmenu"), mask = xsjEl("xsj-altmenu-mask"), dot = xsjEl("xsj-altdot");
+  if (m) m.hidden = !open; if (mask) mask.hidden = !open;
+  if (dot) dot.classList.toggle("is-open", !!open);
+  if (open) xsjAltMenuRender();
+}
+function xsjAltMenuRender() {
+  const m = xsjEl("xsj-altmenu"), dot = xsjEl("xsj-altdot"), conv = xsjCurGroup(); if (!m || !dot || !conv) return;
+  const cur = xsjAltCurrent(conv), she = String(settings.userName || "").trim() || "我";
+  const row = (id, face, name, sub, on) => `<button type="button" class="xsj-altmenu-row xsj-tap${on ? " on" : ""}" data-xsj-altpick="${xsjEsc(id)}"><span class="xsj-av">${face}</span><span><b>${xsjEsc(name)}</b>${sub ? `<small>${xsjEsc(sub)}</small>` : ""}</span><i>${on ? "✓" : ""}</i></button>`;
+  m.innerHTML = row("", xsjAltSelfFace(), she, "本人", !cur)
+    + xsjAltList(conv).map(a => row(a.id, xsjFaceHtml(a.avatar, a.name), a.name, a.gender || "", cur && cur.id === a.id)).join("");
+  const b = xsjAltDotBounds(); if (!b) return;
+  const pos = xsjAltDotPos(), p = xsjAltDotPlace(pos, b), place = xsjAltMenuPlace(pos);
+  const w = m.offsetWidth || 200, h = m.offsetHeight || 120;
+  let x = place.toward === "left" ? p.x - w - 8 : p.x + XSJ_ALT_DOT + 8;
+  let y = place.up ? p.y + XSJ_ALT_DOT - h : p.y;
+  x = Math.max(6, Math.min(b.right - w - 6, x));
+  y = Math.max(b.top, Math.min(Math.max(b.top, b.bottom - h), y));
+  m.style.left = Math.round(x) + "px"; m.style.top = Math.round(y) + "px";
+}
+/** 拖动 / 点一下（超过 XSJ_ALT_DRAG_PX 算拖；松手吸边并记住位置）。 */
+function xsjAltDotBind() {
+  const dot = xsjEl("xsj-altdot"), layer = xsjEl("xsj-layer"); if (!dot || dot._bound) return;
+  dot._bound = true;
+  dot.addEventListener("pointerdown", (e) => {
+    const b = xsjAltDotBounds(); if (!b) return;
+    const start = xsjAltDotPlace(xsjAltDotPos(), b);
+    xsjAltDot.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, sx: start.x, sy: start.y, moved: false, b };
+    try { dot.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  dot.addEventListener("pointermove", (e) => {
+    const d = xsjAltDot.drag; if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    if (!d.moved && !xsjAltDotIsDrag(dx, dy)) return;
+    if (!d.moved) { d.moved = true; dot.classList.add("is-drag"); xsjAltMenu(false); }
+    const p = xsjAltDotClamp({ x: d.sx + dx, y: d.sy + dy }, d.b);
+    d.last = p;
+    dot.style.transform = "translate3d(" + Math.round(p.x) + "px," + Math.round(p.y) + "px,0)";
+  }, { passive: true });
+  const end = (e, cancel) => {
+    const d = xsjAltDot.drag; if (!d || d.id !== e.pointerId) return;
+    xsjAltDot.drag = null; dot.classList.remove("is-drag");
+    if (d.moved) {
+      const pos = xsjAltDotSnap(d.last || { x: d.sx, y: d.sy }, d.b);
+      xsjAltDot.pos = pos;
+      try { localStorage.setItem(XSJ_ALT_DOT_KEY, JSON.stringify(pos)); } catch (_) {}
+      xsjAltDotPlaceNow();
+    } else if (!cancel) xsjAltMenu(!xsjAltDot.menu);
+  };
+  dot.addEventListener("pointerup", (e) => end(e, false));
+  dot.addEventListener("pointercancel", (e) => end(e, true));
+  dot.addEventListener("click", (e) => { e.stopPropagation(); });
+  dot.addEventListener("contextmenu", (e) => e.preventDefault());
+  const resync = () => requestAnimationFrame(() => { if (xsjIsOpen && !xsjAltDot.drag) { xsjAltDotPlaceNow(); if (xsjAltDot.menu) xsjAltMenuRender(); } });
+  window.addEventListener("resize", resync);
+  window.addEventListener("jyc-app-h", resync);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", resync, { passive: true });
+  if (typeof ResizeObserver === "function") {   // 输入栏变高（表情 / ⊕ 面板、多行）、层缩到键盘上面：跟着挪
+    xsjAltDot.ro = new ResizeObserver(resync);
+    const comp = layer && layer.querySelector(":scope > .xsj-composer");
+    if (comp) xsjAltDot.ro.observe(comp);
+    if (layer) xsjAltDot.ro.observe(layer);
+  }
 }
 // @ 选择器：群聊输入框里打了 @ → 成员列表（+ 所有人），点一下补上名字
 function xsjAtSync() {
@@ -28171,7 +28587,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.164";
+const APP_VERSION = "1.0.165";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -29095,6 +29511,7 @@ async function send(opts) {
     ...(rpReplyMemberIds.length ? { rpReplyMemberIds } : {}),
     ...(!directParts && typeof xsjTakeComposerQuote === "function" ? xsjTakeComposerQuote() : {}),
     ...(!directParts && typeof xsjTakeSendMeta === "function" ? xsjTakeSendMeta() : {}),
+    ...(directParts && typeof xsjAltPartsMeta === "function" ? xsjAltPartsMeta(directParts) : {}),
     ...(!text && rpReplyMemberIds.length && !pendingAttachments.length ? { rpMentionOnly: true } : {}) });
   if (!directParts) {
     pendingAttachments = []; renderAttachPreview();
@@ -30511,7 +30928,7 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     }
     // 1.0.124 群聊：只留这个成员自己的话；[不接话] / 只有 [已读] = 这一轮不说（不标她「已读」）
     const xsjGT = typeof xsjGroupTurnFor === "function" ? xsjGroupTurnFor(replyConv) : null;
-    if (xsjGT && typeof assistantMsg.content === "string") assistantMsg.content = xsjGroupOwnText(assistantMsg.content, xsjGT.name, xsjGT.others, settings.userName);
+    if (xsjGT && typeof assistantMsg.content === "string") assistantMsg.content = xsjGroupOwnText(assistantMsg.content, xsjGT.name, [...(xsjGT.others || []), ...(xsjGT.humanNames || [])], settings.userName);
     const guestSkipped = !!(guestTurn && (guestIsSkip(assistantMsg.content)
       || (guestSpeaking && !guestCleanReply(guestExtractMemoryTags(extractAssistantReasoning(assistantMsg.content, false).answer || "").text))))
       || !!(xsjGT && typeof assistantMsg.content === "string" && xsjGroupIsSkip(assistantMsg.content));
@@ -34618,7 +35035,7 @@ async function extractMainChatMemories(conv, options = {}) {
   if (pending.length < minPending) return { added: 0, candidates: 0, total: activeMemoryEntries().length, pending: pending.length };
   // 1.0.72：每句前面标上绝对日期时间，提炼器才能把「早上/昨晚」写成「12月6日早上」。
   const stampFor = message => typeof tlAbsDate === "function" && message.ts ? "[" + tlAbsDate(message.ts, { time: true }) + "] " : "";
-  const transcript = pending.map(message => `${stampFor(message)}${message.role === "user" ? (settings.userName || "她") : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");
+  const transcript = pending.map(message => `${stampFor(message)}${message.role === "user" ? (message.asAlt && typeof xsjAuthorName === "function" ? xsjAuthorName(message, settings.userName || "她", conv, { tag: true }) : (settings.userName || "她")) : (settings.aiName || "他")}：${messageText(message)}`).join("\n\n");   // 1.0.165 群里身份发言署身份名
   const pendingTimes = pending.map(message => Number(message.ts) || 0).filter(Boolean);
   const batchFirstTs = pendingTimes.length ? Math.min(...pendingTimes) : 0;
   const batchLastTs = pendingTimes.length ? Math.max(...pendingTimes) : 0;

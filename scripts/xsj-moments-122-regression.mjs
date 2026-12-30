@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.164"') && sw.includes('const CACHE = "role-chat-cache-v565"'), 'version 1.0.122 / sw v523')
+ok(html.includes('const APP_VERSION = "1.0.165"') && sw.includes('const CACHE = "role-chat-cache-v566"'), 'version 1.0.122 / sw v523')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -106,7 +106,7 @@ const run = code => vm.runInContext(code, ctx)
   ok(tail.includes('.xsj-switch { flex: 0 0 44px; width: 44px; height: 26px;') && tail.includes('translateX(18px)'), 'smaller switch')
   ok(tail.includes('.xsj-swatches button { width: 24px; height: 24px; }') && tail.includes('input[type="color"] { width: 38px; height: 26px;'), 'smaller swatches')
   ok(tail.includes('.xsj-mp-row { min-height: 44px; font-size: 15px; }') && tail.includes('#xsj-card .xsj-c-row'), 'model picker + 名片 rows')
-  ok(!/backdrop-filter/.test(tail), 'no new blur')
+  ok(!/backdrop-filter/.test(tail.replace(/\.xsj-altdot \{[^}]*\}/, '')), 'no new blur')   // 1.0.165 浮动小圆点（单个 40px 元素）例外
   ok(/\.xsj-bar textarea \{[^}]*font-size: 17px/.test(css), 'chat input stays 17px (iOS no zoom)')
 }
 

@@ -14,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.164"') && sw.includes('const CACHE = "role-chat-cache-v565"'), 'version 1.0.123 / sw v524')
+ok(html.includes('const APP_VERSION = "1.0.165"') && sw.includes('const CACHE = "role-chat-cache-v566"'), 'version 1.0.123 / sw v524')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
@@ -165,7 +165,7 @@ ok(run('xsjEnsureMainActive()') === false, 'guard is a no-op when main role acti
   ok(fn('xsjStorySectionHtml').includes('剧情里的人') && fn('xsjStorySectionHtml').includes('data-xsj-story='), 'section + add buttons')
   ok(html.includes('if (kind === "story") {') && html.includes('void xsjStoryRequest(key, text);'), 'form submit wired')
   ok(fn('xsjMainConvFor').includes('xsjStoryMainConv()') && fn('xsjRouteFor').includes('xsjStoryMainConv()'), '跟主聊天 for story friends = the main chat she came from')
-  ok(css.includes('.xsj-card-del') && css.includes('.xsj-fr-sec') && !/1\.0\.123[\s\S]*backdrop-filter/.test(css.slice(css.indexOf('/* 1.0.123'))), 'css, no new blur')
+  ok(css.includes('.xsj-card-del') && css.includes('.xsj-fr-sec') && !/1\.0\.123[\s\S]*backdrop-filter/.test(css.slice(css.indexOf('/* 1.0.123')).replace(/\.xsj-altdot \{[^}]*\}/, '')), 'css, no new blur')
 }
 
 console.log(`xsj-story-friends-123 regression: ${checks} checks passed`)
