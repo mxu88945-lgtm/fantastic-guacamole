@@ -3463,6 +3463,11 @@
           <div class="xsj-sheet-row"><span>气泡圆角</span><input type="range" min="2" max="20" step="1" data-xsj-look="radius" /></div>
           <div class="xsj-sheet-row"><span>背景</span><div class="xsj-swatches" id="xsj-swatches"></div></div>
           </div>
+          <div class="xsj-sheet-group" id="xsj-font-group">
+          <div class="xsj-sheet-row"><span>小手机字号</span><div class="xsj-font-seg"><button type="button" class="xsj-tap" data-xsj-font="follow">跟随主聊天</button><button type="button" class="xsj-tap" data-xsj-font="custom">自定义</button></div></div>
+          <div class="xsj-sheet-row xsj-font-slider" id="xsj-font-slider-row"><input type="range" id="xsj-font-size" min="12" max="22" step="0.5" value="16" aria-label="小手机字号" /><output id="xsj-font-val">16px</output></div>
+          <div class="xsj-font-sample" id="xsj-font-sample">今天也想你了～</div>
+          </div>
           <div class="xsj-sheet-group"><label class="xsj-sheet-row xsj-sw-row"><span>语音自动转文字</span><input type="checkbox" class="xsj-switch" id="xsj-vt-auto" /></label></div>
           <div class="xsj-sheet-group">
           <div class="xsj-sheet-row"><span>壁纸图片</span><div class="xsj-sheet-btns"><button type="button" class="xsj-tap" data-xsj="wall-pick">选图片</button><button type="button" class="xsj-tap" data-xsj="wall-clear">去掉</button></div></div>
@@ -4080,6 +4085,7 @@
                 <p style="margin:0;">“我一直在这里。”</p>
               </div>
             </div>
+            <span class="hint" style="display:block; margin-top:6px;">只改主聊天；小手机默认跟着这里等比变大变小，想单独调：小手机 → 我 → 外观设置 → 小手机字号。</span>
           </div>
           <div style="margin-top:12px;">
             <div class="hint">字体字重 <span id="mainFontWeightVal">400</span></div>
@@ -5614,7 +5620,7 @@ let voiceInputBaseText = "";
 let voicePointerStopHandled = false;
 const SYNCED_KEYS = ["temperature","maxTokens","promptLayout","providers","activeProviderId",
   "systemPrompt","systemInstruction","globalPromptPresets","emojiStyle","visionModel","visionBaseUrl","visionRelay","imageModel","imageBaseUrl","memory","memEntries","memSummary","peopleProfiles","peopleProfilesSeededV1","semanticRecallEnabled","semanticRecallProviderId","semanticRecallModel","mainChatMemoryAutoExtract","mainChatMemoryAutoEvery","visionProviderId","imageProviderId","xsjMoProviderId","xsjMoModel","memoryProviderId","memoryModel","replyHelperProviderId","replyHelperModel","roleMemoryV2","crossChat","crossSearch","historyRecallScope","historyRecallScopeV2","historyRecallAliases","webSearch","webSearchUrl","roles","activeRoleId","themeName","accent","petEnabled","petVariant","petX","petY",
-  "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
+  "userName","userAvatar","aiName","aiAvatar","chatLayout","bubbleStyle","bubbleOpacity","favorites","showTime","timeAware","locationAware","spriteMode","spriteAppear","fontSize","fontWeight","fontFamily","xsjFontMode","xsjFontSize","multiBubble","aiSticker","aiGenSticker","cycle","notionEnabled","notionProxy","notionPageId","notionCache",
   "sttEnabled","sttEngine","sttBaseUrl","sttModel","sttLanguage",
   "ttsEnabled","ttsProvider","ttsBaseUrl","ttsGroupId","ttsVoice","ttsVoices","ttsModel","ttsSpeed",
   "reminderEnabled","dailyNewsEnabled","companionFeaturesV1","songPickEnabled","selfCardEnabled","charThemeEnabled","charThemeCss","charThemeName","charThemeSlots","rpFilmCardEnabled","agencyPauseEnabled","agencyRoomEnabled","agencyBodyEnabled","bedsideNudgeEnabled"]; // note: apiKey & supabase* NOT synced (providers stripped of keys); reminders ride inside conversations
@@ -14135,6 +14141,7 @@ function xsjBuildRows(list, opts = {}) {
   const limit = Math.max(1, Number(opts.limit) || XSJ_RENDER_WINDOW);
   const visible = [];
   const calls = opts.callWindows || null;   // 1.0.118 视频通话里的话在通话界面看，聊天里只留「通话时长」
+  const away = opts.away ? xsjAwayMarks(list) : null;   // 1.0.166
   (list || []).forEach((m, idx) => { if (xsjShowable(m, opts.inFlight) && !(calls && xsjInCall(m, calls))) visible.push({ m, idx }); });
   const from = Math.max(0, visible.length - limit);
   const rows = [];
@@ -14144,9 +14151,88 @@ function xsjBuildRows(list, opts = {}) {
     const ts = Number(m.ts) || 0;
     if (ts && (!prevTs || ts - prevTs > XSJ_TIME_GAP_MS)) rows.push({ type: "time", ts, key: "t" + ts });
     if (ts) prevTs = ts;
+    if (away && away.has(m)) rows.push({ type: "away", ts, text: xsjAwayText(opts.away.name, away.get(m)), key: "a" + (m.id || idx) });   // 1.0.166 离开了多久
     rows.push({ type: "msg", m, idx, key: "m" + (m.id || idx) });
   }
   return { rows, earlier: from };
+}
+// ---------- 1.0.166 小手机字号 + 「离开了多久」（照惟境 v472） ----------
+// 字号：默认跟随主聊天（按主聊天字号 / 14.5 等比，主聊天默认时小手机还是原来的 16px）；也能自定义 12–22px。
+// 只在 #xsj-layer 上设 --xsj-font / --xsj-fs-k，主聊天 --msg-font、剧场 --rp-msg-font 不碰。
+var XSJ_FONT_BASE = 16, XSJ_FONT_MIN = 12, XSJ_FONT_MAX = 22, XSJ_FONT_MAIN_BASE = 14.5;
+function xsjFontMode(s) { return s && s.xsjFontMode === "custom" ? "custom" : "follow"; }
+function xsjFontClamp(v) {
+  const n = Number(v);
+  return v != null && String(v).trim() !== "" && Number.isFinite(n) ? Math.min(XSJ_FONT_MAX, Math.max(XSJ_FONT_MIN, Math.round(n * 2) / 2)) : XSJ_FONT_BASE;
+}
+function xsjFontPx(s, mainPx) {
+  if (xsjFontMode(s) === "custom") return xsjFontClamp(s.xsjFontSize);
+  const m = Number(mainPx);
+  const main = Number.isFinite(m) && m > 0 ? m : XSJ_FONT_MAIN_BASE;
+  return Math.min(XSJ_FONT_MAX, Math.max(XSJ_FONT_MIN, Math.round(XSJ_FONT_BASE * main / XSJ_FONT_MAIN_BASE * 2) / 2));
+}
+function xsjFontScale(px) { return Math.round((Number(px) || XSJ_FONT_BASE) / XSJ_FONT_BASE * 10000) / 10000; }
+// 离开：她（本人，不算身份 asAlt）隔 ≥20 分钟再开口 → 她那句前面一行灰字「⏳ 周惟惟 离开了 3 小时，回来了」（显示时现算，不写进消息）；
+// 这一轮本轮背景告诉他们她刚回来（addTurnContext，不进 system）。群聊按她上次在这个群里说话算（每个群是自己的对话）。
+var XSJ_AWAY_MIN_MS = 20 * 60 * 1000;
+function xsjTsOf(m) {
+  const v = m && m.ts, n = Number(v);
+  if (Number.isFinite(n) && n > 0) return n;
+  const p = v ? Date.parse(v) : NaN;
+  return Number.isFinite(p) ? p : 0;
+}
+function xsjAwayLabel(ms) {
+  const minutes = Math.max(1, Math.round(ms / 60000));
+  if (minutes < 60) return minutes + " 分钟";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) { const rest = minutes % 60; return rest >= 5 ? hours + " 小时 " + rest + " 分钟" : hours + " 小时"; }
+  const days = Math.floor(hours / 24), restHours = hours % 24;
+  return restHours ? days + " 天 " + restHours + " 小时" : days + " 天";
+}
+/** 她本人说的一句（灰字 / 摘要 / 事件 / 身份发言都不算）。 */
+function xsjAwayOwn(m) { return !!m && m.role === "user" && !m.asAlt && !m._summary && !m._event && !m.sensorEvent; }
+/** 别人真正回过她的一句（摘要、事件、失败气泡不算）。 */
+function xsjAwayReply(m) { return !!m && m.role === "assistant" && !m._summary && !m._event && m.responseState !== "error"; }
+/** 每条「她隔 ≥20 分钟才说的话」→ 隔了多久（ms）。 */
+function xsjAwayMarks(list) {
+  const out = new Map();
+  let prev = 0;
+  for (const m of list || []) {
+    if (!xsjAwayOwn(m)) continue;
+    const ts = xsjTsOf(m);
+    if (!ts) continue;
+    if (prev && ts - prev >= XSJ_AWAY_MIN_MS) out.set(m, ts - prev);
+    prev = ts;
+  }
+  return out;
+}
+function xsjAwayName(name, fallback) { const n = String(name || "").trim(); return n && n !== "你" ? n : fallback; }
+function xsjAwayText(name, ms) { return "⏳ " + xsjAwayName(name, "我") + " 离开了 " + xsjAwayLabel(ms) + "，回来了"; }
+function xsjAwayHistory(name, ms) {
+  const who = xsjAwayName(name, "她");
+  return who + "离开了" + xsjAwayLabel(ms).replace(/ /g, "") + "没在这里说话，现在刚回来。她不一定看过这中间的消息；接下来的话是她回来后说的，按现在的时间接着聊，别把很久以前的话当成刚刚。";
+}
+/** 本轮背景：她最近一串话是隔 ≥20 分钟回来说的、而且回来后还没人回过她 → 一段说明；否则 ""。 */
+function xsjAwayTurnNote(list, name, now) {
+  const arr = Array.isArray(list) ? list : [];
+  const t = Number(now) || Date.now();
+  let last = -1;
+  for (let i = arr.length - 1; i >= 0; i--) if (xsjAwayOwn(arr[i]) && xsjTsOf(arr[i])) { last = i; break; }
+  if (last < 0) return "";
+  let curTs = xsjTsOf(arr[last]);
+  if (t - curTs >= XSJ_AWAY_MIN_MS) return "";   // 她说完又走开了（别人自己接话）：不算刚回来
+  let pending = 0;
+  for (let i = last - 1, steps = 0; i >= 0 && steps < 600; i--, steps++) {
+    const m = arr[i];
+    if (xsjAwayReply(m)) { pending++; continue; }
+    if (!xsjAwayOwn(m)) continue;
+    const ts = xsjTsOf(m);
+    if (!ts) continue;
+    if (curTs - ts >= XSJ_AWAY_MIN_MS) return "【她刚回来】" + xsjAwayHistory(name, curTs - ts);
+    if (pending) return "";   // 回来后已经有人回过她了
+    curTs = ts;
+  }
+  return "";
 }
 function xsjLineText(m) {
   let t = typeof messageText === "function" ? messageText(m) : (typeof m.content === "string" ? m.content : "");
@@ -16068,6 +16154,7 @@ function xsjApplyLook() {
   set("--xsj-him-bg", look.himBg); set("--xsj-him-fg", look.himFg);
   set("--xsj-radius", Number.isFinite(Number(look.radius)) && look.radius !== "" && look.radius != null ? Math.max(2, Math.min(20, Number(look.radius))) + "px" : "");
   set("--xsj-wall", look.wallColor);
+  xsjApplyFont();   // 1.0.166
   const wall = xsjEl("xsj-wall");
   if (wall) wall.style.backgroundImage = xsjImages.wall ? `url("${xsjImages.wall.replace(/"/g, "%22")}")` : "";
   layer.classList.toggle("xsj-has-wall", !!xsjImages.wall);
@@ -16110,7 +16197,7 @@ function xsjRender() {
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   const keepFromBottom = list.scrollHeight - list.scrollTop;
   const { rows, earlier } = xsjBuildRows(conv.messages, { limit: xsjLimit, inFlight: typeof inFlightReplyMessages !== "undefined" ? inFlightReplyMessages : null,
-    callWindows: xsjCallWindows(conv.messages, xsjCall.active ? xsjCall : null) });
+    callWindows: xsjCallWindows(conv.messages, xsjCall.active ? xsjCall : null), away: { name: settings.userName } });   // 1.0.166 离开了多久
   const nodes = [];
   if (earlier > 0) {
     const more = document.createElement("button");
@@ -16125,6 +16212,11 @@ function xsjRender() {
       const t = document.createElement("div");
       t.className = "xsj-time"; t.innerHTML = `<span>${xsjEsc(xsjTimeLabel(row.ts, now))}</span>`;
       nodes.push(t); continue;
+    }
+    if (row.type === "away") {   // 1.0.166 「⏳ 周惟惟 离开了 3 小时，回来了」
+      const a = document.createElement("div");
+      a.className = "xsj-time xsj-away"; a.innerHTML = `<span>${xsjEsc(row.text)}</span>`;
+      nodes.push(a); continue;
     }
     const rowOpts = xsjCardOf(row.m) ? { status: xsjMoneyStatus(conv.messages, row.idx) } : {};
     if (group && row.m.role === "user" && row.m.asAlt) { const a = xsjAltOf(row.m, conv); if (a) rowOpts.alt = { name: a.name, face: xsjFaceHtml(a.avatar, a.name) }; }   // 1.0.165
@@ -16481,9 +16573,38 @@ function xsjOpenSheet() {
   });
   xsjFillRouteControls();
   const vta = xsjEl("xsj-vt-auto"); if (vta) vta.checked = xsjVoiceAuto();   // 1.0.121
+  xsjFillFontControls();   // 1.0.166
   const sw = xsjEl("xsj-swatches");
   if (sw) sw.innerHTML = XSJ_WALL_COLORS.map(c => `<button type="button" class="xsj-tap${(look.wallColor || "") === c ? " on" : ""}" data-xsj-wall="${c}" style="background:${c}" aria-label="背景 ${c}"></button>`).join("");
   mask.hidden = false;
+}
+/** 1.0.166 小手机字号：只设在 #xsj-layer 上（--xsj-font / --xsj-fs-k），主聊天 --msg-font、剧场 --rp-msg-font 不碰。 */
+function xsjApplyFont() {
+  const layer = xsjEl("xsj-layer"); if (!layer) return;
+  const mainPx = typeof mainFontSizePx === "function" ? mainFontSizePx() : XSJ_FONT_MAIN_BASE;
+  const px = xsjFontPx(settings, mainPx);
+  layer.style.setProperty("--xsj-font", px + "px");
+  layer.style.setProperty("--xsj-fs-k", String(xsjFontScale(px)));
+  xsjFillFontControls();
+}
+function xsjFillFontControls() {
+  const group = xsjEl("xsj-font-group"); if (!group) return;
+  const mode = xsjFontMode(settings);
+  const px = xsjFontPx(settings, typeof mainFontSizePx === "function" ? mainFontSizePx() : XSJ_FONT_MAIN_BASE);
+  group.querySelectorAll("[data-xsj-font]").forEach(b => b.classList.toggle("on", b.dataset.xsjFont === mode));
+  const row = xsjEl("xsj-font-slider-row"); if (row) row.hidden = mode !== "custom";
+  const range = xsjEl("xsj-font-size"); if (range && document.activeElement !== range) range.value = String(px);
+  const val = xsjEl("xsj-font-val"); if (val) val.textContent = px + "px";
+  const sample = xsjEl("xsj-font-sample"); if (sample) sample.title = mode === "custom" ? "自定义 " + px + "px" : "跟随主聊天（现在 " + px + "px）";
+}
+function xsjSetFont(mode, size) {
+  if (mode === "custom") {
+    settings.xsjFontMode = "custom";
+    const cur = size != null ? size : (settings.xsjFontSize != null ? settings.xsjFontSize : xsjFontPx({}, typeof mainFontSizePx === "function" ? mainFontSizePx() : XSJ_FONT_MAIN_BASE));
+    settings.xsjFontSize = xsjFontClamp(cur);
+  } else settings.xsjFontMode = "follow";   // 自定义的数留着，下次切回自定义还是它
+  saveSettings();
+  xsjApplyFont();
 }
 function xsjSetLook(key, value) {
   if (!settings.xsjLook || typeof settings.xsjLook !== "object") settings.xsjLook = {};
@@ -16789,6 +16910,8 @@ function xsjInit() {
     r.xsjStory = { ...r.xsjStory, sync: !!e.target.checked };
     saveSettings();
   });
+  layer.querySelectorAll("[data-xsj-font]").forEach(b => b.addEventListener("click", () => xsjSetFont(b.dataset.xsjFont)));   // 1.0.166 小手机字号
+  xsjEl("xsj-font-size")?.addEventListener("input", (e) => xsjSetFont("custom", e.target.value));
   xsjEl("xsj-vt-auto")?.addEventListener("change", (e) => { settings.xsjVoiceAutoText = !!e.target.checked; saveSettings(); xsjNodes.clear(); xsjRender(); });   // 1.0.121
   xsjEl("xsj-input")?.addEventListener("input", () => { if (typeof xsjBurstTouch === "function") xsjBurstTouch(); });   // 1.0.121 她还在打字：再等等
   xsjEl("xsj-cp-file")?.addEventListener("change", (e) => { const files = [...(e.target.files || [])]; void xsjComposeAdd(files); });
@@ -20981,6 +21104,15 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // 1.0.163 他今天自己刷到的新闻：只主聊天（剧场 / 小手机 / 客人 / 独立角色不带），本轮背景，不进 system
   if (typeof dailyNewsTurnNoteFor === "function" && !rpProject && !independent && !backstageMode && !guestTurn && !(typeof isPhoneConversation === "function" && isPhoneConversation(currentConv()))) {
     try { addTurnContext(dailyNewsTurnNoteFor(currentConv())); } catch (error) { console.warn("[daily news] turn note skipped", error); }
+  }
+  // 1.0.166 她离开 ≥20 分钟回来（照惟境 v472，只认她本人、群聊按这个群算）：本轮背景一段，不进 system。
+  // 小手机私聊 / 群聊总是带；主聊天跟着「让 AI 感知时间」开关。
+  if (typeof xsjAwayTurnNote === "function" && !rpProject && !independent && !backstageMode) {
+    try {
+      const awayConv = currentConv();
+      const awayPhone = typeof isPhoneConversation === "function" && isPhoneConversation(awayConv);
+      if (awayConv && (awayPhone || settings.timeAware)) addTurnContext(xsjAwayTurnNote(awayConv.messages, settings.userName, Date.now()));
+    } catch (error) { console.warn("[away] turn note skipped", error); }
   }
   const memSaveNote = backstageMode
     ? "【剧场暂停】本轮是后台本体对话，不写入剧情记忆，也不要输出任何剧情记忆标记。"
@@ -28587,7 +28719,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.165";
+const APP_VERSION = "1.0.166";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -31730,6 +31862,7 @@ function applyFont() {
   const weightVal = $("mainFontWeightVal"); if (weightVal) weightVal.textContent = String(weight);
   const weightSample = $("mainFontWeightSample"); if (weightSample) weightSample.style.fontWeight = String(weight);
   const mainTextSample = $("mainFontSizeSample"); if (mainTextSample) mainTextSample.style.fontWeight = String(weight);
+  if (typeof xsjApplyFont === "function") xsjApplyFont();   // 1.0.166 小手机默认跟随主聊天字号（等比）
 }
 function highlightFontButtons() {
   document.querySelectorAll("[data-ff]").forEach(b => b.classList.toggle("primary", b.dataset.ff === settings.fontFamily));

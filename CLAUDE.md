@@ -1,5 +1,15 @@
 # CLAUDE.md
 
+## 1.0.166（2026-12-30）小手机字号 + 「离开了多久回来」（sw v567）
+- 她：小手机想要字体调节大小（惟境的会跟随主聊天，顾祁砚没有）；也给顾祁砚安排「我离开了多久回来」。
+- 字号：主聊天原有 设置 → 外观「字体大小」滑杆（settings.fontSize，12–20，默认 medium=14.5px，applyFont → :root --msg-font）；小手机以前全写死 px（气泡 16px、输入框 17px），不跟随。惟境做法：`.phone-chat .message-bubble { font-size: calc(var(--chat-font-size) * .94) }` 直接跟主聊天。顾祁砚：**默认跟随主聊天等比**（xsjFontPx：16 × 主聊天字号 / 14.5，取 .5，夹 12–22；主聊天默认时小手机还是 16px，升级后看起来不变），或**自定义 12–22px**（settings.xsjFontMode "follow"|"custom" + settings.xsjFontSize，进 SYNCED_KEYS 云同步，备份本来整份 settings）。xsjApplyFont 只在 #xsj-layer 上设 `--xsj-font` / `--xsj-fs-k`（=字号/16）；xsjApplyLook、applyFont（主聊天滑杆 / 换主题 / 云同步都会走）都调它。主聊天 --msg-font、剧场 --rp-msg-font 不碰。
+- 跟着缩放（xiaoshouji.css 末尾 1.0.166 段，`#xsj-layer … calc(原px * var(--xsj-fs-k,1))`）：聊天气泡 16、卡片气泡 14、引用 12.5、群聊名字小字 .xsj-from 12、会话列表名字 16.5 / 预览 14、朋友圈正文 15.5 / 评论区 14、心声卡 15.5；输入框 + 占位符 `max(16px, 17px*k)`（iPhone 小于 16px 会整页放大）。基础规则 17px 没删（老回归看它）。
+- 入口：小手机 → 我 → 外观设置 →「小手机字号」：跟随主聊天 / 自定义 两个按钮，自定义时出 12–22（0.5 步）滑杆 + 右边 px 数，下面一个绿气泡样例实时变；切回跟随时自定义的数留着。主聊天字体大小下面加了一行灰字说明小手机默认跟随、去哪单独调。
+- 离开多久（照惟境 v472 src/phoneAway.ts，v489 起身份消息不算）：阈值 20 分钟，标签 X 分钟 / X 小时 Y 分钟（余数 <5 分钟略）/ X 天 Y 小时，灰字「⏳ 周惟惟 离开了 3 小时 20 分钟，回来了」，模型文字照惟境 history。**主聊天原本没有**这个（只有 1.0.99 同一天隔 ≥2 小时标绝对时间 + 「本轮唯一当前时间」里一句「隔了很久就当她刚回来」），小手机也没有。
+- 做法差异：惟境把灰字作为一条 phoneNotice 消息插进聊天记录（进大家的历史）；顾祁砚**不写进消息**——灰字在 xsjBuildRows（opts.away）里按 xsjAwayMarks 现算（她本人 = role user、非 asAlt、非 _summary/_event/sensorEvent；隔 ≥20 分钟的那句前面、时间分隔之后插 type "away" 行，渲染 .xsj-time.xsj-away），提示词走 streamChatOnce 的 `addTurnContext(xsjAwayTurnNote(conv.messages, settings.userName, now))`（每轮背景，不进 system、不破坏缓存）。xsjAwayTurnNote：她最后一句本人发言起往回找到「隔 ≥20 分钟回来的那句」，回来后（到她最后一句之间）还没人真回过她（失败气泡不算）才带；她最后一句已经过去 ≥20 分钟（又走开了、群友自己接话）不带；只有身份说话不算她回来；身份先说、她本人后说照样按她本人上一句算；同一轮后面接话的群成员也都带。群聊每个群是自己的对话，自然按「她上次在这个群里说话」算。
+- 范围：小手机私聊 / 群聊总是带；主聊天也带同一段本轮背景（跟「让 AI 感知时间」开关，没有灰字 UI）；剧场 / 独立配角 / 剧场后台不带。没做惟境 v472 的「这段时间去过谁的独立窗口」私下提示（顾祁砚没有那套窗口）。
+- 回归 scripts/xsj-font-away-166-regression.mjs（70 项）；版本号断言同步 1.0.166/v567。Playwright Chromium 冒烟 /workspace/work/gqy-166/（sheet.png / away.png）：主聊天 14.5→20→12 时小手机气泡 16→22→13px、输入框 23.4/16px，自定义 21px 时主聊天 --msg-font 不变；群聊隔 3h20m 发一句出灰字，抓到的请求里【她刚回来】在用户消息尾巴、不在 system。**未真机验证**。
+
 ## 1.0.165（2026-12-30）小手机群聊「我的其他身份」（sw v566）
 - 她：把惟境 v489/v490「小手机群聊里的其他身份」搬到顾祁砚。只在小手机群聊（conv.phone + conv.xsjGroup），主聊天 / 私聊 / 剧场不变。
 - 数据：存在群对话上 `conv.xsjGroup.alts = [{ id:"alt-…", name, avatar?(128px jpeg data URL), gender?:"男"|"女", bio? }]`（≤8 个，名字 ≤16、简介 ≤80）、`conv.xsjGroup.speakingAs`（空 = 本名），随对话进备份 / 云同步（convSignature 看整份元数据）。她用身份发的消息带 `asAlt / altName / altAvatar`（冗余，删了身份旧消息照样显示名字和头像；身份还在时显示以现在的名字 / 头像为准）。纯函数在 xiaoshouji 段「1.0.165 小手机群聊「我的其他身份」」：xsjAltList / xsjAltCurrent / xsjAltNameError / xsjAltTakenNames / xsjAltSave / xsjAltRemove / xsjAltSpeakAs / xsjAltFields / xsjAltOf / xsjAuthorName / xsjAltLabel / xsjAltHumans / xsjAltHumansNote / xsjAltPlaceholder / xsjAltDotShow + 圆点 xsjAltDotRead / IsDrag / Place / Clamp / Snap / xsjAltMenuPlace。

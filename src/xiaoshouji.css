@@ -761,3 +761,28 @@ html[data-theme="dark"] .xsj-altmenu { background: rgba(44, 44, 44, .97); }
 .xsj-altmenu-row + .xsj-altmenu-row { border-top: .5px solid var(--xsj-line); }
 /* 用身份时占位符「以「XX」的身份说点什么……」长：只占一行，不把输入框撑高 */
 #xsj-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- 1.0.166 小手机字号：--xsj-fs-k = 小手机字号 / 16（默认跟随主聊天等比；外观设置里可自定义 12–22px）。只在 #xsj-layer 上，主聊天 / 剧场不受影响 ---------- */
+#xsj-layer .xsj-bubble { font-size: calc(16px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-bubble.xsj-card { font-size: calc(14px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-quote { font-size: calc(12.5px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-from { font-size: calc(12px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-h-line b { font-size: calc(16.5px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-h-sub { font-size: calc(14px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-m-text { font-size: calc(15.5px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-m-social { font-size: calc(14px * var(--xsj-fs-k, 1)); }
+#xsj-layer .xsj-voice-card p { font-size: calc(15.5px * var(--xsj-fs-k, 1)); }
+/* 输入框跟着变大变小，但不小于 16px（iPhone 上小于 16px 一点输入框就会整页放大） */
+#xsj-layer .xsj-bar textarea, #xsj-layer .xsj-bar textarea::placeholder { font-size: max(16px, calc(17px * var(--xsj-fs-k, 1))); }
+/* 1.0.166 「⏳ 周惟惟 离开了 3 小时，回来了」灰字，和时间分隔一样 */
+.xsj-time.xsj-away { margin-top: 2px; }
+.xsj-time.xsj-away span { background: rgba(0, 0, 0, .05); border-radius: 10px; padding: 3px 10px; }
+.xsj-has-wall .xsj-time.xsj-away span { background: rgba(0, 0, 0, .18); color: #fff; }
+/* 外观设置里的小手机字号 */
+.xsj-font-seg { display: flex; gap: 6px; }
+.xsj-font-seg button { border: 1px solid var(--xsj-line); border-radius: 6px; background: none; color: inherit; font-size: 13px; padding: 5px 10px; }
+.xsj-font-seg button.on { background: #07c160; border-color: #07c160; color: #fff; }
+.xsj-font-slider { display: flex; align-items: center; gap: 10px; }
+.xsj-font-slider input { flex: 1 1 auto; min-width: 0; }
+.xsj-font-slider output { flex: 0 0 auto; min-width: 42px; text-align: right; font-size: 13px; color: var(--xsj-dim); }
+.xsj-font-sample { margin: 8px 0 4px; padding: 9px 12px; border-radius: var(--xsj-radius, 8px); background: var(--xsj-me-bg, #95ec69); color: var(--xsj-me-fg, #111); font-size: calc(16px * var(--xsj-fs-k, 1)); line-height: 1.5; width: fit-content; max-width: 100%; }
