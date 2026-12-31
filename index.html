@@ -27304,6 +27304,10 @@ const VOICE_REASON_TEXT = {
   network: "连不上硅基流动——先用预置男声 alex，稍后再点一次",
   "no-key": "先填硅基流动密钥",
   "daily-limit": "今天语音条数到上限了（30 条），明天再发",
+  "bad-audio": "这句录音的格式没对上，他没听清，再说一次试试",
+  "too-short": "没录到声音，再说一次试试",
+  empty: "没听清，再说一次试试",
+  "call-daily-limit": "今天通话轮次到上限了，明天再打",
 };
 function voiceErrDetail(body) {
   const d = body?.detail; if (!d) return body?.error ? "（" + body.error + "）" : "";
@@ -27642,6 +27646,47 @@ function callBlobToDataUri(blob) {
     r.readAsDataURL(blob);
   });
 }
+// 1.0.173：iPhone 录出来是 audio/mp4;codecs=mp4a.40.2，data URI 带参数会被服务端校验拦下（bad-audio）。
+// 录完先用 WebAudio 解码、混单声道、重采样 16kHz、编码 PCM16 WAV 再上传，ASR 通吃；
+// 解码失败才退回原录音（去掉 mime 参数）。30 秒 16k 单声道 WAV 约 0.96MB。
+function callEncodeWav16k(channels, sampleRate) {
+  const len = channels[0].length;
+  const mono = new Float32Array(len);
+  for (const ch of channels) for (let i = 0; i < len; i++) mono[i] += ch[i] / channels.length;
+  const ratio = sampleRate / 16000;
+  const outLen = Math.max(1, Math.floor(len / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
+    const a = mono[idx] || 0, b = mono[Math.min(idx + 1, len - 1)] || 0;
+    const v = Math.max(-1, Math.min(1, a + (b - a) * frac));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const dv = new DataView(buf);
+  const wstr = (off, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(off + i, s.charCodeAt(i)); };
+  wstr(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); wstr(8, "WAVE");
+  wstr(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  wstr(36, "data"); dv.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) dv.setInt16(44 + i * 2, pcm[i], true);
+  return new Blob([buf], { type: "audio/wav" });
+}
+async function callBlobToAsrDataUri(blob) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error("no-webaudio");
+    const ctx = callState?.audioCtx || new AC();
+    if (ctx.state === "suspended") await ctx.resume();
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const channels = [];
+    for (let c = 0; c < decoded.numberOfChannels; c++) channels.push(decoded.getChannelData(c));
+    return await callBlobToDataUri(callEncodeWav16k(channels, decoded.sampleRate));
+  } catch (_) {
+    const clean = new Blob([blob], { type: (blob.type || "audio/mp4").split(";")[0] });
+    return callBlobToDataUri(clean);
+  }
+}
 async function callProcess(recorder) {
   const cs = callState;
   if (!cs?.active) return;
@@ -27652,7 +27697,7 @@ async function callProcess(recorder) {
   callSetPhase("thinking", "他想着呢…");
   let text = "";
   try {
-    const audio = await callBlobToDataUri(blob);
+    const audio = await callBlobToAsrDataUri(blob);
     const body = await voicePost("/voice/asr", { roleId: voiceRoleId(), key: sfKey(), audio });
     if (!cs.active || gen !== cs.gen) return;
     if (!body.ok || !body.text) {
@@ -29440,7 +29485,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.172";
+const APP_VERSION = "1.0.173";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
