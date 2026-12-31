@@ -4,7 +4,17 @@
 - 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
 - 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。
 - push 前：`git pull --rebase` → `npm test` → `npm run build` → `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo；推完确认 Actions 部署成功。
-- 2026-12-31：回归版本断言改为读 _version.mjs（纯测试改动，未 bump 版本，线上仍 1.0.174 / sw v575）。
+- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.175 / sw v576。
+
+## 1.0.175（2026-12-31）语音通话三件事：转文字纠错 / 像打电话 / 有声音 + 流式（sw v576）
+- 她 iOS 真机：说「顾祁砚，我醒了」转成「顾启燕，我醒了。😔」；他回小说式旁白；完全没声音。
+- 链路（查清）：转文字 = role-wake `/voice/asr` → 硅基流动 `FunAudioLLM/SenseVoiceSmall`（/audio/transcriptions 只收 file+model，**不支持热词/prompt**；SenseVoice 会把情绪写成 emoji 拼在句尾）。合成 = role-wake `/voice/synth` → 硅基流动 `FunAudioLLM/CosyVoice2-0.5B`，音色 = 她建好的裴屿声线（KV 里 voice.uri 是 speech:peiyu-voice:…，没有就预置 alex），mp3 base64 回给 App。role-wake 线上 build 2026-12-31-voice-call2 的语音代码**没进 role-wake 仓库**（muse 直接部署的），线上源码拉到 /workspace/work/role-wake-live/（index.mjs/core.mjs/wake-prompt.mjs）。本版没动 Worker。
+- 没声音根因：KV 里今天 callCount=1 = 服务端合成成功过，声音是在 iPhone 上没放出来。①长按话筒是 550ms 定时器里调 callOpen，**不算用户手势**，AudioContext/<audio> 全没解锁，之后 `new Audio().play()` 被 iOS 拒（NotAllowedError），原代码 `.catch(() => resolve())` 静默吞掉；AudioContext 也停在 suspended，VAD 分析器拿不到数据（只能靠「说完了」/30 秒超时）。②麦克风一直开着，iOS 会把网页声音压成听筒小声（推断，未真机确认）。
+- 修：手势解锁 callUnlockAudio（AudioContext resume + 1 帧静音 buffer，<audio> 播一段静音 WAV）在 callOpen、长按后手指抬起（pointerup/touchend）、通话界面任意点按时都做；播放先走 WebAudio（decodeAudioData + BufferSource），不通再走解锁过的 <audio>，再被拦就状态行显示「🔇 iPhone 把声音拦住了——点一下屏幕他就出声」并在那一下里补播；他说话时收麦（callMicStop，navigator.audioSession=playback），听她说时重开麦（callMicStart，play-and-record），重开失败提示点屏在手势里重开。状态行每步显示：正在听你说… / 转文字中… / 他在想… / 合成语音中… / 他在说…（预置男声会注明）/ 没声音：原因（没配置语音→去 设置 → 陪伴小功能 → 🎙 他的语音消息；密钥/余额/限流/日上限/播放失败带原始原因）。
+- 转文字纠错 callFixTranscript：去 emoji / SenseVoice <|..|> 标签；同音字组 CALL_PY_GROUPS 把 3 字以上名字（settings.aiName、当前角色名、settings.userName、周惟惟）按读音纠回，2 字只纠叠字（维维→惟惟），避免误改「不起眼/其实」；设置 → 🎙 他的语音消息 下新增「通话纠错词」框（localStorage gqy-call-fix，一行一个名字或「错=对」，不进备份）。
+- 像打电话：streamChatOnce 里 callTurn（通话中 + 主聊天，非剧场/小手机）→ 本轮背景 callPhoneTurnNote（只写说出口的话、口语 1–3 句 ≤60 字、不写动作旁白心理引号括号表情、不分段）；callCapTokens：思考关 400、思考开 1500（防 1.0.131 正文被想空），Anthropic 开思考不动。出声前 callSentenceSpeakable 再剥：括号/星号动作、方括号指令、有引号只留引号里、他/她/角色名开头且没「我」的句子丢掉。聊天记录照存原文。
+- 流式：onDelta 同时喂 window.__callOnDelta → callStreamSafeText（去成对标签、没收完的标签/方括号/代码块截断）→ callTakeSentences（句末标点/换行/引号收口断句，引号里的句号不断）→ 第一句立刻合成，之后合成下一批和播放当前并行（最多 120 字一批）。每批算一次通话轮次（Worker CALL_DAILY_LIMIT 200/天）。
+- 回归 scripts/call-voice-175-regression.mjs（24 项）；voice-call-171 不变通过。**未真机验证**。
 
 ## 1.0.174（2026-12-31）修 iOS 前台流式回复白屏（sw v575）
 - 她：iPhone 主屏 App 前台等他回复时白屏重开，提示「上次异常退出 · 等待/接收回复 · 聊天 · 186 条」。推断（未真机确认）是内存峰值：流式每帧整条重算 bubbleHtml + 每帧两次滚动/强制排版，同时 saveConversations 整份写 IndexedDB、schedulePush 序列化整份对话上云，叠在一起把 WebKit 顶爆。
