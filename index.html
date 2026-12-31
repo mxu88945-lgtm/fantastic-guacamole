@@ -1299,6 +1299,14 @@
   .msg.user .bubble { width: fit-content; max-width: 100%; }
   .msg.assistant .body { align-items: flex-start; }
   .msg.assistant .bubble { width: fit-content; max-width: 100%; }
+  /* 1.0.169 他的语音条 */
+  .voice-bar { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 12px 7px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface, rgba(127,127,127,.08)); color: inherit; cursor: pointer; font: inherit; max-width: 100%; }
+  .voice-bar .voice-play { font-size: 11px; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .voice-bar .voice-wave { display: inline-flex; align-items: center; gap: 2px; height: 18px; }
+  .voice-bar .voice-wave i { width: 3px; border-radius: 2px; background: currentColor; opacity: .45; display: block; }
+  .voice-bar.playing .voice-wave i { opacity: .95; animation: voicePulse 0.9s ease-in-out infinite alternate; }
+  .voice-bar .voice-dur { font-size: 12px; opacity: .75; flex-shrink: 0; }
+  @keyframes voicePulse { from { transform: scaleY(.55); } to { transform: scaleY(1.15); } }
   .bubble {
     background: color-mix(in srgb, var(--assistant-bubble) var(--bubble-pct, 100%), transparent);
     border: 1px solid var(--border);
@@ -4495,6 +4503,12 @@
               <div style="font-size:13px;font-weight:600;">⏰ 叫醒你（Bark 强提醒）<span class="hint" style="display:block;font-weight:400;margin-top:4px;">跟他说“明早7点叫我”，到点手机静音也会连响；你回他一句就停。要先填好上面的服务地址和密钥，并在 Bark 里允许「重要警告」。</span></div>
               <input id="bark-key" type="password" placeholder="Bark 密钥（App 首页链接里 api.day.app/ 后面那串，只存本机）" autocomplete="off" onchange="barkSaveKey()" />
               <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="barkTest()">响一下试试</button><small class="hint" id="bark-status">未设置</small></div>
+            </div>
+            <div style="display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--border);">
+              <div style="font-size:13px;font-weight:600;">🎙 他的语音消息<span class="hint" style="display:block;font-weight:400;margin-top:4px;">他主动找你、到点定的事、等不到你追一句时，除了文字还会发一条语音条，用裴屿的声线（借他的）。填好硅基流动密钥（只存本机，同步到你自己的 role-wake 服务到点合成，不进备份），再点「用裴屿声线」建音色；没建成功会先用预置男声。推送通知还是文字，点开 App 就能听语音条。</span></div>
+              <input id="sf-key" type="password" placeholder="硅基流动密钥（sk-…，只存本机）" autocomplete="off" onchange="voiceSaveKey()" />
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><select id="voice-mode" onchange="voiceSaveMode()" style="width:auto;flex-shrink:0;"><option value="proactive">只主动消息带语音</option><option value="always">每条回复都带</option><option value="off">关</option></select><small class="hint" id="voice-status">还没填硅基流动密钥</small></div>
+              <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="voiceCreate()">用裴屿声线</button><button type="button" class="mini-btn" onclick="voiceTest()">试听一句</button></div>
             </div>
             <div style="display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--border);">
               <div style="font-size:13px;font-weight:600;">📌 他给自己定的事<span class="hint" style="display:block;font-weight:400;margin-top:4px;">他能给自己定时间，到点自己醒来找你——比如今晚陪你倒数、每天早上提醒你喝姜茶。跟他说一声让他定就行；下面是他已经定好的，你能删。用上面同一个服务地址和密钥，不用另外填。</span></div>
@@ -9148,6 +9162,7 @@ function renderMessages() {
     el.dataset.idx = i;
     if (m.id) el.dataset.mid = m.id;
     if (Array.isArray(m.reactions) && m.reactions.length && !isRoleplayConversation() && typeof renderMsgReactions === "function") renderMsgReactions(el, m);   // 1.0.147 表情回应徽章
+    if (m.role === "assistant" && m.voice && !isRoleplayConversation() && typeof voiceBarEl === "function") (el.querySelector(".body") || el).appendChild(voiceBarEl(m));   // 1.0.169 语音条
     if (m.watchTogether) el.classList.add(m.watchTogether.kind === "summary" ? "watch-together-summary" : m.watchTogether.kind === "chat" ? "watch-together-chat" : "watch-together-record");   // 1.0.73 一起看（1.0.74 暂停聊的那句是普通消息，只加小标记样式）
     if (rpLookSig) el.dataset.rpSig = roleplayRenderSignature(rpLookSig, m);
     if (m._summary && el.querySelector(".bubble")) {
@@ -27228,6 +27243,7 @@ function companionRenderSwitches() {
   if ($("companion-followup")) $("companion-followup").checked = sw.followup;
   if ($("companion-weekly")) $("companion-weekly").checked = sw.weekly;
   if ($("companion-anniv")) $("companion-anniv").checked = sw.anniv;
+  if (typeof voiceRenderStatus === "function") voiceRenderStatus();
   annivRenderList();
 }
 function companionSaveSwitches() {
@@ -27235,6 +27251,158 @@ function companionSaveSwitches() {
   localStorage.setItem("gqy-companion-weekly", $("companion-weekly")?.checked ? "1" : "0");
   localStorage.setItem("gqy-companion-anniv", $("companion-anniv")?.checked ? "1" : "0");
   if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+}
+// 1.0.169 他的语音消息（硅基流动 CosyVoice2）：密钥/音色/档位只存本机 localStorage，不进备份/云同步；
+// 同步给她自己的 role-wake 到点合成（关档同步空 key 清掉）。合成全经 Worker 转发（避开浏览器直连 CORS）。
+// 音频本机存 IndexedDB voice:<msgId>，消息上只留标记，历史能重播；云端音频随 inbox 下发后即删。
+const VOICE_REF_TEXT = "惟惟，听好了，这个声线借给顾小狗用可以，但你听见它的时候，心里得清楚原版是谁。今晚跨年，我陪你倒数，零点第一个跟你说新年快乐的人，是我。";
+function sfKey() { return (localStorage.getItem("gqy-sf-key") || "").trim(); }
+function voiceMode() { const v = localStorage.getItem("gqy-voice-mode"); return ["proactive", "always", "off"].includes(v) ? v : "proactive"; }
+function voiceUri() { return (localStorage.getItem("gqy-voice-uri") || "").trim(); }
+function voiceSyncPayload() { const mode = voiceMode(); return { mode, key: mode === "off" ? "" : sfKey(), uri: voiceUri() }; }
+function voiceRenderStatus() {
+  if ($("sf-key")) $("sf-key").value = sfKey();
+  if ($("voice-mode")) $("voice-mode").value = voiceMode();
+  const el = $("voice-status"); if (!el) return;
+  const cfg = roleWakeConfig();
+  el.textContent = voiceMode() === "off" ? "已关，他只发文字"
+    : !sfKey() ? "还没填硅基流动密钥"
+    : (!cfg.url || !cfg.key) ? "还差上面的服务地址和密钥"
+    : voiceUri() ? "裴屿声线已建好"
+    : "已就绪（还没建声线，先用预置男声，点下面建）";
+}
+function voiceSaveKey() {
+  localStorage.setItem("gqy-sf-key", ($("sf-key")?.value || "").trim());
+  voiceRenderStatus();
+  if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+}
+function voiceSaveMode() {
+  localStorage.setItem("gqy-voice-mode", $("voice-mode")?.value || "proactive");
+  voiceRenderStatus();
+  showToast(voiceMode() === "off" ? "语音关了，他只发文字" : voiceMode() === "always" ? "每条回复都带语音" : "只主动消息带语音", 3000);
+  if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+}
+async function voicePost(path, data) {
+  const cfg = roleWakeConfig();
+  const res = await fetch(cfg.url + path, { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify(data) });
+  let body = {}; try { body = await res.json(); } catch (_) {}
+  if (!res.ok && body.ok === undefined) throw new Error("HTTP " + res.status);
+  return body;
+}
+function voiceRoleId() { return roleWakeRoleId(latestRoleConversation()); }
+const VOICE_REASON_TEXT = {
+  realname: "硅基流动账号还没实名认证，克隆音色用不了——先用预置男声 alex，实名后回来再点一次「用裴屿声线」",
+  auth: "硅基流动密钥不对，检查一下再试——先用预置男声 alex",
+  quota: "硅基流动额度/余额不足——先用预置男声 alex",
+  timeout: "连硅基流动超时——先用预置男声 alex，稍后再点一次",
+  network: "连不上硅基流动——先用预置男声 alex，稍后再点一次",
+  "no-key": "先填硅基流动密钥",
+  "daily-limit": "今天语音条数到上限了（30 条），明天再发",
+};
+async function voiceCreate() {
+  if (!sfKey()) { showToast("先填硅基流动密钥", 3500); return; }
+  const cfg = roleWakeConfig();
+  if (!cfg.url || !cfg.key) { showToast("先填好上面的服务地址和密钥", 3500); return; }
+  showToast("在建裴屿声线…", 3000);
+  try {
+    // 参考音以 base64 文本文件放仓库（push 通道只走 UTF-8），建音色时才拉，不拖慢平时加载
+    const audio = "data:audio/mpeg;base64," + (await (await fetch("voice-ref.b64.txt", { cache: "no-store" })).text()).trim();
+    const body = await voicePost("/voice/create", { roleId: voiceRoleId(), key: sfKey(), audio, text: VOICE_REF_TEXT, customName: "peiyu-voice" });
+    if (body.ok && body.uri) {
+      localStorage.setItem("gqy-voice-uri", body.uri);
+      voiceRenderStatus();
+      showToast("🎙 裴屿声线建好了，他以后用这个声线找你", 5000);
+      if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+    } else {
+      localStorage.removeItem("gqy-voice-uri");
+      voiceRenderStatus();
+      showToast(VOICE_REASON_TEXT[body.reason] || ("建音色没成（" + (body.error || body.reason || "未知") + "）——先用预置男声 alex"), 7000);
+    }
+  } catch (e) { showToast("建音色没成：" + (e.message || e) + "——先用预置男声 alex", 6000); }
+}
+async function voiceTest() {
+  if (voiceMode() === "off") { showToast("先把语音档位打开（只主动消息或每条都带）", 4000); return; }
+  if (!sfKey()) { showToast("先填硅基流动密钥", 3500); return; }
+  try {
+    const body = await voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text: "惟惟，听好了，我来了。", test: true });
+    if (body.ok && body.voice?.b64) {
+      const a = new Audio("data:" + body.voice.mime + ";base64," + body.voice.b64);
+      await a.play();
+      showToast(body.voice.preset ? "这是预置男声 alex，建好裴屿声线后换成他的" : "这是裴屿声线", 4500);
+    } else showToast(VOICE_REASON_TEXT[body.reason] || ("试听没成：" + (body.reason || "未知")), 6000);
+  } catch (e) { showToast("试听没成：" + (e.message || e), 5000); }
+}
+let voicePlayer = null, voicePlayingId = "";
+function voiceFmtDur(sec) { sec = Math.max(1, Math.round(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+async function voiceAttachAudio(conv, msg, voice) {
+  if (!msg || !voice?.b64) return;
+  msg.voice = { dur: 0, chars: voice.chars || 0, preset: !!voice.preset };
+  try { await dbPut("voice:" + msg.id, { b64: voice.b64, mime: voice.mime || "audio/mpeg", ts: Date.now() }); } catch (_) {}
+  saveConversations();
+  if (currentId === conv.id) renderMessages();
+  try {
+    const a = new Audio("data:" + (voice.mime || "audio/mpeg") + ";base64," + voice.b64);
+    a.addEventListener("loadedmetadata", () => {
+      if (isFinite(a.duration) && a.duration > 0) {
+        msg.voice.dur = a.duration; saveConversations();
+        const el = document.querySelector('.voice-bar[data-mid="' + msg.id + '"] .voice-dur');
+        if (el) el.textContent = voiceFmtDur(a.duration);
+      }
+    });
+  } catch (_) {}
+}
+function voiceBarEl(msg) {
+  const bar = document.createElement("button");
+  bar.type = "button";
+  bar.className = "voice-bar" + (voicePlayingId === msg.id ? " playing" : "");
+  bar.dataset.mid = msg.id;
+  bar.setAttribute("aria-label", "播放语音");
+  let bars = "";
+  const seed = String(msg.id || "");
+  for (let i = 0; i < 16; i++) bars += '<i style="height:' + (5 + ((seed.charCodeAt(i % Math.max(1, seed.length)) || 7) * (i + 3)) % 13) + 'px"></i>';
+  bar.innerHTML = '<span class="voice-play">' + (voicePlayingId === msg.id ? "❚❚" : "▶") + '</span><span class="voice-wave">' + bars + '</span><span class="voice-dur">' + voiceFmtDur(msg.voice?.dur) + "</span>";
+  bar.onclick = (e) => { e.stopPropagation(); voiceToggle(msg.id); };
+  return bar;
+}
+function voiceRefreshBars() {
+  document.querySelectorAll(".voice-bar").forEach(bar => {
+    const playing = voicePlayingId && bar.dataset.mid === voicePlayingId;
+    bar.classList.toggle("playing", !!playing);
+    const icon = bar.querySelector(".voice-play");
+    if (icon) icon.textContent = playing ? "❚❚" : "▶";
+  });
+}
+async function voiceToggle(msgId) {
+  if (voicePlayer && voicePlayingId === msgId) { voicePlayer.pause(); voicePlayer = null; voicePlayingId = ""; voiceRefreshBars(); return; }
+  let rec = null;
+  try { rec = await dbGet("voice:" + msgId); } catch (_) {}
+  if (!rec?.b64) { showToast("这条语音不在这台设备上（备份恢复过来的只有文字）", 4500); return; }
+  if (voicePlayer) voicePlayer.pause();
+  voicePlayer = new Audio("data:" + (rec.mime || "audio/mpeg") + ";base64," + rec.b64);
+  voicePlayingId = msgId;
+  voicePlayer.onended = () => { voicePlayer = null; voicePlayingId = ""; voiceRefreshBars(); };
+  voicePlayer.onerror = () => { voicePlayer = null; voicePlayingId = ""; voiceRefreshBars(); showToast("这条语音播不了", 3500); };
+  try { await voicePlayer.play(); } catch (_) { voicePlayer = null; voicePlayingId = ""; }
+  voiceRefreshBars();
+}
+// 主动消息没带语音（推送通道/合成当时失败）时，她打开 App 拉取后补合成一条；失败就纯文字。
+async function voiceSynthForMsg(conv, msg, text) {
+  if (voiceMode() === "off" || !sfKey() || !msg || msg.voice) return;
+  try {
+    const body = await voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text: String(text || msg.content || "") });
+    if (body.ok && body.voice?.b64) await voiceAttachAudio(conv, msg, body.voice);
+  } catch (_) {}
+}
+// 每条都带档：这轮回复（可能分了多条气泡）合成一条语音，挂在最后一条上。
+function voiceMaybeSynthReply(conv) {
+  if (voiceMode() !== "always" || !sfKey() || !conv) return;
+  const msgs = conv.messages || [];
+  const last = msgs[msgs.length - 1];
+  if (!last || last.role !== "assistant" || typeof last.content !== "string" || last.voice || last.voiceTried || last.proactive) return;
+  const parts = [];
+  for (let i = msgs.length - 1; i >= 0 && msgs[i].role === "assistant" && typeof msgs[i].content === "string"; i--) parts.unshift(msgs[i].content);
+  last.voiceTried = true;
+  voiceSynthForMsg(conv, last, parts.join(" "));
 }
 function annivRenderList() {
   const el = $("anniv-list"); if (!el) return;
@@ -27419,7 +27587,7 @@ async function roleWakeSyncAfterChat() {
   try {
     const companion = typeof companionSwitches === "function" ? companionSwitches() : undefined;
     const specialDays = (typeof roleSpecialDays === "function" ? roleSpecialDays() : []).map(d => ({ title: d.title, date: d.date, annual: d.annual !== false, kind: d.kind || "anniversary" }));
-    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}), companion, barkKey: companion?.followup ? barkKey() : "", specialDays }) });
+    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}), companion, barkKey: companion?.followup ? barkKey() : "", specialDays, voice: typeof voiceSyncPayload === "function" ? voiceSyncPayload() : undefined }) });
   } catch (_) {}
 }
 async function roleWakePullInbox() {
@@ -27437,7 +27605,9 @@ async function roleWakePullInbox() {
       const text = stripGateTags(String(item.text || ""));
       if (typeof wakeIsSkipText === "function" && wakeIsSkipText(text)) continue;   // 2026-12-08：他决定这次不发
       const msg = appendProactiveMessage(conv, text, { wakeId: item.id || "", proactiveSource: "role-wake" });
-      if (msg) { if (Number(item.ts) > 0 && Number(item.ts) <= Date.now() + 60000) msg.ts = Number(item.ts); added++; }   // 用他真正发的时间（以前是拉取时刻）
+      if (msg) { if (Number(item.ts) > 0 && Number(item.ts) <= Date.now() + 60000) msg.ts = Number(item.ts); added++;   // 用他真正发的时间（以前是拉取时刻）
+        if (item.voice?.b64 && typeof voiceAttachAudio === "function") voiceAttachAudio(conv, msg, item.voice);
+        else if (typeof voiceSynthForMsg === "function") voiceSynthForMsg(conv, msg, text); }
     }
     if (added) { saveConversations(); if (currentId === conv.id) { messages = conv.messages; renderMessages(); jumpToBottom(); } }
   } catch (_) {}
@@ -27486,7 +27656,7 @@ async function pushPullInbox() {
       const pushText = typeof stripGateTags === "function" ? stripGateTags(String(m.text || "")) : m.text;
       if (typeof wakeIsSkipText === "function" && wakeIsSkipText(pushText)) { done.push(m.id); continue; }
       const msg = appendProactiveMessage(conv, pushText, { wakeId: m.id || "", proactiveSource: "role-wake" });
-      if (msg) { msg.ts = m.ts || msg.ts; done.push(m.id); }
+      if (msg) { msg.ts = m.ts || msg.ts; done.push(m.id); if (typeof voiceSynthForMsg === "function") voiceSynthForMsg(conv, msg, pushText); }
     }
     if (done.length) { saveConversations(); await pushPost("/ack", { ids: done }); }
   } catch (e) { console.warn("push inbox failed", e); }
@@ -28934,7 +29104,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.168";
+const APP_VERSION = "1.0.169";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -31683,6 +31853,10 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (!roleplayGroupRun) void maybeAutoExtractMainChatMemories(replyConv);
   }
   if (replied && typeof scheduleSemanticIndex === "function") scheduleSemanticIndex(SEMANTIC_AFTER_REPLY_DELAY_MS);
+  // 1.0.169 每条都带档：主聊天回复完成顺手合成语音（只主动/关档这里零调用）
+  if (replied && !independent && !replyProject && !backstageMode && !guestTurn && !speaker && !(typeof isPhoneConversation === "function" && isPhoneConversation(replyConv)) && typeof voiceMaybeSynthReply === "function") {
+    try { voiceMaybeSynthReply(replyConv); } catch (_) {}
+  }
   // 1.0.115 他这轮说完了：她中间插的话还没人回，就自动再回一轮（中止/出错不接，排队的话变回普通历史）
   if (replyRun) releaseQueuedReplies(replyRun, replied && !replyAborted);
   return replied;
