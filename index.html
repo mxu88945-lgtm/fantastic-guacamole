@@ -4874,6 +4874,9 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <span class="spacer"></span>
+          <button class="voice-input-btn" id="call-btn" type="button" title="给他打电话" aria-label="给他打电话" onclick="callOpen()">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.08 4.18 2 2 0 0 1 4.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
           <button class="voice-input-btn" id="voice-input-btn" type="button" title="语音输入" aria-label="语音输入">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
           </button>
@@ -27401,6 +27404,7 @@ async function voiceSynthForMsg(conv, msg, text) {
 }
 // 每条都带档：这轮回复（可能分了多条气泡）合成一条语音，挂在最后一条上。
 function voiceMaybeSynthReply(conv) {
+  if (window.__callActive) return; // 通话中他直接开口，不再另合成语音条
   if (voiceMode() !== "always" || !sfKey() || !conv) return;
   const msgs = conv.messages || [];
   const last = msgs[msgs.length - 1];
@@ -27409,6 +27413,331 @@ function voiceMaybeSynthReply(conv) {
   for (let i = msgs.length - 1; i >= 0 && msgs[i].role === "assistant" && typeof msgs[i].content === "string"; i--) parts.unshift(msgs[i].content);
   last.voiceTried = true;
   voiceSynthForMsg(conv, last, parts.join(" "));
+}
+// 1.0.171 语音通话：她说话 → role-wake 转发硅基流动 SenseVoiceSmall 转文字 →
+// 走端口现有 send() 链路（当前窗口模型/渠道/人设/记忆，记录落回聊天）→
+// 回复用已建的裴屿声线 CosyVoice2 念出来 → 自动继续听。像对讲机，每轮等两三秒。
+let callState = null;
+function callCleanForSpeech(text) {
+  return String(text || "")
+    .replace(/\[[^\]\n]{0,80}\]/g, "")
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/[*#`>~]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function callSplitSpeech(text, max) {
+  const s = callCleanForSpeech(text);
+  if (s.length <= max) return s ? [s] : [];
+  const parts = [];
+  let rest = s;
+  while (rest.length > max) {
+    const cut = rest.slice(0, max);
+    let end = Math.max(cut.lastIndexOf("。"), cut.lastIndexOf("！"), cut.lastIndexOf("？"), cut.lastIndexOf("…"), cut.lastIndexOf("；"));
+    if (end < 80) end = max - 1;
+    parts.push(rest.slice(0, end + 1).trim());
+    rest = rest.slice(end + 1).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts.slice(0, 4); // 一轮最多念 4 段（约 1200 字），再长就看字幕
+}
+function callEnsureUI() {
+  if ($("call-overlay")) return;
+  const style = document.createElement("style");
+  style.textContent = `
+  #call-overlay{position:fixed;inset:0;z-index:9999;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 48px) 24px calc(env(safe-area-inset-bottom,0px) + 36px);background:var(--bg);color:var(--text);box-sizing:border-box}
+  #call-overlay.open{display:flex}
+  .call-top{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+  .call-avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;background:var(--bg-soft);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:40px;overflow:hidden}
+  .call-avatar img{width:100%;height:100%;object-fit:cover}
+  .call-avatar.speaking{box-shadow:0 0 0 6px var(--accent-soft)}
+  .call-avatar.listening{box-shadow:0 0 0 6px var(--item-active)}
+  .call-name{font-size:22px;font-weight:600}
+  .call-status{font-size:14px;color:var(--text-dim);min-height:20px}
+  .call-timer{font-size:13px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+  .call-subs{width:100%;max-width:520px;display:flex;flex-direction:column;gap:10px;min-height:96px;justify-content:flex-end}
+  .call-sub{font-size:15px;line-height:1.55;padding:10px 14px;border-radius:16px;max-height:30vh;overflow:auto}
+  .call-sub.her{align-self:flex-end;background:var(--user-bubble);color:var(--text)}
+  .call-sub.him{align-self:flex-start;background:var(--assistant-bubble);color:var(--text)}
+  .call-sub:empty{display:none}
+  .call-hint{font-size:12px;color:var(--text-dim);text-align:center}
+  .call-btns{display:flex;gap:28px;align-items:center}
+  .call-btn{width:60px;height:60px;border-radius:50%;border:1px solid var(--border);background:var(--bg-panel);color:var(--text);font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+  .call-btn svg{width:24px;height:24px}
+  .call-btn.hangup{background:#d84b4b;border-color:#d84b4b;color:#fff;width:68px;height:68px}
+  .call-btn.on{background:var(--accent-soft)}
+  .call-btn:disabled{opacity:.4}`;
+  document.head.appendChild(style);
+  const el = document.createElement("div");
+  el.id = "call-overlay";
+  el.innerHTML = `
+    <div class="call-top">
+      <div class="call-avatar" id="call-avatar"></div>
+      <div class="call-name" id="call-name"></div>
+      <div class="call-status" id="call-status">接通中…</div>
+      <div class="call-timer" id="call-timer">00:00</div>
+    </div>
+    <div class="call-subs">
+      <div class="call-sub her" id="call-sub-her"></div>
+      <div class="call-sub him" id="call-sub-him"></div>
+    </div>
+    <div>
+      <div class="call-btns">
+        <button type="button" class="call-btn" id="call-mute" aria-label="静音">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg><span>静音</span>
+        </button>
+        <button type="button" class="call-btn" id="call-action" aria-label="说完了">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span id="call-action-label">说完了</span>
+        </button>
+        <button type="button" class="call-btn hangup" id="call-hangup" aria-label="挂断">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15c-3.3 0-6.4-1-9-2.7-.6-.4-.8-1.2-.5-1.9l1.6-3.2c.3-.6 1-1 1.7-.8 1.4.4 2.7 1.1 3.8 2 .5.4.6 1.1.3 1.6l-.7 1.1c1 .7 2.1 1.1 3.3 1.1s2.3-.4 3.3-1.1l-.7-1.1c-.3-.5-.2-1.2.3-1.6 1.1-.9 2.4-1.6 3.8-2 .7-.2 1.4.2 1.7.8l1.6 3.2c.3.7.1 1.5-.5 1.9C18.4 14 15.3 15 12 15z" transform="rotate(135 12 12)"/></svg><span>挂断</span>
+        </button>
+      </div>
+      <p class="call-hint" style="margin-top:16px">像对讲机一样一来一回，每轮要等两三秒；说完停一下他就接话，也可以点「说完了」</p>
+    </div>`;
+  document.body.appendChild(el);
+  $("call-hangup").onclick = () => callEnd(true);
+  $("call-mute").onclick = () => callToggleMute();
+  $("call-action").onclick = () => callAction();
+}
+function callSetStatus(t) { if ($("call-status")) $("call-status").textContent = t; }
+function callSetPhase(phase, status) {
+  if (!callState) return;
+  callState.phase = phase;
+  const av = $("call-avatar");
+  if (av) { av.classList.toggle("speaking", phase === "speaking"); av.classList.toggle("listening", phase === "listening"); }
+  const label = $("call-action-label");
+  if (label) label.textContent = phase === "speaking" ? "打断他" : "说完了";
+  const act = $("call-action");
+  if (act) act.disabled = !(phase === "listening" || phase === "speaking");
+  if (status) callSetStatus(status);
+}
+async function callOpen() {
+  if (callState?.active) return;
+  if (typeof isRoleplayConversation === "function" && isRoleplayConversation()) { showToast("剧场里不能打电话，回主聊天再打", 4000); return; }
+  if (settings.silentMode) { showToast("旁白模式开着他不会回话，先关掉再打", 4500); return; }
+  if (voiceMode() === "off" || !sfKey()) { showToast("先去 设置 → 陪伴小功能 → 他的语音消息，打开档位并填好硅基流动密钥", 5500); return; }
+  const cfg = roleWakeConfig();
+  if (!cfg.url || !cfg.key) { showToast("先去 设置 → 陪伴小功能 填好服务地址和密钥", 5000); return; }
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { showToast("这个浏览器不能录音，请用最新版 Safari 打开", 5000); return; }
+  callEnsureUI();
+  const name = settings.aiName || activeRole()?.name || "他";
+  $("call-name").textContent = name;
+  const av = $("call-avatar");
+  av.innerHTML = settings.aiAvatar ? '<img alt="" src="' + escapeHtml(settings.aiAvatar) + '">' : escapeHtml(name.slice(0, 1));
+  $("call-sub-her").textContent = ""; $("call-sub-him").textContent = "";
+  $("call-timer").textContent = "00:00";
+  $("call-mute").classList.remove("on");
+  $("call-overlay").classList.add("open");
+  callState = { active: true, phase: "connecting", muted: false, stream: null, recorder: null, chunks: [], audio: null, gen: 0, startedAt: Date.now(), heard: false, interrupt: false };
+  window.__callActive = true;
+  callSetPhase("connecting", "接通中…");
+  callState.timerInt = setInterval(() => {
+    if (!callState?.active) return;
+    const sec = Math.floor((Date.now() - callState.startedAt) / 1000);
+    $("call-timer").textContent = String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
+  }, 500);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (e) {
+    callSetPhase("error", "麦克风没打开");
+    $("call-sub-him").textContent = "他听不见你：请到 iPhone 设置 → Safari（或这个 App）→ 麦克风，允许访问后重新打进来。";
+    return;
+  }
+  if (!callState?.active) { stream.getTracks().forEach(t => t.stop()); return; }
+  callState.stream = stream;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      callState.audioCtx = new AC();
+      const src = callState.audioCtx.createMediaStreamSource(stream);
+      callState.analyser = callState.audioCtx.createAnalyser();
+      callState.analyser.fftSize = 1024;
+      src.connect(callState.analyser);
+    }
+  } catch (_) {}
+  callListen();
+}
+function callListen() {
+  const cs = callState;
+  if (!cs?.active || cs.muted) return;
+  cs.gen += 1;
+  const gen = cs.gen;
+  cs.chunks = []; cs.heard = false; cs.interrupt = false;
+  const mimeType = typeof preferredVoiceMimeType === "function" ? preferredVoiceMimeType() : "";
+  let recorder;
+  try { recorder = mimeType ? new MediaRecorder(cs.stream, { mimeType }) : new MediaRecorder(cs.stream); }
+  catch (e) { callSetPhase("error", "录音开不起来，挂断重打试试"); return; }
+  cs.recorder = recorder;
+  recorder.ondataavailable = (e) => { if (e.data?.size) cs.chunks.push(e.data); };
+  recorder.onstop = () => { if (cs.active && gen === cs.gen && !cs.discard) callProcess(recorder); };
+  try { recorder.start(250); } catch (_) { callSetPhase("error", "录音开不起来，挂断重打试试"); return; }
+  callSetPhase("listening", "正在听你说…");
+  const startedAt = Date.now();
+  let lastLoudAt = 0;
+  const buf = new Uint8Array(512);
+  cs.vadInt = setInterval(() => {
+    if (!cs.active || gen !== cs.gen || cs.phase !== "listening") { clearInterval(cs.vadInt); return; }
+    const now = Date.now();
+    if (cs.analyser) {
+      cs.analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / buf.length);
+      if (rms > 0.045) { cs.heard = true; lastLoudAt = now; }
+    }
+    if (cs.heard && lastLoudAt && now - lastLoudAt > 1400 && now - startedAt > 900) { callStopRecording(); return; }
+    if (now - startedAt > 30000) {
+      if (cs.heard) callStopRecording();
+      else { cs.discard = true; try { recorder.stop(); } catch (_) {} cs.discard = false; if (cs.active && !cs.muted) callListen(); }
+    }
+  }, 120);
+}
+function callStopRecording() {
+  const cs = callState;
+  if (!cs?.recorder || cs.recorder.state === "inactive") return;
+  clearInterval(cs.vadInt);
+  callSetPhase("thinking", "他想着呢…");
+  try { cs.recorder.stop(); } catch (_) { if (cs.active) callListen(); }
+}
+function callAction() {
+  const cs = callState;
+  if (!cs?.active) return;
+  if (cs.phase === "speaking") { // 打断他，转听她说
+    cs.interrupt = true;
+    if (cs.audio) { try { cs.audio.pause(); } catch (_) {} cs.audio = null; }
+    if (cs.playResolve) { const r = cs.playResolve; cs.playResolve = null; r(); }
+    return;
+  }
+  if (cs.phase === "listening") {
+    if (!cs.heard && !cs.chunks.length) { showToast("先说话，再点说完了", 2500); return; }
+    cs.heard = true;
+    callStopRecording();
+  }
+}
+function callToggleMute() {
+  const cs = callState;
+  if (!cs?.active) return;
+  cs.muted = !cs.muted;
+  $("call-mute").classList.toggle("on", cs.muted);
+  $("call-mute").querySelector("span").textContent = cs.muted ? "取消静音" : "静音";
+  if (cs.muted) {
+    if (cs.phase === "listening" && cs.recorder && cs.recorder.state !== "inactive") {
+      cs.discard = true; clearInterval(cs.vadInt);
+      try { cs.recorder.stop(); } catch (_) {}
+      cs.discard = false;
+    }
+    if (cs.phase === "listening") callSetPhase("paused", "静音中，他听不见");
+  } else if (cs.phase === "paused") {
+    callListen();
+  }
+}
+function callBlobToDataUri(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+async function callProcess(recorder) {
+  const cs = callState;
+  if (!cs?.active) return;
+  const gen = cs.gen;
+  const blob = new Blob(cs.chunks, { type: recorder.mimeType || "audio/mp4" });
+  cs.chunks = [];
+  if (blob.size < 1200) { if (!cs.muted) callListen(); return; }
+  callSetPhase("thinking", "他想着呢…");
+  let text = "";
+  try {
+    const audio = await callBlobToDataUri(blob);
+    const body = await voicePost("/voice/asr", { roleId: voiceRoleId(), key: sfKey(), audio });
+    if (!cs.active || gen !== cs.gen) return;
+    if (!body.ok || !body.text) {
+      if (body.reason === "empty" || body.reason === "too-short") { if (!cs.muted) callListen(); return; }
+      const fatal = ["auth", "quota", "no-key", "off", "call-daily-limit"].includes(body.reason);
+      $("call-sub-him").textContent = (VOICE_REASON_TEXT[body.reason] || ("没听清（" + (body.reason || "未知") + "）")) + voiceErrDetail(body);
+      callSetPhase(fatal ? "error" : "thinking", fatal ? "这通打不下去了，挂断看看吧" : "没听清，再说一次");
+      if (!fatal) setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, 1200);
+      return;
+    }
+    text = body.text.trim();
+  } catch (e) {
+    if (!cs.active || gen !== cs.gen) return;
+    $("call-sub-him").textContent = "识别没成：" + (e.message || e) + "，再说一次试试。";
+    callSetPhase("thinking", "没听清，再说一次");
+    setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, 1200);
+    return;
+  }
+  $("call-sub-her").textContent = text;
+  $("call-sub-him").textContent = "";
+  // 走现有发送链路：人设/记忆/当前窗口渠道都照旧，记录落回聊天
+  const input = $("input");
+  const draft = input.value;
+  const before = messages.length;
+  input.value = text;
+  try { await send(); } catch (e) { console.warn("[call] send failed", e); }
+  if (!input.value && draft) { input.value = draft; if (typeof autoResize === "function") autoResize(); }
+  if (!cs.active || gen !== cs.gen) return;
+  const replyParts = messages.slice(before)
+    .filter(m => m && m.role === "assistant" && typeof m.content === "string")
+    .map(m => m.content);
+  const reply = replyParts.join(" ").trim();
+  if (!reply) {
+    $("call-sub-him").textContent = "他没回上话（可能渠道或模型出问题），再说一次，或者挂断去聊天里看。";
+    callSetPhase("thinking", "他没回上话");
+    setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, 1500);
+    return;
+  }
+  const spoken = callCleanForSpeech(reply);
+  $("call-sub-him").textContent = spoken || reply;
+  await callSpeak(reply, gen);
+  if (cs.active && gen === cs.gen && !cs.muted) callListen();
+  else if (cs.active && cs.muted) callSetPhase("paused", "静音中，他听不见");
+}
+async function callSpeak(reply, gen) {
+  const cs = callState;
+  const chunks = callSplitSpeech(reply, 300);
+  if (!chunks.length) return;
+  callSetPhase("speaking", "他说话中…（点「打断他」可以插话）");
+  for (const chunk of chunks) {
+    if (!cs.active || gen !== cs.gen || cs.interrupt) return;
+    let body;
+    try {
+      body = await voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text: chunk, call: true, maxChars: 300 });
+    } catch (e) { body = null; }
+    if (!cs.active || gen !== cs.gen || cs.interrupt) return;
+    if (!body?.ok || !body.voice?.b64) {
+      callSetStatus("语音没合成出来，看字幕吧" + (body ? voiceErrDetail(body) : ""));
+      await new Promise(r => setTimeout(r, 1800));
+      return;
+    }
+    await new Promise((resolve) => {
+      const a = new Audio("data:" + body.voice.mime + ";base64," + body.voice.b64);
+      cs.audio = a; cs.playResolve = resolve;
+      a.onended = () => { if (cs.playResolve === resolve) cs.playResolve = null; resolve(); };
+      a.onerror = () => { if (cs.playResolve === resolve) cs.playResolve = null; resolve(); };
+      a.play().catch(() => resolve());
+    });
+    cs.audio = null;
+  }
+}
+function callEnd(announce) {
+  const cs = callState;
+  if (!cs) return;
+  cs.active = false; cs.gen += 1;
+  window.__callActive = false;
+  clearInterval(cs.timerInt); clearInterval(cs.vadInt);
+  if (cs.audio) { try { cs.audio.pause(); } catch (_) {} }
+  if (cs.playResolve) { const r = cs.playResolve; cs.playResolve = null; r(); }
+  if (cs.recorder && cs.recorder.state !== "inactive") { cs.discard = true; try { cs.recorder.stop(); } catch (_) {} }
+  if (cs.stream) cs.stream.getTracks().forEach(t => t.stop());
+  if (cs.audioCtx) { try { cs.audioCtx.close(); } catch (_) {} }
+  callState = null;
+  $("call-overlay")?.classList.remove("open");
+  if (typeof renderMessages === "function") renderMessages();
+  if (announce) showToast("通话结束，刚才聊的都在聊天记录里", 3500);
 }
 function annivRenderList() {
   const el = $("anniv-list"); if (!el) return;
@@ -29110,7 +29439,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.170";
+const APP_VERSION = "1.0.171";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
