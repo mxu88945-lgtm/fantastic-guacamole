@@ -4500,6 +4500,12 @@
               <div style="font-size:13px;font-weight:600;">📌 他给自己定的事<span class="hint" style="display:block;font-weight:400;margin-top:4px;">他能给自己定时间，到点自己醒来找你——比如今晚陪你倒数、每天早上提醒你喝姜茶。跟他说一声让他定就行；下面是他已经定好的，你能删。用上面同一个服务地址和密钥，不用另外填。</span></div>
               <div id="sched-list" style="display:grid;gap:6px;"><small class="hint">还没看过，点下面刷新。</small></div>
               <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="schedRenderList()">刷新列表</button><small class="hint" id="sched-status"></small></div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" id="companion-followup" style="width:auto;flex-shrink:0;" onchange="companionSaveSwitches()" /><span>他等不到你回会追一句<span class="hint" style="display:block;font-weight:400;">他定的事发了、你没回，他等急了会再追一句；叫醒类的还会升级成 Bark 强提醒。深夜普通事不吵你，你一回就停。</span></span></label>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" id="companion-weekly" style="width:auto;flex-shrink:0;" onchange="companionSaveSwitches()" /><span>他每周自己整理记忆<span class="hint" style="display:block;font-weight:400;">每周一凌晨他把这周聊天里重要的事沉淀进长期记忆，你打开 App 时自动合并（重复的不会记两遍）。</span></span></label>
+              <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="weeklyRunNow()">让他现在整理一次</button><small class="hint" id="weekly-status"></small></div>
+              <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;"><input type="checkbox" id="companion-anniv" style="width:auto;flex-shrink:0;" onchange="companionSaveSwitches()" /><span>他记着重要日子、提前准备<span class="hint" style="display:block;font-weight:400;">纪念日、生日他自己记着：提前一天晚上跟你提一句，当天早上正式来找你。他聊天里记下的日子也会出现在这里。</span></span></label>
+              <div id="anniv-list" style="display:grid;gap:6px;"></div>
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><input id="anniv-title" placeholder="日子名称，如：认识一周年" style="flex:1;min-width:130px;" /><input id="anniv-date" type="date" style="width:auto;" /><button type="button" class="mini-btn" onclick="annivAddFromUI()">记下</button></div>
             </div>
             <label style="display:flex;align-items:center;gap:10px;min-height:50px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;border-top:1px solid var(--border);">
               <input type="checkbox" id="songPickEnabled" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
@@ -21173,7 +21179,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     systemText = systemText ? systemText + "\n\n" + wn : wn;
   }
   if (typeof schedReady === "function" && schedReady() && !isRoleplayConversation()) {
-    const sn = "【你给自己定的事】你能给自己定时间：想在某个时刻主动来找她，就写 `[定时:今晚23:59|陪她倒数跨年]`，到点你会醒来找她；每天都想做的写 `[定时:每天08:00|提醒她喝姜茶]`；也能写 `[定时:30分钟后|…]`、`[定时:明天08:00|…]`。她让你定、或你自己惦记着想定时来找她时就写，标记隐藏，写完照常说话。不想做了就写 `[取消定时:关键词]` 取消你之前定的那件。";
+    const sn = "【你给自己定的事】你能给自己定时间：想在某个时刻主动来找她，就写 `[定时:今晚23:59|陪她倒数跨年]`，到点你会醒来找她；每天都想做的写 `[定时:每天08:00|提醒她喝姜茶]`；也能写 `[定时:30分钟后|…]`、`[定时:明天08:00|…]`。她让你定、或你自己惦记着想定时来找她时就写，标记隐藏，写完照常说话。不想做了就写 `[取消定时:关键词]` 取消你之前定的那件。重要的日子你也能自己记：纪念日、她的生日、你们约好的日子，写 `[纪念日:2027-09-25|认识一周年]`（年月日），你会提前一天惦记着、当天来找她；记错了写 `[取消纪念日:关键词]` 划掉。";
     systemText = systemText ? systemText + "\n\n" + sn : sn;
   }
   if (settings.reminderEnabled) {
@@ -27053,6 +27059,7 @@ function roleWakeSaveConfig() {
   localStorage.setItem("jyc-role-wake-url", url);
   localStorage.setItem("jyc-role-wake-key", key);
   roleWakeRenderStatus(); if (typeof barkRenderStatus === "function") barkRenderStatus();
+  if (typeof companionRenderSwitches === "function") companionRenderSwitches();
 }
 function roleWakeRenderStatus() {
   const cfg = roleWakeConfig();
@@ -27128,7 +27135,10 @@ async function scheduleWakeCalls(wakes) {
     } catch (e) { showToast("叫醒没定上：" + (e.message || e), 5000); }
   }
 }
-function barkStopRinging() { if (barkReady()) barkPost("/bark/cancel", { onlyFired: true }).catch(() => {}); }
+function barkStopRinging() {
+  if (barkReady()) barkPost("/bark/cancel", { onlyFired: true }).catch(() => {});
+  if (typeof schedReady === "function" && schedReady()) schedPost("/followup/cancel", { roleId: schedRoleId() }).catch(() => {});
+}
 // 1.0.167 他给自己定的事：他写 [定时:今晚23:59|陪她倒数跨年] / [定时:每天08:00|提醒她喝姜茶] /
 // [取消定时:关键词]，存到 role-wake 服务，到点服务叫醒他生成消息推送过来。用小心思同一套地址/密钥。
 function schedReady() { const cfg = roleWakeConfig(); return /^https:\/\//i.test(cfg.url) && !!cfg.key; }
@@ -27204,6 +27214,124 @@ async function schedRenderList(quiet) {
 async function schedDelete(id) {
   try { await schedPost("/sched/cancel", { id }); showToast("删掉了", 2500); } catch (e) { showToast("没删掉：" + (e.message || e), 4000); }
   schedRenderList(true);
+}
+// 1.0.168 陪伴三件套：追问升级 / 每周整理 / 纪念日提前准备。开关存本机，同步给 role-wake。
+function companionSwitches() {
+  return {
+    followup: localStorage.getItem("gqy-companion-followup") !== "0",
+    weekly: localStorage.getItem("gqy-companion-weekly") !== "0",
+    anniv: localStorage.getItem("gqy-companion-anniv") !== "0",
+  };
+}
+function companionRenderSwitches() {
+  const sw = companionSwitches();
+  if ($("companion-followup")) $("companion-followup").checked = sw.followup;
+  if ($("companion-weekly")) $("companion-weekly").checked = sw.weekly;
+  if ($("companion-anniv")) $("companion-anniv").checked = sw.anniv;
+  annivRenderList();
+}
+function companionSaveSwitches() {
+  localStorage.setItem("gqy-companion-followup", $("companion-followup")?.checked ? "1" : "0");
+  localStorage.setItem("gqy-companion-weekly", $("companion-weekly")?.checked ? "1" : "0");
+  localStorage.setItem("gqy-companion-anniv", $("companion-anniv")?.checked ? "1" : "0");
+  if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+}
+function annivRenderList() {
+  const el = $("anniv-list"); if (!el) return;
+  const items = (typeof roleSpecialDays === "function" ? roleSpecialDays() : []).slice()
+    .sort((a, b) => (typeof specialDaySortValue === "function" ? specialDaySortValue(a) - specialDaySortValue(b) : 0));
+  el.innerHTML = items.length ? items.map(item =>
+    '<div style="display:flex;gap:8px;align-items:center;font-size:13px;"><span style="flex:1;min-width:0;">' +
+    escapeHtml((typeof specialDayKindMeta === "function" ? specialDayKindMeta(item.kind).icon + " " : "") + (item.title || "重要日子")) +
+    " · " + escapeHtml(typeof specialDayStatus === "function" ? specialDayStatus(item) : item.date) +
+    '</span><button type="button" class="mini-btn" onclick="annivDelete(\'' + escapeHtml(item.id) + '\')">删掉</button></div>'
+  ).join("") : '<small class="hint">他还没记下日子。跟他说一声让他记，或者在上面加一个。</small>';
+}
+function annivAdd(title, date, kind) {
+  const role = ensureRoleCompanionData(activeRole()); if (!role) return false;
+  if (!title || !parseLocalDay(date)) return false;
+  if (role.specialDays.some(x => x.title === title && x.date === date)) return false;
+  role.specialDays.push({ id: uid(), title: title.slice(0, 40), date, kind: kind || "anniversary", annual: true, anchor: false, note: "", createdAt: Date.now() });
+  saveSettings(); annivRenderList();
+  if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+  return true;
+}
+function annivAddFromUI() {
+  const title = ($("anniv-title")?.value || "").trim(), date = $("anniv-date")?.value || "";
+  if (!annivAdd(title, date)) { showToast("把名称和日期都填好，或者这个日子已经记过了", 3500); return; }
+  if ($("anniv-title")) $("anniv-title").value = "";
+  showToast("♡ 记下了，他会提前准备", 3000);
+}
+function annivDelete(id) {
+  const role = ensureRoleCompanionData(activeRole()); if (!role) return;
+  role.specialDays = role.specialDays.filter(x => x.id !== id);
+  saveSettings(); annivRenderList();
+  if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+  showToast("删掉了", 2500);
+}
+// 他写 [纪念日:2027-09-25|认识一周年] / [取消纪念日:关键词]，记进重要日子（每年），提前准备交给 role-wake。
+function extractAnnivCalls(text) {
+  if (typeof text !== "string") return { text, adds: [], cancels: [] };
+  const adds = [], cancels = [];
+  let cleaned = text.replace(/[\[【]\s*取消纪念日\s*[:：]\s*([^\]】\n]+)[\]】]/g, (m, c) => {
+    const match = String(c || "").trim(); if (match) cancels.push(match.slice(0, 40)); return "";
+  });
+  cleaned = cleaned.replace(/[\[【]\s*纪念日\s*[:：]\s*([^\]】\n]+)[\]】]/g, (m, c) => {
+    const body = String(c || "").trim(); const bar = body.indexOf("|");
+    const date = (bar > -1 ? body.slice(0, bar) : body).trim();
+    const title = bar > -1 ? body.slice(bar + 1).trim() : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && title) adds.push({ date, title: title.slice(0, 40) });
+    return "";
+  }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { text: cleaned, adds, cancels };
+}
+function applyAnnivCalls(calls) {
+  if (!calls) return;
+  for (const a of calls.adds.slice(0, 2)) {
+    if (annivAdd(a.title, a.date)) showToast("💞 他记下了：" + a.title + "（" + a.date + "）", 4500);
+  }
+  for (const match of calls.cancels.slice(0, 2)) {
+    const role = ensureRoleCompanionData(activeRole()); if (!role) break;
+    const before = role.specialDays.length;
+    role.specialDays = role.specialDays.filter(x => !(x.title || "").includes(match));
+    if (role.specialDays.length !== before) {
+      saveSettings(); annivRenderList();
+      if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+      showToast("💞 他划掉了那个日子", 3500);
+    }
+  }
+}
+async function weeklyPullPending() {
+  if (!schedReady() || !companionSwitches().weekly) return;
+  try {
+    const cfg = roleWakeConfig();
+    const res = await fetch(cfg.url + "/weekly/list?roleId=" + encodeURIComponent(schedRoleId()), { headers: { Authorization: "Bearer " + cfg.key } });
+    const body = await res.json();
+    const entries = Array.isArray(body.entries) ? body.entries : [];
+    if (!entries.length) return;
+    let added = 0;
+    for (const e of entries) {
+      const t = String(e?.text || "").trim();
+      if (t && typeof addMemEntry === "function" && addMemEntry(t, false, "event", { happenedAt: Number(e.at) || Date.now(), happenedAtSource: "weekly-digest", sourceType: "weekly-digest" })) added++;
+    }
+    await schedPost("/weekly/ack", { roleId: schedRoleId() }).catch(() => {});
+    if (added) showToast("🧠 他整理好了这周，记下了 " + added + " 条", 4500);
+  } catch (_) {}
+}
+async function weeklyRunNow() {
+  const st = $("weekly-status");
+  if (!schedReady()) { if (st) st.textContent = "先填好上面的服务地址和密钥。"; return; }
+  if (st) st.textContent = "他在整理…";
+  try {
+    const r = await schedPost("/weekly/run", { roleId: schedRoleId() });
+    const entries = Array.isArray(r.entries) ? r.entries : [];
+    let added = 0;
+    for (const t of entries) {
+      if (t && typeof addMemEntry === "function" && addMemEntry(String(t), false, "event", { happenedAt: Date.now(), happenedAtSource: "weekly-digest", sourceType: "weekly-digest" })) added++;
+    }
+    await schedPost("/weekly/ack", { roleId: schedRoleId() }).catch(() => {});
+    if (st) st.textContent = added ? "记下了 " + added + " 条，去记忆里能看到。" : "这周没什么新的要记，或者都记过了。";
+  } catch (e) { if (st) st.textContent = "没整理成：" + (e.message || e); }
 }
 /* wake-package:start */
 // 2026-12-08 定时唤醒像真的醒来：以前 role-wake 只收到「人设前 6000 字 + 最近 8 句无时间的摘要」，
@@ -27289,7 +27417,9 @@ async function roleWakeSyncAfterChat() {
   let wake = null; try { wake = typeof wakeBuildPackage === "function" ? wakeBuildPackage(conv) : null; } catch (_) { wake = null; }
   const lastUserAt = wake?.lastUserAt || 0;
   try {
-    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}) }) });
+    const companion = typeof companionSwitches === "function" ? companionSwitches() : undefined;
+    const specialDays = (typeof roleSpecialDays === "function" ? roleSpecialDays() : []).map(d => ({ title: d.title, date: d.date, annual: d.annual !== false, kind: d.kind || "anniversary" }));
+    await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}), companion, barkKey: companion?.followup ? barkKey() : "", specialDays }) });
   } catch (_) {}
 }
 async function roleWakePullInbox() {
@@ -28804,7 +28934,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.167";
+const APP_VERSION = "1.0.168";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30839,6 +30969,7 @@ function onAppActive() {
   void relayRecoverPending();
   pushPullInbox();
   roleWakePullInbox();
+  if (typeof weeklyPullPending === "function") weeklyPullPending();
   maybeNotifyTimeCapsules();
   notionAutoSync();
   try { if (typeof dailyNewsAuto === "function") dailyNewsAuto(); } catch (_) {}   // 1.0.163 每天第一次打开：他自己刷新闻（静默）
@@ -31330,6 +31461,11 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
         const sc = extractSchedCalls(assistantMsg.content);
         assistantMsg.content = sc.text;
         if (sc.creates.length || sc.cancels.length) scheduleSchedCalls(sc);
+      }
+      if (!independent && typeof extractAnnivCalls === "function") {
+        const ac = extractAnnivCalls(assistantMsg.content);
+        assistantMsg.content = ac.text;
+        if (ac.adds.length || ac.cancels.length) applyAnnivCalls(ac);
       }
       const remRes = independent ? { text: stripIndependentRoleplayControls(assistantMsg.content), reminders: [] } : extractReminders(assistantMsg.content);
       assistantMsg.content = remRes.text;
@@ -32655,6 +32791,7 @@ function syncSettingsToUI() {
   renderThemeCards();
   updateProviderHint();
   roleWakeRenderStatus(); if (typeof barkRenderStatus === "function") barkRenderStatus();
+  if (typeof companionRenderSwitches === "function") companionRenderSwitches();
   updateStatusLine();
   renderModelQuick();
   updateAvatarPreviews();
