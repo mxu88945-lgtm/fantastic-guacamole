@@ -2185,6 +2185,7 @@
   .send-btn.stop { background: #111; color: #fff; }
   .send-btn.staging { opacity: .6; cursor: progress; animation: sendPulse 1s ease-in-out infinite; }
   @keyframes sendPulse { 0%,100% { opacity: .45; } 50% { opacity: .85; } }
+  .voice-input-btn { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
   .voice-input-btn {
     width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0;
     display: grid; place-items: center; cursor: pointer; transition: .16s;
@@ -4283,7 +4284,7 @@
             <input type="checkbox" id="sttEnabled" style="width:auto;" onchange="readSettingsFromUI(); updateVoiceInputButton();" />
             在输入栏显示语音按键
           </label>
-          <span class="hint" style="display:block; margin-top:7px;">点一下开始说，再点停止；识别结果只放进输入框，由你确认后发送。</span>
+          <span class="hint" style="display:block; margin-top:7px;">点一下开始说，再点停止；识别结果只放进输入框，由你确认后发送。长按输入栏的话筒是给他打语音电话。</span>
         </div>
         <div class="field">
           <label>识别方式</label>
@@ -4874,10 +4875,7 @@
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
           <span class="spacer"></span>
-          <button class="voice-input-btn" id="call-btn" type="button" title="给他打电话" aria-label="给他打电话" onclick="callOpen()">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.08 4.18 2 2 0 0 1 4.06 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-          </button>
-          <button class="voice-input-btn" id="voice-input-btn" type="button" title="语音输入" aria-label="语音输入">
+          <button class="voice-input-btn" id="voice-input-btn" type="button" title="语音输入（长按给他打电话）" aria-label="语音输入，长按给他打电话">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
           </button>
           <button class="send-btn" id="send-btn" title="发送">
@@ -10937,7 +10935,10 @@ function speechRecognitionClass() {
 function updateVoiceInputButton() {
   const btn = $("voice-input-btn");
   if (!btn) return;
-  btn.hidden = settings.sttEnabled === false;
+  // 1.0.172：话筒短按语音输入、长按打电话。语音输入关了但通话已配置时按钮留着（长按还能打），
+  // 两个都没开才藏。
+  const callReady = typeof sfKey === "function" && typeof voiceMode === "function" && voiceMode() !== "off" && !!sfKey();
+  btn.hidden = settings.sttEnabled === false && !callReady;
   btn.classList.toggle("listening", voiceInputState === "listening");
   btn.classList.toggle("transcribing", voiceInputState === "stopping" || voiceInputState === "transcribing");
   btn.disabled = voiceInputState === "stopping" || voiceInputState === "transcribing";
@@ -10955,8 +10956,8 @@ function updateVoiceInputButton() {
     btn.setAttribute("aria-label", "正在转成文字");
   } else {
     btn.innerHTML = VOICE_MIC_ICON;
-    btn.title = "语音输入";
-    btn.setAttribute("aria-label", "语音输入");
+    btn.title = "语音输入（长按给他打电话）";
+    btn.setAttribute("aria-label", "语音输入，长按给他打电话");
   }
 }
 
@@ -29439,7 +29440,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.171";
+const APP_VERSION = "1.0.172";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -34545,14 +34546,35 @@ async function init() {
   $("input").addEventListener("input", syncSendButtonMode);
   // On iPhone PWA, handling the second tap at pointer-down avoids WebKit
   // swallowing the delayed click while its speech recognizer owns the mic.
+  // 1.0.172：话筒合并两个入口——短按=原语音输入（转文字填草稿，不自动发），
+  // 长按约半秒=语音通话（原电话图标撤掉）。录音中点一下仍是立即停止，不触发长按。
+  let voiceLongPressTimer = null;
+  let voiceLongPressHandled = false;
+  const clearVoiceLongPress = () => { if (voiceLongPressTimer) { clearTimeout(voiceLongPressTimer); voiceLongPressTimer = null; } };
+  $("voice-input-btn").addEventListener("contextmenu", (event) => event.preventDefault());
   $("voice-input-btn").addEventListener("pointerdown", (event) => {
-    if (voiceInputState !== "listening") return;
-    event.preventDefault();
-    voicePointerStopHandled = true;
-    stopVoiceInput(false);
-    setTimeout(() => { voicePointerStopHandled = false; }, 500);
+    if (voiceInputState === "listening") {
+      event.preventDefault();
+      voicePointerStopHandled = true;
+      stopVoiceInput(false);
+      setTimeout(() => { voicePointerStopHandled = false; }, 500);
+      return;
+    }
+    if (voiceInputState !== "idle") return;
+    clearVoiceLongPress();
+    voiceLongPressTimer = setTimeout(() => {
+      voiceLongPressTimer = null;
+      voiceLongPressHandled = true;
+      setTimeout(() => { voiceLongPressHandled = false; }, 800);
+      try { navigator.vibrate && navigator.vibrate(15); } catch (_) {}
+      if (typeof callOpen === "function") callOpen();
+    }, 550);
   });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(type =>
+    $("voice-input-btn").addEventListener(type, clearVoiceLongPress));
   $("voice-input-btn").onclick = () => {
+    clearVoiceLongPress();
+    if (voiceLongPressHandled) { voiceLongPressHandled = false; return; }
     if (voicePointerStopHandled) {
       voicePointerStopHandled = false;
       return;
