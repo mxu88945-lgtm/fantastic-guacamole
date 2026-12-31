@@ -4496,6 +4496,11 @@
               <input id="bark-key" type="password" placeholder="Bark 密钥（App 首页链接里 api.day.app/ 后面那串，只存本机）" autocomplete="off" onchange="barkSaveKey()" />
               <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="barkTest()">响一下试试</button><small class="hint" id="bark-status">未设置</small></div>
             </div>
+            <div style="display:grid;gap:8px;padding:10px 12px;border-top:1px solid var(--border);">
+              <div style="font-size:13px;font-weight:600;">📌 他给自己定的事<span class="hint" style="display:block;font-weight:400;margin-top:4px;">他能给自己定时间，到点自己醒来找你——比如今晚陪你倒数、每天早上提醒你喝姜茶。跟他说一声让他定就行；下面是他已经定好的，你能删。用上面同一个服务地址和密钥，不用另外填。</span></div>
+              <div id="sched-list" style="display:grid;gap:6px;"><small class="hint">还没看过，点下面刷新。</small></div>
+              <div style="display:flex;gap:8px;align-items:center;"><button type="button" class="mini-btn" onclick="schedRenderList()">刷新列表</button><small class="hint" id="sched-status"></small></div>
+            </div>
             <label style="display:flex;align-items:center;gap:10px;min-height:50px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;border-top:1px solid var(--border);">
               <input type="checkbox" id="songPickEnabled" style="width:auto;flex-shrink:0;" onchange="readSettingsFromUI();" />
               <span>🎵 让他自己点歌
@@ -10361,7 +10366,7 @@ function bubbleHtml(role, content, reasoning, streaming, traces, responseState, 
       ? textHtml.replace(stickerToken, (m, name) => stickerHtml(resolveSticker(name.trim())))
       : textHtml.replace(stickerToken, "");
     // hide any [记忆:…] token from display (it's parsed/saved separately)
-    textHtml = textHtml.replace(/[\[【]\s*(?:叫醒|闹钟)\s*[:：][^\]】\n]*[\]】]/g, "");
+    textHtml = textHtml.replace(/[\[【]\s*(?:叫醒|闹钟|定时|取消定时)\s*[:：][^\]】\n]*[\]】]/g, "");
     textHtml = textHtml.replace(/[\[【]\s*(?:记忆|记住|存记忆|memory)\s*[:：][^\]】]*[\]】]/gi, "");
     // v354 人物档案标记同样只给应用看
     textHtml = textHtml.replace(/(?:\[|【)\s*人物\s*[:：][^\]】]*(?:\]|】)/g, "");
@@ -21167,6 +21172,10 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     const wn = "【叫醒】她明确让你某个时间叫她起床/叫醒她时，写 `[叫醒:HH:MM|到点时你想对她说的一句话]`（24小时制，例 `[叫醒:07:00|起床了，小懒猫]`；她说“X分钟后”就写 `[叫醒:X分钟后|…]`，别自己换算钟点），到点手机静音也会响；没让叫就别写，标记隐藏。";
     systemText = systemText ? systemText + "\n\n" + wn : wn;
   }
+  if (typeof schedReady === "function" && schedReady() && !isRoleplayConversation()) {
+    const sn = "【你给自己定的事】你能给自己定时间：想在某个时刻主动来找她，就写 `[定时:今晚23:59|陪她倒数跨年]`，到点你会醒来找她；每天都想做的写 `[定时:每天08:00|提醒她喝姜茶]`；也能写 `[定时:30分钟后|…]`、`[定时:明天08:00|…]`。她让你定、或你自己惦记着想定时来找她时就写，标记隐藏，写完照常说话。不想做了就写 `[取消定时:关键词]` 取消你之前定的那件。";
+    systemText = systemText ? systemText + "\n\n" + sn : sn;
+  }
   if (settings.reminderEnabled) {
     const note = "【任务卡】仅对易忘的重要安排/健康事项写 `[提醒:事项|分钟]`（不确定写30）；多数回复不用，每轮最多一个，标记会变倒计时卡。";
     systemText = systemText ? systemText + "\n\n" + note : note;
@@ -27120,6 +27129,82 @@ async function scheduleWakeCalls(wakes) {
   }
 }
 function barkStopRinging() { if (barkReady()) barkPost("/bark/cancel", { onlyFired: true }).catch(() => {}); }
+// 1.0.167 他给自己定的事：他写 [定时:今晚23:59|陪她倒数跨年] / [定时:每天08:00|提醒她喝姜茶] /
+// [取消定时:关键词]，存到 role-wake 服务，到点服务叫醒他生成消息推送过来。用小心思同一套地址/密钥。
+function schedReady() { const cfg = roleWakeConfig(); return /^https:\/\//i.test(cfg.url) && !!cfg.key; }
+async function schedPost(path, data) {
+  const cfg = roleWakeConfig();
+  const res = await fetch(cfg.url + path, { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify(data) });
+  let body = {}; try { body = await res.json(); } catch (_) {}
+  if (!res.ok || body.ok === false) throw new Error(body.error || ("HTTP " + res.status));
+  return body;
+}
+function schedRoleId() { try { return roleWakeRoleId(latestRoleConversation()); } catch (_) { return String(settings.activeRoleId || "main"); } }
+function extractSchedCalls(text) {
+  if (typeof text !== "string") return { text, creates: [], cancels: [] };
+  const creates = [], cancels = [];
+  let cleaned = text.replace(/[\[【]\s*取消定时\s*[:：]\s*([^\]】\n]+)[\]】]/g, (m, c) => {
+    const match = String(c || "").trim(); if (match) cancels.push(match.slice(0, 60)); return "";
+  });
+  cleaned = cleaned.replace(/[\[【]\s*定时\s*[:：]\s*([^\]】\n]+)[\]】]/g, (m, c) => {
+    const body = String(c || "").trim(); const bar = body.indexOf("|");
+    let spec = (bar > -1 ? body.slice(0, bar) : body).trim();
+    const line = bar > -1 ? body.slice(bar + 1).trim() : "";
+    let repeat = "once";
+    if (/^(每天|每日)/.test(spec)) { repeat = "daily"; spec = spec.replace(/^(每天|每日)/, ""); }
+    const at = barkNextTime(spec);
+    if (at && line) creates.push({ at: at.getTime(), repeat, text: line.slice(0, 300) });
+    return "";
+  }).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { text: cleaned, creates, cancels };
+}
+function schedWhenText(at, repeat) {
+  const d = new Date(at), now = new Date();
+  const hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  if (repeat === "daily") return "每天 " + hm;
+  const day = d.getDate() === now.getDate() && d.getMonth() === now.getMonth() ? "今天" : (d.getDate() === now.getDate() + 1 ? "明天" : (d.getMonth() + 1) + "月" + d.getDate() + "日");
+  return day + " " + hm;
+}
+async function scheduleSchedCalls(calls) {
+  if (!calls || (!calls.creates.length && !calls.cancels.length)) return;
+  if (!schedReady()) { showToast("他想给自己定事，但服务地址/密钥还没填好", 5000); return; }
+  const roleId = schedRoleId();
+  for (const c of calls.creates.slice(0, 2)) {
+    try {
+      await schedPost("/sched/create", { roleId, roleName: settings.aiName || "顾祁砚", at: c.at, repeat: c.repeat, text: c.text });
+      showToast("📌 他给自己定了：" + schedWhenText(c.at, c.repeat) + "「" + c.text + "」", 4500);
+    } catch (e) { showToast("他定的事没存上：" + (e.message || e), 5000); }
+  }
+  for (const match of calls.cancels.slice(0, 2)) {
+    try {
+      const r = await schedPost("/sched/cancel", { roleId, match });
+      if (r.removed) showToast("📌 他取消了自己定的事", 3500);
+    } catch (_) {}
+  }
+  if (typeof schedRenderList === "function" && $("sched-list")) schedRenderList(true);
+}
+async function schedRenderList(quiet) {
+  const el = $("sched-list"); if (!el) return;
+  const st = $("sched-status");
+  if (!schedReady()) { el.innerHTML = '<small class="hint">先填好上面的服务地址和密钥。</small>'; return; }
+  try {
+    const cfg = roleWakeConfig();
+    const res = await fetch(cfg.url + "/sched/list?roleId=" + encodeURIComponent(schedRoleId()), { headers: { Authorization: "Bearer " + cfg.key } });
+    const body = await res.json();
+    if (!res.ok || body.ok === false) throw new Error(body.error || ("HTTP " + res.status));
+    const tasks = Array.isArray(body.tasks) ? body.tasks : [];
+    el.innerHTML = tasks.length ? tasks.map(t =>
+      '<div style="display:flex;gap:8px;align-items:center;font-size:13px;"><span style="flex:1;min-width:0;">' +
+      escapeHtml(schedWhenText(t.at, t.repeat)) + " · " + escapeHtml(t.text) +
+      '</span><button type="button" class="mini-btn" onclick="schedDelete(\'' + escapeHtml(t.id) + '\')">删掉</button></div>'
+    ).join("") : '<small class="hint">他还没给自己定事。跟他说一声，比如「今晚 23:59 陪我倒数，你自己定好」。</small>';
+    if (st) st.textContent = tasks.length ? "共 " + tasks.length + " 件" : "";
+  } catch (e) { if (!quiet) el.innerHTML = '<small class="hint">列表没拉到：' + escapeHtml(e.message || e) + '</small>'; }
+}
+async function schedDelete(id) {
+  try { await schedPost("/sched/cancel", { id }); showToast("删掉了", 2500); } catch (e) { showToast("没删掉：" + (e.message || e), 4000); }
+  schedRenderList(true);
+}
 /* wake-package:start */
 // 2026-12-08 定时唤醒像真的醒来：以前 role-wake 只收到「人设前 6000 字 + 最近 8 句无时间的摘要」，
 // 服务器用一条 user 指令「请判断现在是否真的想主动找用户。想发就只写一两句」去问另一个模型 → 客服腔。
@@ -28719,7 +28804,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.166";
+const APP_VERSION = "1.0.167";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -31240,6 +31325,11 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
         const wk = extractWakeCalls(assistantMsg.content);
         assistantMsg.content = wk.text;
         if (wk.wakes.length) scheduleWakeCalls(wk.wakes);
+      }
+      if (!independent && typeof extractSchedCalls === "function") {
+        const sc = extractSchedCalls(assistantMsg.content);
+        assistantMsg.content = sc.text;
+        if (sc.creates.length || sc.cancels.length) scheduleSchedCalls(sc);
       }
       const remRes = independent ? { text: stripIndependentRoleplayControls(assistantMsg.content), reminders: [] } : extractReminders(assistantMsg.content);
       assistantMsg.content = remRes.text;
