@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -50,7 +51,7 @@ if (!roleplayCss.includes('body.rp-chat-active .scroll-nav { display: flex !impo
   throw new Error('RP chat does not expose the same two-way scroll controls as the main chat')
 }
 
-if (!sw.includes('const CACHE = "role-chat-cache-v575";')) {
+if (!sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`)) {
   throw new Error('service worker cache was not bumped for the scroll fix')
 }
 

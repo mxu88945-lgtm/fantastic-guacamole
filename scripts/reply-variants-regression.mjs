@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -23,6 +24,6 @@ ok(html.includes('className = "reply-variant-nav"'), "candidate navigation UI is
 
 ok(html.includes("不设固定频率"), "sticker prompt should explicitly avoid a fixed cadence");
 ok(!html.includes("约每几条一个"), "old mechanical sticker cadence is still present");
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache was not bumped to v166");
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache was not bumped to v166");
 
 console.log("reply variants regression passed");

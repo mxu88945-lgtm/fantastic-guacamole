@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.156 发文件给他看：PDF / Word(.docx) / Excel(.xlsx) 本机转成文字再当文本附件（src/doc-reader.js）。
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), 'version 1.0.156 / sw v557');
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'version 1.0.156 / sw v557');
 assert.ok(pkg.devDependencies['pdfjs-dist'] && pkg.devDependencies.fflate, 'pdfjs-dist / fflate deps');
 
 // docKind

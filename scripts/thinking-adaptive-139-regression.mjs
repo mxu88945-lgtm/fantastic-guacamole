@@ -1,9 +1,10 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.139 新 Opus（5.6）只收自适应思考：识别报错 → 改发 thinking adaptive + output_config.effort，记住渠道+模型。
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), "version 1.0.139 / sw v540");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), "version 1.0.139 / sw v540");
 const a = html.indexOf("function thinkingAdaptiveRequired"), c = html.indexOf("function temperatureUnsupportedFor", a);
 const store = {};
 const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };

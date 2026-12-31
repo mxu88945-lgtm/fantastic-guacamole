@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.122 朋友圈 → 角色长期记忆（隐藏 [记忆:…]，每条动态每个角色最多 1 条）+「新的朋友」去新建角色 + 外观设置/名片/模型页字号缩一号
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -14,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.122 / sw v523')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.122 / sw v523')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)

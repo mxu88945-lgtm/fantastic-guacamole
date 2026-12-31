@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.121 小手机：她自己发朋友圈 + 相册封面 + 好友自己决定发不发 / 聊完发感想 + 截断 JSON 不再原样显示
 //          + 模型选择页 + 连发（停手 3 秒一起回、不插进他的气泡中间）+ 语音转文字
 import fs from 'node:fs'
@@ -16,7 +17,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.122 / sw v523')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.122 / sw v523')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)

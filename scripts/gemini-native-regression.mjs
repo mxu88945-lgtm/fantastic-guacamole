@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import { readFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
@@ -14,6 +15,6 @@ ok(html.includes(':streamGenerateContent?alt=sse'), "Gemini streaming endpoint i
 ok(html.includes(':generateContent'), "Gemini one-shot endpoint is missing");
 ok(html.includes('function geminiContentsFor('), "Gemini conversation conversion is missing");
 ok(html.includes('supportedGenerationMethods.includes("generateContent")'), "Gemini model capability filter is missing");
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache was not bumped to v166");
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache was not bumped to v166");
 
 console.log("Gemini native regression checks passed");

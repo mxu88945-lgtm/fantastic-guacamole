@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -28,5 +29,5 @@ assert.equal(bedsideNudgePrompt(false), '');
 assert.match(html, /bedsideNudgePending/);
 assert.match(html, /id="bedside-nudge-btn"/);
 const sw = fs.readFileSync('sw.js', 'utf8');
-assert.match(sw, /role-chat-cache-v575/);
+assert.match(sw, new RegExp(`role-chat-cache-v${CUR_SW_NUM}`));
 console.log('bedside nudge regression: ok');

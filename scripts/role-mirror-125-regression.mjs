@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.125 当前角色的长期记忆/人设只存一份（顶层留一份，角色那份写出去时省掉，读回时挂回同一个引用）
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -13,7 +14,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.126 / sw v527')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.126 / sw v527')
 
 const block = html.slice(html.indexOf('/* role-mirror:start */'), html.indexOf('/* role-mirror:end */'))
 ok(block.length > 1000, 'role-mirror block present')

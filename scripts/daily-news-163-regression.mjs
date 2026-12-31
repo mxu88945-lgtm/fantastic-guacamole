@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.163 他每天自己刷新闻：每天第一次打开 App 后台静默搜 2~3 条 → 用主聊天渠道整理成他第一人称「今天刷到的」3~5 条，
 // 主聊天每轮本轮背景带（剧场 / 小手机不带），聊过的标「已聊过」，主动找她（wake 包 / 推送 context）带还没聊过的。
 process.env.TZ = 'Asia/Shanghai'
@@ -10,7 +11,7 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 let checks = 0
 const ok = (cond, msg) => { assert.ok(cond, msg); checks++ }
 
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), 'version 1.0.163 / sw v564')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'version 1.0.163 / sw v564')
 
 // ---- 纯函数段 ----
 const seg = html.match(/\/\* daily-news:start[\s\S]*?\*\/([\s\S]*?)\/\* daily-news:end \*\//)?.[1]

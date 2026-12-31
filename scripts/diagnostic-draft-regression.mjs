@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
@@ -11,8 +12,8 @@ ok(html.includes('可能需要开 VPN') && html.includes('method: "GET"'), 'conn
 ok(html.includes('const COMPOSER_DRAFTS_KEY = "jyc_drafts_v1"'), 'isolated draft storage key is missing')
 ok(html.includes('saveComposerDraft();') && html.includes('restoreComposerDraft();'), 'conversation draft hooks are missing')
 ok(html.includes('clearComposerDraft();'), 'successful send does not clear draft')
-ok(html.includes('const APP_VERSION = "1.0.174"'), 'app version diagnostic is missing')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`), 'app version diagnostic is missing')
 const diagnostic = html.slice(html.indexOf('const APP_VERSION'), html.indexOf('// Force-refresh'))
 ok(!diagnostic.includes('apiKey') && !diagnostic.includes('messageText'), 'diagnostic must not read secrets or chat text')
-ok(sw.includes('role-chat-cache-v575'), 'service worker version unexpectedly changed')
+ok(sw.includes(`role-chat-cache-v${CUR_SW_NUM}`), 'service worker version unexpectedly changed')
 console.log('diagnostic/draft regression: connectivity and draft checks passed')

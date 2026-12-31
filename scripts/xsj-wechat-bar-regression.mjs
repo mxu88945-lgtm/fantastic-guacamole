@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.118 小手机：仿微信输入栏（她的语音条 / 收藏表情 / ⊕ 两页宫格 / 卡片 / 视频通话）+ 换行分条 + 晚点再回 + 键盘空白排查
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -17,8 +18,8 @@ function fn(name) {
 }
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)
-ok(html.includes('const APP_VERSION = "1.0.174"'), 'APP_VERSION 1.0.118')
-ok(sw.includes('const CACHE = "role-chat-cache-v575"'), 'sw cache v519')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`), 'APP_VERSION 1.0.118')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'sw cache v519')
 
 function makeCtx() {
   const ctx = vm.createContext({ console, Date, Math, JSON, Promise, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' } })

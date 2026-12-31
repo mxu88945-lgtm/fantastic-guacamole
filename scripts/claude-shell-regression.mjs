@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -49,7 +50,7 @@ ok(html.includes('const positionPlusMenu = () => {')
   'composer attachment menu is not anchored to the plus button')
 ok(html.includes('window.visualViewport.addEventListener("resize", positionPlusMenu'),
   'composer attachment menu does not follow the iOS visual viewport')
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), 'service worker cache was not bumped to v166')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'service worker cache was not bumped to v166')
 
 // 1.0.143 官端简洁版：Claude 官端 / 极简白 对白不是胶囊，正文行高段距放宽，她的气泡浅灰 22px
 {

@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.116 小手机：独立的微信式对话（conv.phone），记忆与主聊天互通，心声，收紧后的引用规则
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -21,8 +22,8 @@ ok(blockStart > 0 && blockEnd > blockStart, 'xiaoshouji block markers present')
 const block = html.slice(blockStart, blockEnd)
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.174"', 'APP_VERSION must be 1.0.116')
-ok(sw.includes('const CACHE = "role-chat-cache-v575"'), 'sw cache must be v517')
+has(`const APP_VERSION = "${CUR_APP_VERSION}"`, 'APP_VERSION must be 1.0.116')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'sw cache must be v517')
 
 function makeCtx(extra = {}) {
   const ctx = vm.createContext({ console, Date, Math, JSON, settings: { userName: '惟惟', aiName: '顾祁砚', aiAvatar: '顾', userAvatar: '你' }, ...extra })

@@ -1,9 +1,10 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.157 她说主题下面那个调色板也删了：微调强调色 UI/逻辑移除，强调色回退主题默认。
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), 'version 1.0.157 / sw v558');
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'version 1.0.157 / sw v558');
 // 调色板入口与逻辑全删
 for (const gone of ['accent-swatches', 'accent-color-picker', 'ACCENT_PRESETS', 'renderAccentSwatches', 'function setAccent']) {
   assert.ok(!html.includes(gone), gone + ' removed');

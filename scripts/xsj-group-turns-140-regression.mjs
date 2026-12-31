@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.140 小手机群聊照惟境 v286：每人单独请求、各走自己的渠道 / 模型；每人自己决定接不接话（[不接话] 不显示）；
 // 顺序 = @ 的（按 @ 的顺序、必须回）；没 @ → 她提到名字的先、其余的后；后面的人看得到前面这一轮说的；一轮最多 3 人开口。
 // 另：聊天信息里每个成员一行，点开选 TA 的模型 = 写 TA 名片那份 phone.xsjRoute。
@@ -15,7 +16,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.140 / sw v541')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.140 / sw v541')
 
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, Object, Array, String, Set, Map, RegExp, Number })
 vm.runInContext(`var XSJ_GROUP_CALLS = 3; var XSJ_GROUP_SKIP = "[不接话]";

@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.132 小手机群聊：失败气泡能长按「重新生成」（只让那个成员重说）、••• 里「群聊模型」、
 // 同渠道请求排队（≥10s、前台优先、私聊不排队但挡住后台）+ 限流 20s→40s 自动重试、失败写原因。
 // 群里用了 DeepSeek 3.2 是因为她主聊天在晚晚舟 3.2、群跟主聊天走（她确认）；这里也锁住朋友圈专用模型只在朋友圈用。
@@ -15,7 +16,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.132 / sw v533')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.132 / sw v533')
 
 // ---- 1. 朋友圈专用模型只在朋友圈 ----
 const moUsers = [...html.matchAll(/xsjMoRouteFor\(/g)].length

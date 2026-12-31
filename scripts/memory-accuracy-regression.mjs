@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 import vm from 'node:vm'
 
@@ -237,6 +238,6 @@ entries[1].status = 'active'
 const superseded = invalidationContext.invalidationHelpers.supersedeMemoryEntries(['m2'], 'm3')
 ok(superseded === 1 && entries[1].supersededBy === 'm3', 'old fact version was not archived')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), 'service worker cache was not bumped to v166')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'service worker cache was not bumped to v166')
 
 console.log(`memory accuracy regression: ${checks} checks passed`)

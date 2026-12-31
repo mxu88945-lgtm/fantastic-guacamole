@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
@@ -78,6 +79,6 @@ assert.ok(music.includes('document.addEventListener("visibilitychange"'), "resum
 assert.ok(music.includes("eqCtx.onstatechange"), "statechange handler");
 assert.ok(/el\.addEventListener\("error", \(\) => \{ if \(el !== audio \|\| !audio\.src \|\| eqQuiet\) return;/.test(music));
 assert.ok(html.includes('id="music-eq-row"'), "EQ chips in the full player");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"'));
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v575";'));
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`));
+assert.ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`));
 console.log("music-eq regression passed");

@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -38,7 +39,7 @@ requireText('p.type === "image" || p.type === "sticker" || p.type === "file"',
   'edit-and-resend does not preserve file attachments')
 rejectText('已插入文件内容', 'legacy behavior still inserts an entire file into the composer')
 
-if (!sw.includes('const CACHE = "role-chat-cache-v575";')) {
+if (!sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`)) {
   throw new Error('service worker cache was not bumped for file attachments')
 }
 

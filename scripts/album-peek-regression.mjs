@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 // v387 顾祁砚自己的相册：他能翻原图（[翻相册:词]）、喜欢她发的图就存（[存相册:一句话(|锁)]）。
 // 纯规则直接 import src/album-agency.js；index.html 只 eval album-agency 段（剥离 + 发图格式），其余做接线字符串检查。
 import fs from "node:fs";
@@ -12,7 +13,7 @@ let checks = 0;
 const ok = (cond, msg) => { if (!cond) throw new Error(msg); checks++; };
 const eq = (a, b, msg) => ok(JSON.stringify(a) === JSON.stringify(b), `${msg}\n  got:      ${JSON.stringify(a)}\n  expected: ${JSON.stringify(b)}`);
 
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache was not bumped to v387");
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache was not bumped to v387");
 
 // ── 纯规则（src/album-agency.js）──
 eq(A.parseAlbumTags("好可爱。\n[存相册:她家的小玄凤歪头]"), [{ caption: "她家的小玄凤歪头", locked: false }], "存相册 tag");

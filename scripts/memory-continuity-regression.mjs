@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 import vm from 'node:vm'
 
@@ -375,7 +376,7 @@ if (failedCompaction || savedAfterFailure || failureConversation.messages.length
   throw new Error('failed compaction mutated or saved preserved raw messages')
 }
 
-if (!sw.includes('const CACHE = "role-chat-cache-v575";')) {
+if (!sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`)) {
   throw new Error('service worker cache was not bumped for lazy summary upgrade')
 }
 

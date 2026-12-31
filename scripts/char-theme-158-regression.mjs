@@ -1,10 +1,11 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.159 他在聊天里改界面样式：<theme-css>…</theme-css> 整段替换，空块恢复原样（北极星 themeToolState 简化版）。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), "version 1.0.159 / sw v560");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "version 1.0.159 / sw v560");
 
 const start = html.indexOf("/* char-theme:start");
 const end = html.indexOf("/* char-theme:end */");

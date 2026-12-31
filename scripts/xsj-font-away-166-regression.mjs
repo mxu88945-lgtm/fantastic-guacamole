@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.166 小手机字号（默认跟随主聊天等比，外观设置里可自定义 12–22px，不影响主聊天 / 剧场）
 // + 「离开了多久回来」（照惟境 v472 phoneAway：≥20 分钟、只认她本人、群聊按这个群算；灰字 + 本轮背景）
 import fs from 'node:fs'
@@ -18,7 +19,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 const varLine = (name) => { const m = html.match(new RegExp(`\\nvar ${name} = [^\\n]*`)); if (!m) throw new Error(`var ${name} not found`); return m[0] }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.166 / sw v567')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.166 / sw v567')
 
 const PURE = ['xsjFontMode', 'xsjFontClamp', 'xsjFontPx', 'xsjFontScale', 'xsjTsOf', 'xsjAwayLabel', 'xsjAwayOwn', 'xsjAwayReply', 'xsjAwayMarks',
   'xsjAwayName', 'xsjAwayText', 'xsjAwayHistory', 'xsjAwayTurnNote', 'xsjBuildRows']

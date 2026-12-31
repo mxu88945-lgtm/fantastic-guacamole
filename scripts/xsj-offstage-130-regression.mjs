@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.130 小手机：故事好友在微信里是「戏外」（知道自己是她写的故事里的角色、叫她本名、剧情不当成自己的生活）；朋友圈发帖保留完整故事背景。
 // 另：朋友圈专用模型（settings.xsjMoProviderId / xsjMoModel）——朋友圈所有请求用它，私聊不受影响。
 import fs from 'node:fs'
@@ -14,7 +15,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.131 / sw v532')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.131 / sw v532')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)

@@ -1,5 +1,11 @@
 # CLAUDE.md
 
+## 发版规则（所有 AI 都照这个）
+- 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
+- 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。
+- push 前：`git pull --rebase` → `npm test` → `npm run build` → `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo；推完确认 Actions 部署成功。
+- 2026-12-31：回归版本断言改为读 _version.mjs（纯测试改动，未 bump 版本，线上仍 1.0.174 / sw v575）。
+
 ## 1.0.174（2026-12-31）修 iOS 前台流式回复白屏（sw v575）
 - 她：iPhone 主屏 App 前台等他回复时白屏重开，提示「上次异常退出 · 等待/接收回复 · 聊天 · 186 条」。推断（未真机确认）是内存峰值：流式每帧整条重算 bubbleHtml + 每帧两次滚动/强制排版，同时 saveConversations 整份写 IndexedDB、schedulePush 序列化整份对话上云，叠在一起把 WebKit 顶爆。
 - 诊断：崩溃标记（jyc_alive.stage）细分：`拼提示词`（streamChatOnce 开头，替换原「等待/接收回复」）→ `上传`（提示词拼好、发请求前）→ `流式中 · 已收 N 字`（第一个字起，按收到的字触发、至少隔 2 秒写一次，不另开定时器）→ `收尾`（流结束后剥标记/分条）→ 回复结束 `空闲`；`存盘`（queueConversationWrite 执行期间）/ `云同步`（pushCloudNow 队列执行期间），做完由 jycStageRestore 还原（回复相关阶段在没回复时还原成空闲）。下次再白屏看提示里的阶段和字数就知道死在哪一步。

@@ -1,11 +1,12 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.147：消息表情回应（像 iMessage tapback）——她在菜单上方点表情；他写【表情：😂】贴到她最近一条；组 prompt 附「（她给这条回了 😂）」。
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(sw.includes("role-chat-cache-v575"), "sw cache bumped");
-assert.ok(html.includes('const APP_VERSION = "1.0.174";'), "app version bumped");
+assert.ok(sw.includes(`role-chat-cache-v${CUR_SW_NUM}`), "sw cache bumped");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}";`), "app version bumped");
 
 const a = html.indexOf("/* msg-reactions:start"), b = html.indexOf("/* msg-reactions:end */");
 assert.ok(a > 0 && b > a, "reaction block present");

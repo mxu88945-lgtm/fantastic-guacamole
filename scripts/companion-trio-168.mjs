@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION } from "./_version.mjs";
 // 1.0.168 陪伴三件套：抽 extractAnnivCalls + specialDayDistance 跑解析/倒数回归。
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert'
@@ -29,5 +30,5 @@ assert.equal(specialDayDistance(item, new Date(2027, 8, 25)), 0)
 assert.ok(html.includes('id="companion-followup"') && html.includes('id="companion-weekly"') && html.includes('id="companion-anniv"'), 'switches missing')
 assert.ok(html.includes('id="anniv-list"'), 'anniv list missing')
 assert.ok(html.includes('[纪念日:2027-09-25|认识一周年]'), 'prompt note missing')
-assert.ok(html.includes('APP_VERSION = "1.0.168"'), 'version missing')
+assert.ok(html.includes(`APP_VERSION = "${CUR_APP_VERSION}"`), 'version missing')
 console.log('companion-trio-168 OK')

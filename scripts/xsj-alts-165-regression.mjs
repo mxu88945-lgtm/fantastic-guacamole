@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.165 小手机群聊「我的其他身份」（照惟境 v489/v490）：群 ••• → 聊天信息 → 我的其他身份（新建 / 编辑 / 删除）；
 // 屏幕边上可拖的浮动小圆点切换用谁说话；身份消息右边浅蓝气泡 + 名字 + 身份头像；发给成员时署【名字｜群里另一位真人用户的发言】，
 // 群规则尾巴加【群里的真人用户】；群聊进别处上下文 / 记忆提炼 / 压缩 / 引用 / 收藏 / 导出 都写身份名。
@@ -19,7 +20,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 const varLine = (name) => { const m = html.match(new RegExp(`\\nvar ${name} = [^\\n]*`)); if (!m) throw new Error(`var ${name} not found`); return m[0] }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.165 / sw v566')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.165 / sw v566')
 
 const PURE = ['xsjIsGroup', 'xsjAltText', 'xsjAltGender', 'xsjAltList', 'xsjAltCurrent', 'xsjAltNewId', 'xsjAltNameError', 'xsjAltTakenNames', 'xsjAltSave', 'xsjAltRemove',
   'xsjAltSpeakAs', 'xsjAltFields', 'xsjAltOf', 'xsjAuthorName', 'xsjAltLabel', 'xsjAltHumans', 'xsjAltHumansNote', 'xsjAltPlaceholder', 'xsjAltDotShow',

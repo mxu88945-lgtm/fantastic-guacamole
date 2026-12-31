@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 import vm from 'node:vm'
 
@@ -163,6 +164,6 @@ ok(!quotaContext.checkQuota({ message: 'relay unavailable' }),
 ok(quotaContext.checkBalance({ message: 'memory HTTP 402 — {"error":{"message":"Insufficient balance"}}' }),
   'balance error detector misses the provider 402 wording')
 
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), 'service worker cache was not bumped for the maintenance cleanup')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'service worker cache was not bumped for the maintenance cleanup')
 
 console.log('memory continuity v4 regression: 36 checks passed')

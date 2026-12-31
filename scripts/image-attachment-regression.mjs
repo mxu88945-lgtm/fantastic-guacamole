@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -51,7 +52,7 @@ requireText(
   'file action does not use the iOS-safe picker path',
 )
 
-if (!sw.includes('const CACHE = "role-chat-cache-v575";')) {
+if (!sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`)) {
   throw new Error('service worker cache was not bumped for the image fixes')
 }
 

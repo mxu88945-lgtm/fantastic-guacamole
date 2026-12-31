@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
@@ -14,8 +15,8 @@ const source = (start, end) => {
   assert.ok(b > a, "missing end " + end);
   return html.slice(a, b);
 };
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache bumped");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"'), "app version bumped");
+assert.ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache bumped");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`), "app version bumped");
 
 // ---------- 1. pure helpers ----------
 const pure = vm.createContext({});

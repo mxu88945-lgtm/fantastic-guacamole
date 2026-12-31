@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.141 小手机 ↔ 剧场 记忆互通：
 // 小手机里故事好友 / 主角色看得到 TA 演过的那出戏（现在的进度 + 最近几段 + TA 在戏里的私人记忆）；
 // 剧场里轮到 TA 说话时看得到 TA 和她最近的微信私聊（+ 故事好友自己的长期记忆），只给 TA。
@@ -16,7 +17,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.141 / sw v542')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.141 / sw v542')
 
 const blockStart = html.indexOf('/* xiaoshouji:start */'), uiAt = html.indexOf('// ---------- UI ----------', blockStart)
 const pure = html.slice(blockStart, uiAt)

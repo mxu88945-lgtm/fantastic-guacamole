@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.127 启动保护：IndexedDB 读取超时重试 + 设置读不出来时不拿默认值覆盖
 // 1.0.128 续：主份只剩默认「新角色」（启动卡住时默认值被写回）也要走备份恢复；启动没读完前 saveSettings 停手
 // 背景：2026-12-19 她打开 App 首页全是默认「新角色」——启动卡在读 IndexedDB
@@ -17,7 +18,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.128 / sw v529')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.128 / sw v529')
 
 // ---------- dbGet / openAppDb 必须有超时 ----------
 const dbGetSrc = fn('dbGet')

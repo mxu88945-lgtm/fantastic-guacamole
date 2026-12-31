@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 2026-12-08（1.0.75）定时唤醒像真的醒来：聊完同步 wake 包（正常聊天同一份稳定 system + 带时间的近期原文 + 召回记忆），
 // role-wake 醒来时在最后一条用户位接「此刻几点 / 她上一条多久前说了什么 / 上次主动找她回没回」，可以 [不发]。
 process.env.TZ = 'Asia/Shanghai'
@@ -100,7 +101,7 @@ const pushPull = fnSrc('pushPullInbox')
 ok(pushPull.includes('wakeIsSkipText(pushText)'), 'push inbox also drops skip marker')
 const pushCtx = fnSrc('pushSyncContext')
 ok(pushCtx.includes('WAKE_PUSH_RULE') && pushCtx.includes('wakeTimedRecent(conv)'), 'push context gets rule + timed recent')
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version bumped')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version bumped')
 
 // ⑦ 和 role-wake worker 对上（同一工作区里有 worker 仓库时才跑）
 const workerPath = new URL('../../role-wake/src/wake-prompt.mjs', import.meta.url)

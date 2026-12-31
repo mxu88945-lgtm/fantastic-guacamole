@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.129 数据丢失：她加了 5 个好友、划掉 App 重开 → 新好友没了、只剩顾祁砚/谢聿衡，朋友圈旧动态也没了。
 // 根因（推断，未在她手机上复现）：启动时 IndexedDB 读失败/超时（1.0.127 并行读 + 超时 dropAppDb + 熔断会连带打断别的读），
 // 各处把「读失败」当成「没有数据」：①对话读不出来 → 本机像是空的 → pullCloud 拿云端旧那份整份覆盖（云端还没有新好友）
@@ -16,7 +17,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.129 / sw v530')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.129 / sw v530')
 
 // ---------- 对话：读失败的 id 保留、不删、后台找回 ----------
 {

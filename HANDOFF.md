@@ -2,6 +2,13 @@
 
 > 规矩：每次改完、推送前，覆盖「当前状态」整块，并照旧在 CLAUDE.md 记改动。惟境的日记在 wewei-role-site/HANDOFF.md。
 
+## 发版清单（顾祁砚，所有 AI 都照这个）
+1. `git pull --rebase`（她和别的 AI 也会推）。
+2. 只 bump 两处：sw.js `const CACHE = "role-chat-cache-vNNN"` +1，index.html `const APP_VERSION = "1.0.N"` +1；对应关系 vNNN = N + 401（如 1.0.174 ↔ v575）。
+3. 回归脚本**不用改版本号**：版本从 scripts/_version.mjs 读（CUR_APP_VERSION / CUR_SW_NUM），scripts/version-sync-regression.mjs 断言两处存在且对应；新写回归别再写死 "1.0.xxx" / "vNNN"。
+4. push 前跑 `npm test` 和 `npm run build`，再 `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo。
+5. push 前再 `git pull --rebase`，推完确认 GitHub Actions「Deploy to GitHub Pages」成功。
+
 ## 当前状态（2026-12-31 CST，Hark 写）
 - 线上版本：**1.0.174**（sw v575）。修 iOS 前台流式回复白屏（提示「上次异常退出 · 等待/接收回复」）：①崩溃标记细分 拼提示词 / 上传 / 流式中 · 已收 N 字（≥2 秒一记）/ 收尾 / 存盘 / 云同步，回复结束改回「空闲」；②回复进行中整份存盘和云推送顺延到回复结束（最长 120s，切后台照常强制存盘）；③所有发送先把她这句存盘再请求（纯文字最多等 1.5s，图片 3s）；④流式 ~100ms 一帧、只滚一次到底不强制排版；⑤通话转写自建 AudioContext 用完关闭。回归 scripts/stream-crash-174-regression.mjs；回归版本断言统一同步到 1.0.174/v575。详见 CLAUDE.md 1.0.174。**未真机验证**——下次再白屏请她截图提示里的阶段（和已收字数）。1.0.167–1.0.173（语音消息 / 语音通话 / 话筒合并等）见 git log 与 CLAUDE.md。
 - 之前 1.0.166（sw v567）。①小手机字号：默认跟随主聊天字号等比（主聊天默认 14.5 时小手机仍 16px），小手机 → 我 → 外观设置 →「小手机字号」可切「自定义」12–22px 滑杆 + 实时样例；settings.xsjFontMode / xsjFontSize 进云同步；只设 #xsj-layer 的 --xsj-font / --xsj-fs-k，气泡 / 引用 / 群名字小字 / 会话列表 / 朋友圈正文评论 / 心声卡缩放，输入框不小于 16px；主聊天、剧场不受影响。②离开了多久（照惟境 v472）：她本人隔 ≥20 分钟再说话 → 那句前一行灰字「⏳ 周惟惟 离开了 3 小时 20 分钟，回来了」（显示时现算，不写进消息），这一轮 addTurnContext 告诉他们她刚回来（回来后已有人回过就不再带）；身份（asAlt）消息不算；群聊按这个群算；主聊天也带同一段本轮背景（跟「让 AI 感知时间」开关，无灰字）。回归 scripts/xsj-font-away-166-regression.mjs。详见 CLAUDE.md 1.0.166。**未真机验证**。
@@ -46,7 +53,7 @@
   - 自定义（⚙）：她/他气泡色、文字色、圆角（settings.xsjLook），6 个纯色背景，壁纸图和两边头像存 IndexedDB（xsj-wallpaper / xsj-avatar-ai / xsj-avatar-user）。客人、点歌提示在小手机里关；剧场/电影卡本来就不在主聊天。
   - 回归 scripts/xiaoshouji-regression.mjs；WebKit 实跑 /workspace/work/perf-wk/xsj.mjs（截图 xiaoshouji.png / -menu / -sheet）。**未真机**。已知：在小手机里他还在打字时点返回会中断这一轮（同主聊天切窗口）。
 - 1.0.115（只主聊天）：他回复中她也能发（queuedReply）+ `[引用:…]`；微信模式开关 1.0.116 起移到小手机。回归 scripts/queue-quote-regression.mjs。
-- 1.0.114：已读不回（readNoReply），1.0.115 起提示只在微信模式里。APP_VERSION 在 index.html；改 sw 版本号时 scripts/*-regression.mjs 同一字符串一起改。测试 `npm test`。
+- 1.0.114：已读不回（readNoReply），1.0.115 起提示只在微信模式里。APP_VERSION 在 index.html。测试 `npm test`。
 - 1.0.113：她中午说的「气泡磨砂」= **她自己发的那条（右边 .msg.user .bubble）**，不是他的对白框。他的山河对白框已还原回 1.0.108 贴图框；她的气泡改半透磨砂（--sh-user-frost，blur 只给最近 16 条）。她说「气泡」时先确认是哪一边。未真机。
 - 1.0.112 提交带了注入后的 index.html，已 --strip。提交前务必跑 `python3 scripts/inject-weather-time.py --strip index.html`。
 - 未真机测：1.0.111 语音；更早的见 CLAUDE.md。
@@ -62,7 +69,7 @@
 ## 通用规矩
 - 先 `git pull --ff-only`（她自己也会推）。
 - 惟境：`npm run lint && npm test && npm run build` 全过才推 main。每次发版同时改三处：public/sw.js 的 CACHE_NAME、src/main.tsx 的 SERVICE_WORKER_RELEASE、App.tsx「应用更新」卡里的「当前版本：vNN」。不要提交 dist/。
-- 顾祁砚：改 sw.js 版本号时，scripts/*-regression.mjs 里同一字符串要一起改；`npm test`（57 个文件）。`npm run build` 的 prebuild 会把天气卡代码（scripts/weather-time.js）用 `/* WX-INJECT-BEGIN … */ … /* WX-INJECT-END … */` 标记块就地注入 index.html，不要把注入结果提交（提交前可 `python3 scripts/inject-weather-time.py --strip index.html`；weather-inject-regression 会拦）。有标记就替换为最新，无标记的旧式残留会让构建报错。角色锁屏自 v370 起直接在 index.html 源码里维护，inject-char-lock.py 只做检查。源码里不要写天气卡入口函数名的字面量。
+- 顾祁砚：发版清单见文首「发版清单」；`npm test`。`npm run build` 的 prebuild 会把天气卡代码（scripts/weather-time.js）用 `/* WX-INJECT-BEGIN … */ … /* WX-INJECT-END … */` 标记块就地注入 index.html，不要把注入结果提交（提交前可 `python3 scripts/inject-weather-time.py --strip index.html`；weather-inject-regression 会拦）。有标记就替换为最新，无标记的旧式残留会让构建报错。角色锁屏自 v370 起直接在 index.html 源码里维护，inject-char-lock.py 只做检查。源码里不要写天气卡入口函数名的字面量。
 - 她用 iPhone 主屏 PWA 测试：全屏弹层要处理键盘高度；按钮用 pointerup 防止要点两次；不要给每条消息加 backdrop-filter（会卡）。用 Python 改文件时，先读完再用 `with open(p,'w')` 写回，否则会把文件清空。
 - 她说"没生效"时，先让她去 设置 → 应用更新 → 强制刷新到最新版，确认版本号。
 

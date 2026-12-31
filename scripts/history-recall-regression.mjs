@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import fs from 'node:fs'
 
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -25,7 +26,7 @@ ok(html.includes('必须先搜索，不能直接说记录不存在'),
   'the model is not told to search before denying a concrete report exists')
 ok(!html.includes('indexedDB.deleteDatabase'),
   'update path must not delete the canonical conversation database')
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'),
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`),
   'service worker cache was not bumped for history recall fixes')
 
 console.log('history recall regression: 11 checks passed')

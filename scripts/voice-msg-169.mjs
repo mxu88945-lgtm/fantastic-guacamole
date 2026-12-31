@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.169 他的语音消息：抽档位/同步载荷/时长格式跑逻辑回归 + 静态接线检查。
 import { readFileSync, existsSync } from 'node:fs'
 import assert from 'node:assert'
@@ -43,12 +44,12 @@ for (const needle of [
   'voiceBarEl(m)', 'voiceMaybeSynthReply(replyConv)',
   'dbPut("voice:" + msg.id', 'dbGet("voice:" + msgId)',
   'fetch("voice-ref.b64.txt"', 'customName: "peiyu-voice"',
-  'const APP_VERSION = "1.0.169"',
+  `const APP_VERSION = "${CUR_APP_VERSION}"`,
 ]) assert.ok(html.includes(needle), 'missing: ' + needle)
 // key 只存 localStorage，不进 settings/备份字段
 assert.ok(!html.includes('settings.sfKey') && !html.includes('"gqy-sf-key", conversations'))
 // 参考音文件在仓库根
 assert.ok(existsSync(new URL('../voice-ref.b64.txt', import.meta.url)), 'voice-ref.b64.txt missing')
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
-assert.ok(sw.includes('role-chat-cache-v570'), 'sw cache bump')
+assert.ok(sw.includes(`role-chat-cache-v${CUR_SW_NUM}`), 'sw cache bump')
 console.log('voice-msg-169 OK')

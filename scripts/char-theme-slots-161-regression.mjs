@@ -1,10 +1,11 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.161 他做的主题能存成好几套、按名字换回：<theme-css name="…"> 存，<theme-use>…</theme-use> 换。
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), "version 1.0.162 / sw v563");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "version 1.0.162 / sw v563");
 const start = html.indexOf("/* char-theme:start"), end = html.indexOf("/* char-theme:end */");
 const lib = new Function("settings", html.slice(start, end) + `
 return { CHAR_THEME_SLOTS_MAX, normalizeCharThemeName, parseCharThemeTagFull, parseCharThemeTag, parseCharThemeUse, stripCharThemeTags, extractCharThemeEdit,

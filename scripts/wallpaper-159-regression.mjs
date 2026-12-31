@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.159 她删完主题后换壁纸没换成功、不显示：
 // iOS 选图回来连接失效时写入挂起，旧逻辑等写成功才显示 -> 一直不显示。
 // 修：先显示再落盘、dbPut 丢旧连接重试、读失败不清空正显示的壁纸、
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const dash = readFileSync(new URL('../src/dashboard.css', import.meta.url), 'utf8');
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), 'version 1.0.159 / sw v560');
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'version 1.0.159 / sw v560');
 
 // 先显示再落盘：replaceChatBgObjectUrl + applyChatBg 在 dbPut 之前
 const setBg = html.slice(html.indexOf('async function setChatBgFile'), html.indexOf('async function clearChatBackground'));

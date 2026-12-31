@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.131 朋友圈：她发的动态下面「某某正在回复…」一闪就没了。
 // 原因：朋友圈专用模型（她设的 DeepSeek V3.2 思考）评论只给 max_tokens 200，思考把预算用完 → 正文空 →
 // completeOnce 抛「没有返回可用正文」→ xsjReactToMine 只 console.warn。修：xsjMoComplete（≥1200、去 <think>、空了 2400 再试、
@@ -16,7 +17,7 @@ function fn(name) {
   if (at < 0) throw new Error(`function ${name} not found`)
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
-ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.131 / sw v532')
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'version 1.0.131 / sw v532')
 
 const ctx = vm.createContext({ console, Date, Math, JSON, Promise, Object, Array, String, Set, Map, RegExp, Number, Error })
 const toasts = []

@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.174 回归：iOS 前台流式回复白屏——崩溃阶段细分 / 回复期间暂停整份存盘和云推送 / 流式降帧 / AudioContext 关闭
 import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -6,8 +7,8 @@ let n = 0;
 const ok = (name, cond) => { if (!cond) { console.error("✗ " + name); process.exit(1); } n++; };
 const fn = (name) => { const i = html.indexOf(name); if (i < 0) return ""; return html.slice(i, i + 4000); };
 
-ok("版本 1.0.174", html.includes('const APP_VERSION = "1.0.174";'));
-ok("sw v575", sw.includes("role-chat-cache-v575"));
+ok("版本 1.0.174", html.includes(`const APP_VERSION = "${CUR_APP_VERSION}";`));
+ok("sw v575", sw.includes(`role-chat-cache-v${CUR_SW_NUM}`));
 // 1 诊断阶段
 ok("拼提示词阶段", html.includes('window.__jycMark?.("拼提示词")'));
 ok("旧的单一阶段去掉", !html.includes('__jycMark?.("等待/接收回复")'));

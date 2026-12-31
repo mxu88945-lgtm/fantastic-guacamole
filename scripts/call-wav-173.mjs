@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION } from "./_version.mjs";
 // 1.0.173 回归：通话录音转 16k 单声道 WAV + iOS 带 codecs 参数的 data URI 不再 bad-audio
 import { readFileSync } from 'node:fs'
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -29,6 +30,6 @@ ok('44.1k 重采样长度对', Math.abs(b2.length - (44 + 16000 * 2)) <= 4)
 
 ok('callProcess 走 WAV 转换', html.includes('await callBlobToAsrDataUri(blob)'))
 ok('bad-audio 人话提示', html.includes('"bad-audio": "这句录音的格式没对上'))
-ok('版本 1.0.174', html.includes('APP_VERSION = "1.0.174"'))
+ok('版本 1.0.174', html.includes(`APP_VERSION = "${CUR_APP_VERSION}"`))
 console.log(`\n${pass} pass, ${fail} fail`)
 process.exit(fail ? 1 : 0)

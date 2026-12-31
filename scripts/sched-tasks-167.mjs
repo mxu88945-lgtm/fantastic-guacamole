@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION } from "./_version.mjs";
 // 1.0.167 他给自己定的事：从 index.html 抽 barkNextTime + extractSchedCalls 跑解析回归。
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert'
@@ -36,5 +37,5 @@ assert.equal(r.creates.length + r.cancels.length, 0); assert.equal(r.text, '普�
 
 assert.ok(html.includes('id="sched-list"'), 'settings list missing')
 assert.ok(html.includes('【你给自己定的事】'), 'prompt note missing')
-assert.ok(html.includes('APP_VERSION = "1.0.167"'), 'version missing')
+assert.ok(html.includes(`APP_VERSION = "${CUR_APP_VERSION}"`), 'version missing')
 console.log('sched-tasks-167 OK')

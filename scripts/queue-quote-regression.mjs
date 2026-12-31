@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.115：他回复中她也能发（排队，他说完自动再回一轮）+ 他可以 [引用:…] 回她某句 + 每个对话的「微信模式」开关
 import fs from 'node:fs'
 import vm from 'node:vm'
@@ -25,8 +26,8 @@ function constLine(name) {
 }
 
 // ---------- version ----------
-has('const APP_VERSION = "1.0.174"', 'APP_VERSION must be 1.0.115')
-ok(sw.includes('const CACHE = "role-chat-cache-v575"'), 'sw cache must be v516')
+has(`const APP_VERSION = "${CUR_APP_VERSION}"`, 'APP_VERSION must be 1.0.115')
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), 'sw cache must be v516')
 
 // ---------- prompt notes: 微信模式 only ----------
 {

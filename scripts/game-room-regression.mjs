@@ -1,3 +1,4 @@
+import { CUR_SW_NUM } from "./_version.mjs";
 import { readFileSync } from "node:fs";
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
@@ -28,7 +29,7 @@ ok(js.includes('state.value.history = state.value.history.slice(0, 30)'), "game 
 ok(dashboard.includes('window.JYCGameRoom?.summary?.(data.roleId)'), "dashboard game summary is not role-isolated");
 ok(html.includes('openChatWithDraft: (text)'), "dashboard bridge cannot carry a game prompt to chat");
 ok(css.includes('@media (max-width: 720px)'), "mobile game-room layout is missing");
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache was not bumped to v166");
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache was not bumped to v166");
 
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 ok(new Set(ids).size === ids.length, "game-room change introduced duplicate DOM ids");

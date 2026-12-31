@@ -1,9 +1,10 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.134 导出备份分段拼接：结果解析后与整份 JSON.stringify 完全一致；版本号。
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), "version 1.0.134 / sw v535");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), "version 1.0.134 / sw v535");
 const start = html.indexOf("const BACKUP_CHUNK_CHARS");
 const end = html.indexOf("// Export all data (conversations + settings)", start);
 assert.ok(start > 0 && end > start, "helper present");

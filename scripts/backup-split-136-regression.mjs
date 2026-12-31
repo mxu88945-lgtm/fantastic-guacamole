@@ -1,9 +1,10 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.136 iPhone 分卷备份：大图抽进图片分卷，恢复时换回，数据与原来一致；恢复可多选文件。
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), "version 1.0.136 / sw v537");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), "version 1.0.136 / sw v537");
 assert.ok(/id="importFile"[^>]*multiple/.test(html), "restore picker accepts several files");
 assert.ok(html.includes("importBackupFiles(fs)"), "picker goes through importBackupFiles");
 const start = html.indexOf("const BACKUP_CHUNK_CHARS");

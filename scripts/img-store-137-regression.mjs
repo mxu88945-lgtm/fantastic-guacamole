@@ -1,10 +1,11 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.137 聊天图片单独存：存储副本里大图换成引用、内存对象不动；读回后与原来完全一致；
 // 读不回的引用原样保留（不丢）；请求体里的引用在 fetch 前换回原图；保存只写新图。
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), "version 1.0.137 / sw v538");
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`) && sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}"`), "version 1.0.137 / sw v538");
 const a = html.indexOf("const IMG_MIN = 65536"), b = html.indexOf("if (typeof window !== \"undefined\" && typeof window.fetch", a);
 assert.ok(a > 0 && b > a, "img store block present");
 assert.ok(html.includes('typeof convToStored === "function" ? await convToStored(conv) : conv'), "conversation writes go through convToStored");

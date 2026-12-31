@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.73/1.0.74 一起看：选本地视频 → 他按人设写带时间点的陪看反应（弹幕）→ 暂停聊这一段 → 看完存一条记录 + 感想。
 // 纯函数（选路/抽帧时间/组请求/解析 JSON/记录文字）+ 真实 streamChat：视频/帧只挂在请求副本最后一条用户消息上，
 // system 与不带视频时逐字节相同（缓存不破）、历史和存储不变、不走中继、原生视频被拒不换排布重传、看完那轮的本轮背景送到。
@@ -19,8 +20,8 @@ const between = (start, end) => {
   return html.slice(a, b);
 };
 
-ok(sw.includes('const CACHE = "role-chat-cache-v575";'), "service worker cache bumped");
-ok(html.includes('const APP_VERSION = "1.0.174"'), "app version bumped");
+ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), "service worker cache bumped");
+ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`), "app version bumped");
 ok(/<button data-act="watch"[^>]*>[\s\S]*?一起看<\/button>/.test(html), "+ 菜单里有「一起看」");
 ok(html.includes('else if (act === "watch") window.dispatchEvent(new CustomEvent("jyc:watch-open"))'), "一起看按钮打开选择器");
 ok(html.includes('<script type="module" src="./src/watch-together.js"></script>') && html.includes('<link rel="stylesheet" href="./src/watch-together.css" />'), "module + css loaded");

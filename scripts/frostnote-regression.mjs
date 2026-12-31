@@ -1,3 +1,4 @@
+import { CUR_APP_VERSION, CUR_SW_NUM } from "./_version.mjs";
 // 1.0.71 磨砂信笺：浅灰信笺的副本 + 磨砂玻璃。检查新主题在、浅灰信笺原样未动。
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -7,8 +8,8 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8')
 const grey = readFileSync(new URL('../src/theme-greynote.css', import.meta.url), 'utf8')
 const frost = readFileSync(new URL('../src/theme-frostnote.css', import.meta.url), 'utf8')
 
-assert.ok(html.includes('const APP_VERSION = "1.0.174"'), 'app version bumped')
-assert.ok(sw.includes('const CACHE = "role-chat-cache-v575";'), 'service worker bumped')
+assert.ok(html.includes(`const APP_VERSION = "${CUR_APP_VERSION}"`), 'app version bumped')
+assert.ok(sw.includes(`const CACHE = "role-chat-cache-v${CUR_SW_NUM}";`), 'service worker bumped')
 
 // ---- 浅灰信笺不变 ----
 const greyHash = createHash('sha256').update(grey).digest('hex')
