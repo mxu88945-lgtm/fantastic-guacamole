@@ -11200,6 +11200,8 @@ async function transcribeVoiceBlob(blob) {
   const language = String(settings.sttLanguage || "").trim().split(/[-_]/)[0];
   if (language) form.append("language", language);
   form.append("response_format", "json");
+  // 1.0.176 语音输入走硅基流动时也占同一个每分钟名额
+  if (/siliconflow/i.test(url) && typeof voiceRateAcquire === "function") await voiceRateAcquire();
   const response = await fetch(url, {
     method: "POST",
     headers: { "authorization": "Bearer " + key },
@@ -27359,19 +27361,79 @@ function voiceSaveMode() {
   showToast(voiceMode() === "off" ? "语音关了，他只发文字" : voiceMode() === "always" ? "每条回复都带语音" : "只主动消息带语音", 3000);
   if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
 }
-async function voicePost(path, data) {
+// 1.0.176 硅基流动请求节流 + 限流自动重试。转文字（/voice/asr）、合成（/voice/synth，通话 + 1.0.169 语音消息 + 试听）、
+// 建音色共用一个每分钟计数：滑动 60 秒内最多 VOICE_RPM_CAP 次、相邻两次至少隔 VOICE_MIN_GAP_MS。
+// 遇到 429：按 Retry-After（有就用，最多 30 秒）或 2s→4s→8s 退避自动重试最多 3 次，仍失败才把 rate-limit 交给上层；
+// 声线不变（绝不因为限流换成预置男声）。上限可用 localStorage gqy-voice-rpm 临时改（2–60），没有界面。
+const VOICE_RPM_DEFAULT = 8, VOICE_MIN_GAP_MS = 2000, VOICE_RL_BACKOFF = [2, 4, 8];
+const VOICE_RATE_PATHS = ["/voice/asr", "/voice/synth", "/voice/create"];
+const voiceRate = { times: [], lastAt: 0, chain: Promise.resolve() };
+function voiceRpmCap() {
+  const n = Number(localStorage.getItem("gqy-voice-rpm"));
+  return n >= 2 && n <= 60 ? Math.floor(n) : VOICE_RPM_DEFAULT;
+}
+function voiceRateWaitMs(now = Date.now(), cap = voiceRpmCap()) {
+  voiceRate.times = voiceRate.times.filter(t => now - t < 60000);
+  let w = voiceRate.lastAt ? voiceRate.lastAt + VOICE_MIN_GAP_MS - now : 0;
+  if (voiceRate.times.length >= cap) w = Math.max(w, voiceRate.times[voiceRate.times.length - cap] + 60000 - now);
+  return Math.max(0, w);
+}
+/** 排队拿一个请求名额（串行，避免同一瞬间连发）。onWait(秒) 在需要等 ≥3 秒时提示。 */
+function voiceRateAcquire(onWait) {
+  const run = voiceRate.chain.then(async () => {
+    for (;;) {
+      const w = voiceRateWaitMs();
+      if (w <= 0) break;
+      if (onWait && w >= 3000) { try { onWait(Math.ceil(w / 1000)); } catch (_) {} }
+      await new Promise(r => setTimeout(r, Math.min(w, 1000)));
+    }
+    const now = Date.now();
+    voiceRate.times.push(now); voiceRate.lastAt = now;
+  });
+  voiceRate.chain = run.catch(() => {});
+  return run;
+}
+function voiceRetryAfterSec(res, body) {
+  const h = Number(res?.headers?.get?.("retry-after"));
+  const b = Number(body?.retryAfter ?? body?.detail?.retryAfter);
+  const v = h > 0 ? h : b > 0 ? b : 0;
+  return v ? Math.min(30, Math.ceil(v)) : 0;
+}
+function voiceIsRateLimited(res, body) { return res?.status === 429 || body?.reason === "rate-limit"; }
+async function voicePost(path, data, opts = {}) {
   const cfg = roleWakeConfig();
-  const res = await fetch(cfg.url + path, { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify(data) });
-  let body = {}; try { body = await res.json(); } catch (_) {}
-  if (!res.ok && body.ok === undefined) throw new Error("HTTP " + res.status);
-  return body;
+  const counted = VOICE_RATE_PATHS.includes(path);
+  const tries = opts.retry === false ? 0 : VOICE_RL_BACKOFF.length;
+  const alive = () => !opts.alive || opts.alive();
+  for (let attempt = 0; ; attempt++) {
+    if (counted) await voiceRateAcquire(opts.onWait);
+    if (!alive()) return { ok: false, reason: "cancelled" };
+    const res = await fetch(cfg.url + path, { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify(data) });
+    let body = {}; try { body = await res.json(); } catch (_) {}
+    if (voiceIsRateLimited(res, body)) {
+      if (attempt < tries && alive()) {
+        let sec = voiceRetryAfterSec(res, body) || VOICE_RL_BACKOFF[attempt];
+        while (sec > 0 && alive()) {
+          if (opts.onRetry) { try { opts.onRetry(sec, attempt + 1); } catch (_) {} }
+          await new Promise(r => setTimeout(r, 1000)); sec--;
+        }
+        if (!alive()) return { ok: false, reason: "cancelled" };
+        continue;
+      }
+      if (body.ok === undefined) body = { ok: false, reason: "rate-limit", error: "HTTP 429" };
+      body.retried = attempt;
+      return body;
+    }
+    if (!res.ok && body.ok === undefined) throw new Error("HTTP " + res.status);
+    return body;
+  }
 }
 function voiceRoleId() { return roleWakeRoleId(latestRoleConversation()); }
 const VOICE_REASON_TEXT = {
   realname: "硅基流动账号还没实名认证，克隆音色用不了——先用预置男声 alex，实名后回来再点一次「用裴屿声线」",
   auth: "硅基流动密钥不对，检查一下再试——先用预置男声 alex",
   quota: "硅基流动余额不足——先用预置男声 alex",
-  "rate-limit": "硅基流动限流了，稍等一会儿再点——先用预置男声 alex",
+  "rate-limit": "硅基流动限流了，自动重试 3 次还不行，过一会儿再试（声线不变）",
   forbidden: "硅基流动拒绝了这次请求——先用预置男声 alex",
   timeout: "连硅基流动超时——先用预置男声 alex，稍后再点一次",
   network: "连不上硅基流动——先用预置男声 alex，稍后再点一次",
@@ -27394,16 +27456,19 @@ async function voiceCreate() {
   try {
     // 参考音以 base64 文本文件放仓库（push 通道只走 UTF-8），建音色时才拉，不拖慢平时加载
     const audio = "data:audio/mpeg;base64," + (await (await fetch("voice-ref.b64.txt", { cache: "no-store" })).text()).trim();
-    const body = await voicePost("/voice/create", { roleId: voiceRoleId(), key: sfKey(), audio, text: VOICE_REF_TEXT, customName: "peiyu-voice" });
+    const body = await voicePost("/voice/create", { roleId: voiceRoleId(), key: sfKey(), audio, text: VOICE_REF_TEXT, customName: "peiyu-voice" }, { onRetry: (sec, n) => showToast("硅基流动限流了，" + sec + " 秒后重试（第 " + n + " 次）", 1200) });
     if (body.ok && body.uri) {
       localStorage.setItem("gqy-voice-uri", body.uri);
       voiceRenderStatus();
       showToast("🎙 裴屿声线建好了，他以后用这个声线找你", 5000);
       if (typeof roleWakeSyncAfterChat === "function") roleWakeSyncAfterChat();
+    } else if (["rate-limit", "timeout", "network"].includes(body.reason) && voiceUri()) {
+      // 1.0.176 限流/网络这种一时的失败不清掉已建好的声线
+      showToast((VOICE_REASON_TEXT[body.reason] || "建音色没成") + "——已有的裴屿声线照用" + voiceErrDetail(body), 9000);
     } else {
       localStorage.removeItem("gqy-voice-uri");
       voiceRenderStatus();
-      showToast((VOICE_REASON_TEXT[body.reason] || ("建音色没成（" + (body.reason || "未知") + "）——先用预置男声 alex")) + voiceErrDetail(body), 9000);
+      showToast((VOICE_REASON_TEXT[body.reason] || ("建音色没成（" + (body.reason || "未知") + "）")).replace(/——先用预置男声 alex.*$/, "") + "——先用预置男声 alex" + voiceErrDetail(body), 9000);
     }
   } catch (e) { showToast("建音色没成：" + (e.message || e) + "——先用预置男声 alex", 6000); }
 }
@@ -27411,7 +27476,7 @@ async function voiceTest() {
   if (voiceMode() === "off") { showToast("先把语音档位打开（只主动消息或每条都带）", 4000); return; }
   if (!sfKey()) { showToast("先填硅基流动密钥", 3500); return; }
   try {
-    const body = await voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text: "惟惟，听好了，我来了。", test: true });
+    const body = await voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text: "惟惟，听好了，我来了。", test: true }, { onRetry: (sec, n) => showToast("硅基流动限流了，" + sec + " 秒后重试（第 " + n + " 次）", 1200) });
     if (body.ok && body.voice?.b64) {
       const a = new Audio("data:" + body.voice.mime + ";base64," + body.voice.b64);
       await a.play();
@@ -27668,6 +27733,8 @@ function callEnsureUI() {
   .call-name{font-size:22px;font-weight:600}
   .call-status{font-size:14px;color:var(--text-dim);min-height:20px;max-width:340px;line-height:1.45}
   .call-status.err{color:#d84b4b}
+  .call-replay{border:1px solid var(--border);background:var(--bg-panel);color:var(--text);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .call-replay[hidden]{display:none}
   .call-timer{font-size:13px;color:var(--text-dim);font-variant-numeric:tabular-nums}
   .call-subs{width:100%;max-width:520px;display:flex;flex-direction:column;gap:10px;min-height:96px;justify-content:flex-end}
   .call-sub{font-size:15px;line-height:1.55;padding:10px 14px;border-radius:16px;max-height:30vh;overflow:auto}
@@ -27690,6 +27757,7 @@ function callEnsureUI() {
       <div class="call-name" id="call-name"></div>
       <div class="call-status" id="call-status">接通中…</div>
       <div class="call-timer" id="call-timer">00:00</div>
+      <button type="button" class="call-replay" id="call-replay" hidden>🔁 点一下重播</button>
     </div>
     <div class="call-subs">
       <div class="call-sub her" id="call-sub-her"></div>
@@ -27713,6 +27781,7 @@ function callEnsureUI() {
   $("call-hangup").onclick = () => callEnd(true);
   $("call-mute").onclick = () => callToggleMute();
   $("call-action").onclick = () => callAction();
+  $("call-replay").onclick = (e) => { e.stopPropagation(); callUnlockAudio(); callReplay(); };
   // 每次点屏幕都是 iOS 认的手势：顺手解锁播放；被拦住的声音在这一下里补播
   const onTap = () => {
     callUnlockAudio();
@@ -27812,6 +27881,7 @@ async function callOpen() {
   const av = $("call-avatar");
   av.innerHTML = settings.aiAvatar ? '<img alt="" src="' + escapeHtml(settings.aiAvatar) + '">' : escapeHtml(name.slice(0, 1));
   $("call-sub-her").textContent = ""; $("call-sub-him").textContent = "";
+  callReplayShow(false);
   $("call-timer").textContent = "00:00";
   $("call-mute").classList.remove("on");
   $("call-overlay").classList.add("open");
@@ -28051,20 +28121,51 @@ async function callPlayAudio(b64, mime, gen) {
     return r;
   }
 }
-// 流式：回复一句一句到，凑够一句就送去合成；合成下一句和播这一句同时进行。
+// 1.0.176 每轮只合成一次：流式时把能念的句子攒着（字幕照样边到边显示），回复收完整段合成一次。
+// 只有对白很长时最多分 2 段：流式中攒够 CALL_SEG_EARLY_CHARS 字先送第 1 段（剩下的收尾时作第 2 段），
+// 或收完后超过 CALL_SEG_SPLIT_CHARS 字从中间句号处切成 2 段；两段之间的间隔由 voicePost 的节流保证（≥2 秒）。
+// 1.0.175 每句一合成、一轮 2–3 次请求，加上转文字，在她账号上撞了 429（RPM limit exceeded）。
+const CALL_SEG_EARLY_CHARS = 110, CALL_SEG_SPLIT_CHARS = 160, CALL_SEG_MAX = 2;
+function callSplitTwo(texts) {
+  const all = texts.join(" ");
+  if (all.length <= CALL_SEG_SPLIT_CHARS || texts.length < 2) return [all];
+  let acc = 0, best = 1, bestD = Infinity;
+  for (let i = 1; i < texts.length; i++) {
+    acc += texts[i - 1].length + 1;
+    const d = Math.abs(acc - all.length / 2);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return [texts.slice(0, best).join(" "), texts.slice(best).join(" ")];
+}
 function callSpeechBegin(gen, aiName) {
   const cs = callState;
-  const sp = { gen, aiName, raw: "", taken: 0, queue: [], spoken: [], done: false, played: 0, error: "", fatal: false, frozen: false, wake: null, pushed: 0 };
+  const sp = { gen, aiName, raw: "", taken: 0, queue: [], pending: [], segs: 0, spoken: [], failed: [], done: false, played: 0, error: "", fatal: false, frozen: false, wake: null, pushed: 0 };
   cs.speech = sp;
   sp.loop = callSpeechLoop(sp);
   return sp;
 }
+function callSpeechWake(sp) { if (sp.wake) { const w = sp.wake; sp.wake = null; w(); } }
+function callSpeechQueue(sp, text) {
+  if (!text) return;
+  sp.queue.push(text); sp.segs++;
+  callSpeechWake(sp);
+}
 function callSpeechPush(sp, sentence) {
   const say = callSentenceSpeakable(sentence, sp.aiName);
   if (!say) return;
-  sp.queue.push(say); sp.spoken.push(say); sp.pushed++;
+  sp.pending.push(say); sp.spoken.push(say); sp.pushed++;
   const sub = $("call-sub-him"); if (sub) sub.textContent = sp.spoken.join(" ");
-  if (sp.wake) { const w = sp.wake; sp.wake = null; w(); }
+  // 很长：流式中先送第 1 段（只这一次），剩下的收尾时作第 2 段
+  if (!sp.done && sp.segs === 0 && sp.pending.join(" ").length >= CALL_SEG_EARLY_CHARS) {
+    const t = sp.pending.join(" "); sp.pending = [];
+    callSpeechQueue(sp, t);
+  }
+}
+function callSpeechFlush(sp) {
+  if (!sp.pending.length) return;
+  const parts = sp.segs === 0 ? callSplitTwo(sp.pending) : [sp.pending.join(" ")];
+  sp.pending = [];
+  for (const t of parts.slice(0, CALL_SEG_MAX - sp.segs)) callSpeechQueue(sp, t);
 }
 function callStreamFeed(sp, delta) {
   if (sp.frozen) return;
@@ -28083,23 +28184,25 @@ function callStreamFinish(sp, reply) {
   const rest = safe.slice(next).trim();
   if (rest) callSpeechPush(sp, rest);
   sp.done = true;
-  if (sp.wake) { const w = sp.wake; sp.wake = null; w(); }
+  callSpeechFlush(sp);
+  callSpeechWake(sp);
+}
+function callReplayShow(on) {
+  const b = $("call-replay");
+  if (b) b.hidden = !on;
 }
 async function callSpeechLoop(sp) {
   const cs = callState;
   const alive = () => cs.active && callState === cs && sp.gen === cs.gen && !cs.interrupt;
-  const takeBatch = () => {
-    if (!sp.queue.length) return "";
-    let t = sp.queue.shift();
-    if (sp.played > 0 || sp.pushed > 1) while (sp.queue.length && (t + sp.queue[0]).length <= 120) t += " " + sp.queue.shift();
-    return t;
-  };
-  const synth = (text) => voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text, call: true, maxChars: 300 })
-    .catch(e => ({ ok: false, reason: "network", error: e?.message || String(e) }));
+  const synth = (text) => voicePost("/voice/synth", { roleId: voiceRoleId(), key: sfKey(), uri: voiceUri(), mode: voiceMode(), text, call: true, maxChars: 300 }, {
+    alive,
+    onRetry: (sec, n) => { if (alive()) callSetStatus("限流了，" + sec + " 秒后重试（第 " + n + " 次）", true); },
+    onWait: (sec) => { if (alive() && cs.phase !== "speaking") callSetStatus("请求有点密，" + sec + " 秒后合成（防限流）"); },
+  }).catch(e => ({ ok: false, reason: "network", error: e?.message || String(e) }));
   let next = null;
   while (true) {
     if (!alive()) return;
-    if (!next && !sp.fatal) { const t = takeBatch(); if (t) next = { text: t, p: synth(t) }; }
+    if (!next && !sp.fatal && sp.queue.length) { const t = sp.queue.shift(); next = { text: t, p: synth(t) }; }
     if (!next) {
       if (sp.done || sp.fatal) return;
       await new Promise(r => { sp.wake = r; });
@@ -28110,17 +28213,38 @@ async function callSpeechLoop(sp) {
     const body = await cur.p;
     if (!alive()) return;
     if (!body?.ok || !body.voice?.b64) {
+      if (body?.reason === "cancelled") return;
       sp.error = callSynthReasonText(body || {});
       if (CALL_SYNTH_FATAL.includes(body?.reason)) sp.fatal = true;
-      callSetStatus("没声音：" + sp.error, true);
+      else sp.failed.push(cur.text);
+      callSetStatus("没声音：" + sp.error + (sp.fatal ? "" : "——点「重播」再念一次"), true);
       continue;
     }
-    if (!sp.fatal) { const t2 = takeBatch(); if (t2) next = { text: t2, p: synth(t2) }; }
+    if (!sp.fatal && sp.queue.length) { const t2 = sp.queue.shift(); next = { text: t2, p: synth(t2) }; }
     callSetPhase("speaking", body.voice.preset ? "他在说…（预置男声，还没建裴屿声线）" : "他在说…");
     const r = await callPlayAudio(body.voice.b64, body.voice.mime, sp.gen);
     if (r?.ok) sp.played++;
-    else if (r?.err && alive()) { sp.error = "播放失败：" + r.err; callSetStatus("没声音：" + sp.error, true); await new Promise(res => setTimeout(res, 1500)); }
+    else if (r?.err && alive()) { sp.failed.push(cur.text); sp.error = "播放失败：" + r.err; callSetStatus("没声音：" + sp.error + "——点「重播」再念一次", true); await new Promise(res => setTimeout(res, 1500)); }
   }
+}
+// 1.0.176 点一下重播：限流重试完仍失败 / 播放失败的那段，她点「重播」再合成念一次（声线不变），念完接着听。
+async function callReplay() {
+  const cs = callState;
+  if (!cs?.active || !cs.replayTexts?.length) return;
+  const texts = cs.replayTexts; cs.replayTexts = null;
+  callReplayShow(false);
+  cs.gen += 1;
+  const gen = cs.gen;
+  cs.interrupt = false;
+  clearInterval(cs.vadInt);
+  if (cs.recorder && cs.recorder.state !== "inactive") { cs.discard = true; try { cs.recorder.stop(); } catch (_) {} cs.discard = false; }
+  const sp = callSpeechBegin(gen, settings.aiName || activeRole()?.name || "");
+  for (const t of texts) callSpeechQueue(sp, t);
+  sp.done = true; callSpeechWake(sp);
+  await sp.loop;
+  if (!cs.active || gen !== cs.gen) return;
+  if (sp.failed.length) { cs.replayTexts = sp.failed.slice(); callReplayShow(true); await new Promise(r => setTimeout(r, 2500)); }
+  if (cs.active && gen === cs.gen && !cs.muted) callListen();
 }
 async function callProcess(recorder) {
   const cs = callState;
@@ -28133,14 +28257,19 @@ async function callProcess(recorder) {
   let text = "";
   try {
     const audio = await callBlobToAsrDataUri(blob);
-    const body = await voicePost("/voice/asr", { roleId: voiceRoleId(), key: sfKey(), audio });
-    if (!cs.active || gen !== cs.gen) return;
+    const asrAlive = () => cs.active && callState === cs && gen === cs.gen;
+    const body = await voicePost("/voice/asr", { roleId: voiceRoleId(), key: sfKey(), audio }, {
+      alive: asrAlive,
+      onRetry: (sec, n) => { if (asrAlive()) callSetStatus("限流了，" + sec + " 秒后重试（第 " + n + " 次）", true); },
+      onWait: (sec) => { if (asrAlive()) callSetStatus("请求有点密，" + sec + " 秒后转文字（防限流）"); },
+    });
+    if (!cs.active || gen !== cs.gen || body.reason === "cancelled") return;
     if (!body.ok || !body.text) {
       if (body.reason === "empty" || body.reason === "too-short") { if (!cs.muted) callListen(); return; }
       const fatal = ["auth", "quota", "no-key", "off", "call-daily-limit", "not-allowed"].includes(body.reason);
-      $("call-sub-him").textContent = (VOICE_REASON_TEXT[body.reason] || ("没听清（" + (body.reason || "未知") + "）")) + voiceErrDetail(body);
-      callSetPhase(fatal ? "error" : "thinking", fatal ? "转文字失败：" + (body.reason || "未知") + "，挂断看看吧" : "没听清，再说一次", true);
-      if (!fatal) setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, 1200);
+      $("call-sub-him").textContent = (VOICE_REASON_TEXT[body.reason] || ("没听清（" + (body.reason || "未知") + "）")).replace(/——先用预置男声 alex.*$/, "") + voiceErrDetail(body);
+      callSetPhase(fatal ? "error" : "thinking", fatal ? "转文字失败：" + (body.reason || "未知") + "，挂断看看吧" : body.reason === "rate-limit" ? "限流了，重试 3 次还不行——等几秒再说一次" : "没听清，再说一次", true);
+      if (!fatal) setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, body.reason === "rate-limit" ? 4000 : 1200);
       return;
     }
     text = callFixTranscript(body.text);
@@ -28154,6 +28283,7 @@ async function callProcess(recorder) {
   if (!text) { if (!cs.muted) callListen(); return; }
   $("call-sub-her").textContent = text;
   $("call-sub-him").textContent = "";
+  cs.replayTexts = null; callReplayShow(false);
   callSetPhase("thinking", "他在想…");
   const aiName = settings.aiName || activeRole()?.name || "";
   const sp = callSpeechBegin(gen, aiName);
@@ -28179,12 +28309,13 @@ async function callProcess(recorder) {
     setTimeout(() => { if (cs.active && !cs.muted && gen === cs.gen) callListen(); }, 1500);
     return;
   }
-  if (!sp.frozen) callStreamFinish(sp, reply); else { sp.done = true; if (sp.wake) sp.wake(); }
+  if (!sp.frozen) callStreamFinish(sp, reply); else { sp.done = true; callSpeechFlush(sp); callSpeechWake(sp); }
   if (!sp.pushed) {
     $("call-sub-him").textContent = callCleanForSpeech(reply).slice(0, 300);
     callSetStatus("他这句全是动作旁白，没有说出口的话", true);
   }
   await sp.loop;
+  if (sp.failed.length && cs.active && gen === cs.gen) { cs.replayTexts = sp.failed.slice(); callReplayShow(true); }
   if (sp.error && !sp.played && cs.active && gen === cs.gen) await new Promise(r => setTimeout(r, 2500)); // 让她看清没声音的原因
   if (cs.active && gen === cs.gen && !cs.muted) callListen();
   else if (cs.active && cs.muted) callSetPhase("paused", "静音中，他听不见");
@@ -28193,6 +28324,7 @@ function callEnd(announce) {
   const cs = callState;
   if (!cs) return;
   cs.active = false; cs.gen += 1;
+  cs.replayTexts = null; callReplayShow(false);
   window.__callActive = false;
   window.__callOnDelta = null; window.__callStreamStart = null;
   clearInterval(cs.timerInt); clearInterval(cs.vadInt);
@@ -29910,7 +30042,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.175";
+const APP_VERSION = "1.0.176";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

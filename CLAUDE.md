@@ -4,7 +4,15 @@
 - 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
 - 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。
 - push 前：`git pull --rebase` → `npm test` → `npm run build` → `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo；推完确认 Actions 部署成功。
-- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.175 / sw v576。
+- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.176 / sw v577。
+
+## 1.0.176（2026-12-31）语音通话防限流：每轮只合成一次 / 429 自动重试 / 每分钟节流（sw v577）
+- 她 iOS 真机 1.0.175 通话 00:10 报「硅基流动限流了，稍等一会儿再点——先用预置男声 alex（硅基流动 HTTP 429：RPM limit exceeded）」。那句带「先用预置男声 alex」的文字只有**转文字**失败分支会原样显示（合成分支会剥掉这半句），所以这次 429 推断是 /voice/asr（SenseVoiceSmall）返回的；1.0.175 每轮 2–3 次合成 + 转文字，同一分钟请求偏密。硅基流动限流是**账户级、按模型分开算**（官方 docs.siliconflow.cn 用户指南 Rate Limits），具体 RPM 只在她账号的模型广场里看得到；role-wake 只回 detail {status, code, message}，**不转发 Retry-After / 上限数**，所以她的实际 RPM 没法确认。没动 Worker。
+- 每轮只合成一次：callSpeechPush 只攒句子（字幕照样边到边显示），callStreamFinish 收完后 callSpeechFlush 整段合成一次。很长才分 2 段（CALL_SEG_MAX=2）：流式中能念的字攒够 CALL_SEG_EARLY_CHARS=110 先送第 1 段、剩下收尾作第 2 段；或收完超过 CALL_SEG_SPLIT_CHARS=160 字 callSplitTwo 从中间句号切。maxChars 仍 300。重试流（frozen）收尾也 flush。代价：短回复要等整段收完才开始合成（比 1.0.175 慢一两秒）。
+- voicePost 统一节流 + 429 重试（/voice/asr、/voice/synth、/voice/create 共用一个计数，通话、1.0.169 语音消息、试听、建音色都走它）：滑动 60 秒最多 VOICE_RPM_DEFAULT=8 次（localStorage gqy-voice-rpm 可临时改 2–60，无界面），相邻 ≥ VOICE_MIN_GAP_MS=2000（也保证两段合成的间隔），voiceRateAcquire 串行排队。遇 429（HTTP 429 或 reason rate-limit）：Retry-After（头或 body.retryAfter，≤30s）否则 2s→4s→8s，最多重试 3 次，opts.onRetry(秒, 第几次) 每秒回调；opts.alive 为假（挂断/换轮）返回 reason cancelled。语音输入（transcribeVoiceBlob）地址是 siliconflow 时也先 voiceRateAcquire。
+- 通话状态行：「限流了，X 秒后重试（第 n 次）」（转文字和合成都有），节流要等 ≥3 秒时「请求有点密，X 秒后合成/转文字（防限流）」。重试完仍失败：合成→「没声音：硅基流动限流了…（声线不变）——点「重播」再念一次」，头像下出「🔁 点一下重播」（#call-replay，callReplay 丢掉正在听的录音、重新合成那段念完再听；新一轮/挂断隐藏）；转文字→「限流了，重试 3 次还不行——等几秒再说一次」，4 秒后再听。
+- 不换声线：VOICE_REASON_TEXT rate-limit 改成不提 alex；voiceCreate 遇 rate-limit/timeout/network 且已有声线时不再 removeItem("gqy-voice-uri")（以前建音色撞限流会把裴屿声线清掉、之后全变 alex）。
+- 回归 scripts/voice-rate-176-regression.mjs（21 项，假钟跑退避/节流）；call-voice-175 的「流式中就开始合成」改成「整段只合成一次」。**未真机验证**。
 
 ## 1.0.175（2026-12-31）语音通话三件事：转文字纠错 / 像打电话 / 有声音 + 流式（sw v576）
 - 她 iOS 真机：说「顾祁砚，我醒了」转成「顾启燕，我醒了。😔」；他回小说式旁白；完全没声音。

@@ -58,7 +58,7 @@ const b3 = { max_tokens: 20000, thinking: { type: 'enabled' } }; T.callCapTokens
 ok('通话 max_tokens 调小（思考模型留余量）', b1.max_tokens === 400 && b2.max_tokens === 1500 && b3.max_tokens === 20000)
 ok('电话口语提示', /只写顾祁砚此刻说出口的话/.test(T.callPhoneTurnNote('顾祁砚', '周惟惟')) && /1–3 句/.test(T.callPhoneTurnNote()))
 ok('她的话纠错后落聊天记录', messages[0]?.content === '顾祁砚，我醒了。')
-ok('流式中就开始合成（不等整段）', globalThis.__synthDuringStream >= 1)
+ok('1.0.176 起短回复整段只合成一次（流式中不合成）', globalThis.__synthDuringStream === 0 && synth.length === 1)
 ok('念的只有对白', synth.join('|') === '醒了？|我也刚醒，想你了。' || synth.join(' ') === '醒了？ 我也刚醒，想你了。')
 ok('一轮后继续听', globalThis.__listened === 1)
 ok('流式钩子接在 streamChatOnce', html.includes('window.__callOnDelta?.(delta)') && html.includes('callPhoneTurnNote(settings.aiName, settings.userName)') && html.includes('callCapTokens(body,'))
