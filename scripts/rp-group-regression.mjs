@@ -507,7 +507,7 @@ const completion = vm.createContext({
   roleplayBackstageControl: context.roleplayBackstageControl,
   stripIndependentRoleplayControls: context.stripIndependentRoleplayControls,
   isRoleplayConversation: () => true, uid: () => "independent-response",
-  requestAnimationFrame: fn => { fn(); return 1; }, cancelAnimationFrame() {}, setTimeout,
+  requestAnimationFrame: fn => { fn(); return 1; }, cancelAnimationFrame() {}, setTimeout, clearTimeout,
   createStreamContentGate: emit => ({ push: emit, finish() {} }),
   makeMsgEl: () => ({ querySelector: () => ({ isConnected: false, innerHTML: "" }), remove() {} }),
   $: () => ({ appendChild() {} }),

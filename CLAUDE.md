@@ -1,5 +1,14 @@
 # CLAUDE.md
 
+## 1.0.174（2026-12-31）修 iOS 前台流式回复白屏（sw v575）
+- 她：iPhone 主屏 App 前台等他回复时白屏重开，提示「上次异常退出 · 等待/接收回复 · 聊天 · 186 条」。推断（未真机确认）是内存峰值：流式每帧整条重算 bubbleHtml + 每帧两次滚动/强制排版，同时 saveConversations 整份写 IndexedDB、schedulePush 序列化整份对话上云，叠在一起把 WebKit 顶爆。
+- 诊断：崩溃标记（jyc_alive.stage）细分：`拼提示词`（streamChatOnce 开头，替换原「等待/接收回复」）→ `上传`（提示词拼好、发请求前）→ `流式中 · 已收 N 字`（第一个字起，按收到的字触发、至少隔 2 秒写一次，不另开定时器）→ `收尾`（流结束后剥标记/分条）→ 回复结束 `空闲`；`存盘`（queueConversationWrite 执行期间）/ `云同步`（pushCloudNow 队列执行期间），做完由 jycStageRestore 还原（回复相关阶段在没回复时还原成空闲）。下次再白屏看提示里的阶段和字数就知道死在哪一步。
+- 回复期间暂停整份存盘 / 云推送：generateSingleReply 在 try 前 replyStreamBegin()、finally 一开头 replyStreamEnd()（在 finally 那次 saveConversations 之前，所以收尾那次照写）。replyStreamActive()（计数 > 0 且不超过 REPLY_DEFER_MAX_MS=120s）时：flushConversationSave 顺延（convSaveDeferred，5s 兜底重查），schedulePush 顺延（cloudPushDeferred），pushCloudNow 返回等回复结束后真正上传的 Promise（replyIdleWaiters）。切后台 / pagehide 走 flushConversationSave(true) 强制照写。
+- 发送：原来只有发图时「先存盘再请求」（最多等 3s），现在所有发送都先 flush 并等 dbWriteQueue（纯文字最多 1.5s，TEXT_SEND_SAVE_WAIT_MS），保证她这句在回复期间暂停存盘前已经落盘；他还在回（排队插话）时不等。
+- 流式降帧：paint 改 ~100ms 节流（setTimeout + rAF，STREAM_PAINT_MS），流结束立刻 paintNow 画最后一帧，finally 里 cancelPaint；流式中 scrollToBottom(true) 只设一次 scrollTop，不再排第二帧 + offsetHeight 强制排版（收尾 / 其它地方的 scrollToBottom() 不变）。
+- 通话 callBlobToAsrDataUri：没有通话里的 audioCtx 时自己 new 的 AudioContext 用完 close（iOS 同时存在的 AudioContext 有上限）。
+- 回归 scripts/stream-crash-174-regression.mjs（30 项，含顺延逻辑小沙盒）；rp-group 回归沙盒补 clearTimeout；所有 *-regression.mjs 的版本断言从停在 1.0.166/v567 一次同步到 1.0.174/v575（1.0.167–1.0.173 没同步过，npm test 之前就在 accent-palette-157 挂掉）。沙箱没有浏览器依赖，没跑 Playwright 冒烟；**未真机验证**。
+
 ## 1.0.166（2026-12-30）小手机字号 + 「离开了多久回来」（sw v567）
 - 她：小手机想要字体调节大小（惟境的会跟随主聊天，顾祁砚没有）；也给顾祁砚安排「我离开了多久回来」。
 - 字号：主聊天原有 设置 → 外观「字体大小」滑杆（settings.fontSize，12–20，默认 medium=14.5px，applyFont → :root --msg-font）；小手机以前全写死 px（气泡 16px、输入框 17px），不跟随。惟境做法：`.phone-chat .message-bubble { font-size: calc(var(--chat-font-size) * .94) }` 直接跟主聊天。顾祁砚：**默认跟随主聊天等比**（xsjFontPx：16 × 主聊天字号 / 14.5，取 .5，夹 12–22；主聊天默认时小手机还是 16px，升级后看起来不变），或**自定义 12–22px**（settings.xsjFontMode "follow"|"custom" + settings.xsjFontSize，进 SYNCED_KEYS 云同步，备份本来整份 settings）。xsjApplyFont 只在 #xsj-layer 上设 `--xsj-font` / `--xsj-fs-k`（=字号/16）；xsjApplyLook、applyFont（主聊天滑杆 / 换主题 / 云同步都会走）都调它。主聊天 --msg-font、剧场 --rp-msg-font 不碰。

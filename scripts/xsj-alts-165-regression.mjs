@@ -19,7 +19,7 @@ function fn(name) {
   return html.slice(at + 1, html.indexOf('\n}\n', at) + 2)
 }
 const varLine = (name) => { const m = html.match(new RegExp(`\\nvar ${name} = [^\\n]*`)); if (!m) throw new Error(`var ${name} not found`); return m[0] }
-ok(html.includes('const APP_VERSION = "1.0.166"') && sw.includes('const CACHE = "role-chat-cache-v567"'), 'version 1.0.165 / sw v566')
+ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575"'), 'version 1.0.165 / sw v566')
 
 const PURE = ['xsjIsGroup', 'xsjAltText', 'xsjAltGender', 'xsjAltList', 'xsjAltCurrent', 'xsjAltNewId', 'xsjAltNameError', 'xsjAltTakenNames', 'xsjAltSave', 'xsjAltRemove',
   'xsjAltSpeakAs', 'xsjAltFields', 'xsjAltOf', 'xsjAuthorName', 'xsjAltLabel', 'xsjAltHumans', 'xsjAltHumansNote', 'xsjAltPlaceholder', 'xsjAltDotShow',

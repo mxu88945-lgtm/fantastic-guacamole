@@ -29,6 +29,6 @@ ok('44.1k 重采样长度对', Math.abs(b2.length - (44 + 16000 * 2)) <= 4)
 
 ok('callProcess 走 WAV 转换', html.includes('await callBlobToAsrDataUri(blob)'))
 ok('bad-audio 人话提示', html.includes('"bad-audio": "这句录音的格式没对上'))
-ok('版本 1.0.173', html.includes('APP_VERSION = "1.0.173"'))
+ok('版本 1.0.174', html.includes('APP_VERSION = "1.0.174"'))
 console.log(`\n${pass} pass, ${fail} fail`)
 process.exit(fail ? 1 : 0)

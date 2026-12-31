@@ -5582,7 +5582,8 @@ const CHAT_IMAGE_MAX_EDGE = 2048;
 const CHAT_IMAGE_PREVIEW_EDGE = 420;
 const CHAT_IMAGE_MAX_BYTES = 30 * 1024 * 1024;
 const CHAT_IMAGE_STAGE_TIMEOUT_MS = 20000;  // v376: one stuck decode must not freeze the serial queue / send button
-const IMAGE_SEND_SAVE_WAIT_MS = 3000;        // v376: wait this long at most for the pre-request IDB flush
+const IMAGE_SEND_SAVE_WAIT_MS = 3000;
+const TEXT_SEND_SAVE_WAIT_MS = 1500;          // 1.0.174: plain-text sends also flush first, shorter cap        // v376: wait this long at most for the pre-request IDB flush
 const TEXT_FILE_MAX_BYTES = 1024 * 1024; // 1MB; larger prompt payloads are unreliable across providers
 const REFERENCE_FILE_PROMPT_CHAR_BUDGET = 8000; // stored file stays whole; model receives a safe representative excerpt
 // A text file deserves one fuller first read, but must not evict the living scene
@@ -5933,9 +5934,50 @@ function convSignature(conv) {
   try { const { messages: _m, ...rest } = conv; meta = JSON.stringify(rest, (k, v) => typeof v === "string" && v.length > 400 ? v.length + ":" + v.slice(0, 24) + v.slice(-24) : v); } catch (_) { meta = String(Math.random()); }
   return msgs.length + "|" + (last?.id || "") + "|" + lastLen + "|" + meta;
 }
+/* 1.0.174 iOS 前台流式白屏：崩溃标记细分阶段 + 回复期间暂停整份存盘/云推送。
+   replyStreamCount > 0 = 有一条回复正在拼提示词/上传/流式/收尾；这期间 flushConversationSave
+   和云推送顺延到回复结束（切后台/关闭的强制存盘照旧立刻写），避免整份对话复制和请求 JSON、
+   流式渲染叠在一起把 iPhone WebKit 内存顶爆。最长顺延 REPLY_DEFER_MAX_MS，卡住的回复不会一直挡存盘。 */
+var replyStreamCount = 0, replyStreamStartedAt = 0, convSaveDeferred = false, cloudPushDeferred = false, replyIdleWaiters = [];
+const REPLY_DEFER_MAX_MS = 120000;
+function replyStreamActive() {
+  return replyStreamCount > 0 && Date.now() - replyStreamStartedAt < REPLY_DEFER_MAX_MS;
+}
+function jycStage(stage) { try { window.__jycMark?.(stage); } catch (_) {} }
+function jycStageNow() { try { return window.__jycStage || ""; } catch (_) { return ""; } }
+/** 存盘/云同步做完把阶段还原：回复相关阶段在没有回复时还原成「空闲」。 */
+function jycStageRestore(prev, cur) {
+  try {
+    if (window.__jycStage !== cur) return;
+    const p = String(prev || "");
+    const replyStage = /^(拼提示词|上传|流式中|收尾|等待)/.test(p);
+    const back = !p || p === "存盘" || p === "云同步" || (replyStage && !replyStreamActive()) ? (replyStreamActive() ? "收尾" : "空闲") : p;
+    window.__jycMark?.(back);
+  } catch (_) {}
+}
+function replyStreamBegin() {
+  if (replyStreamCount <= 0) replyStreamStartedAt = Date.now();
+  replyStreamCount++;
+}
+function replyStreamEnd() {
+  replyStreamCount = Math.max(0, replyStreamCount - 1);
+  if (replyStreamCount > 0) return;
+  jycStage("空闲");
+  if (convSaveDeferred) {
+    convSaveDeferred = false;
+    if (convSavePending) { clearTimeout(convSaveTimer); convSaveTimer = setTimeout(flushConversationSave, 150); }
+  }
+  if (cloudPushDeferred) { cloudPushDeferred = false; schedulePush(); }
+  const waiters = replyIdleWaiters.splice(0);
+  for (const w of waiters) { try { w(); } catch (_) {} }
+}
 function queueConversationWrite(snapshot, selectedId) {
   const list = Array.isArray(snapshot) ? snapshot : [];
   dbWriteQueue = dbWriteQueue.then(async () => {
+    // 1.0.174 崩溃标记：存盘阶段（做完还原）
+    const stagePrev = typeof jycStageNow === "function" ? jycStageNow() : "";
+    if (typeof jycStage === "function") jycStage("存盘");
+    try {
     if (!convSplitOk) {
       await dbPut("conversations", list);
       await dbPut("currentId", selectedId || "");
@@ -5961,6 +6003,7 @@ function queueConversationWrite(snapshot, selectedId) {
     }
     await dbPut("currentId", selectedId || "");
     localStorage.removeItem("jyc_conversations");
+    } finally { if (typeof jycStageRestore === "function") jycStageRestore(stagePrev, "存盘"); }
   }).catch(err => {
     console.warn("IndexedDB save failed", err);
     // 不再把整份对话塞回 5 MB 的 localStorage（塞不下还会再复制一份）。
@@ -6887,8 +6930,15 @@ function saveSettings() {
 // Cloning every conversation is heavy on long chats. Coalesce saves and run the clone
 // after the next paint so taps (发送 / 重新生成) get instant visual feedback.
 let convSavePending = false, convSaveTimer = 0;
-function flushConversationSave() {
+function flushConversationSave(force) {
   if (!convSavePending) return;
+  // 1.0.174 回复进行中不整份写对话：顺延到回复结束（replyStreamEnd 会再排一次）；切后台/关闭 force 照写。
+  if (force !== true && replyStreamActive()) {
+    convSaveDeferred = true; clearTimeout(convSaveTimer);
+    convSaveTimer = setTimeout(flushConversationSave, 5000);   // 兜底：回复卡住超过上限也会写
+    return;
+  }
+  convSaveDeferred = false;
   convSavePending = false; clearTimeout(convSaveTimer);
   conversations.forEach(pruneReplyVariantsForConversation);
   // v295：IndexedDB put 自己会做一次结构化复制，这里不再先整份 structuredClone，
@@ -6908,8 +6958,8 @@ function saveConversations() {
   }
   schedulePush();
 }
-window.addEventListener("pagehide", flushConversationSave);
-document.addEventListener("visibilitychange", () => { if (document.hidden) flushConversationSave(); });
+window.addEventListener("pagehide", () => flushConversationSave(true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushConversationSave(true); });
 
 // ---------- Cloud sync (Supabase) ----------
 let sbLib = null;
@@ -7125,6 +7175,8 @@ function cloudMergeConversations(cloudConvs, localConvs) {
 }
 function schedulePush() {
   if (applyingCloud || !cloudUser || localDataIncomplete()) return;
+  // 1.0.174 正在回复：云推送顺延到回复结束后再排
+  if (replyStreamActive()) { cloudPushDeferred = true; clearTimeout(pushTimer); pushTimer = null; return; }
   clearTimeout(pushTimer);
   // 整份对话上云很吃内存，合并成至少间隔 20 秒一次。
   const wait = Math.max(6000, 20000 - (Date.now() - lastCloudPushAt));
@@ -7138,6 +7190,8 @@ document.addEventListener("visibilitychange", () => {
 });
 function pushCloudNow() {
   if (!cloudUser || localDataIncomplete()) return Promise.resolve();
+  // 1.0.174 正在回复：等这轮回复结束再上传（返回的 Promise 跟着真正那次上传）
+  if (replyStreamActive()) return new Promise(resolve => replyIdleWaiters.push(() => resolve(pushCloudNow())));
   const userId = cloudUser.id;
   const configAtQueueTime = cloudConfigSignature();
   const syncedSettings = {};
@@ -7153,6 +7207,12 @@ function pushCloudNow() {
   const payload = { conversations, settings: clone(syncedSettings), roleplayCards: roleplayCardLibrary };
   cloudPushQueue = cloudPushQueue.catch(() => undefined).then(async () => {
     if (!configAtQueueTime || cloudConfigSignature() !== configAtQueueTime) return;
+    const stagePrev = jycStageNow();
+    jycStage("云同步");
+    try { await cloudPushRun(); } finally { jycStageRestore(stagePrev, "云同步"); }
+  });
+  return cloudPushQueue;
+  async function cloudPushRun() {
     const client = await getSb();
     if (!client || !cloudUser || cloudUser.id !== userId) return;
     const nowIso = new Date().toISOString();
@@ -7160,8 +7220,7 @@ function pushCloudNow() {
       .upsert({ user_id: userId, payload, updated_at: nowIso });
     if (error) console.warn("cloud push failed:", error.message);
     else localStorage.setItem("jyc_dataAt", String(Date.parse(nowIso)));   // local & cloud now in sync
-  });
-  return cloudPushQueue;
+  }
 }
 
 function newConversation(space = "private") {
@@ -10813,10 +10872,12 @@ function scrollToTop() {
   c.scrollTo({ top: 0, behavior: "smooth" });
   wakeScrollControls();
 }
-function scrollToBottom() {
+function scrollToBottom(light) {
   const c = $("chat");
   if (!c) return;
   c.scrollTop = c.scrollHeight;
+  // 1.0.174 流式期间每帧都在调：只滚一次到底，不再排第二帧 + 强制排版（offsetHeight）
+  if (light === true) return;
   requestAnimationFrame(() => {
     c.scrollTop = c.scrollHeight; // again after layout settles
     updateScrollControls();
@@ -20911,7 +20972,7 @@ function watchResponsesText(resp) {
 }
 /* watch-together:end */
 async function streamChatOnce(onDelta, onReasoning, requestSettings = null, speaker = null, guestTurn = null, layoutOverride = "") {
-  try { window.__jycMark?.("等待/接收回复"); } catch (_) {}
+  try { window.__jycMark?.("拼提示词"); } catch (_) {}
   const settings = requestSettings || chatRuntimeSettings();
   const rpProject = isRoleplayConversation() ? normalizedRoleplayProject(currentConv().rpProject, currentConv()) : null;
   const activeSpeaker = rpProject ? speaker || roleplayMembers(rpProject)[0] : null;
@@ -21476,6 +21537,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     reasoningEffort,
   };
 
+  try { window.__jycMark?.("上传"); } catch (_) {}   // 1.0.174 提示词拼好，开始发请求
   // 1.0.86 一起看 · Astra 原生看视频：不走 chat/completions，换 /responses + video_read。
   if (!isAnthropic && !isGemini && typeof pendingWatchTurn !== "undefined" && pendingWatchTurn && pendingWatchTurn.videoRead) {
     const vr = await watchVideoReadCall(url, headers, body, pendingWatchTurn.videoRead, abortController.signal, pendingWatchTurn.videoRead.onStatus);
@@ -27676,12 +27738,17 @@ async function callBlobToAsrDataUri(blob) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error("no-webaudio");
-    const ctx = callState?.audioCtx || new AC();
-    if (ctx.state === "suspended") await ctx.resume();
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-    const channels = [];
-    for (let c = 0; c < decoded.numberOfChannels; c++) channels.push(decoded.getChannelData(c));
-    return await callBlobToDataUri(callEncodeWav16k(channels, decoded.sampleRate));
+    const ownCtx = callState?.audioCtx ? null : new AC();   // 1.0.174 自己新建的用完就关（iOS 同时开着的 AudioContext 有上限）
+    const ctx = callState?.audioCtx || ownCtx;
+    try {
+      if (ctx.state === "suspended") await ctx.resume();
+      const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+      const channels = [];
+      for (let c = 0; c < decoded.numberOfChannels; c++) channels.push(decoded.getChannelData(c));
+      return await callBlobToDataUri(callEncodeWav16k(channels, decoded.sampleRate));
+    } finally {
+      if (ownCtx) { try { await ownCtx.close(); } catch (_) {} }
+    }
   } catch (_) {
     const clean = new Blob([blob], { type: (blob.type || "audio/mp4").split(";")[0] });
     return callBlobToDataUri(clean);
@@ -29485,7 +29552,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.173";
+const APP_VERSION = "1.0.174";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -30425,11 +30492,16 @@ async function send(opts) {
   // v376：最多等 IMAGE_SEND_SAVE_WAIT_MS。以前无上限地 await dbWriteQueue：iOS 选图回来后
   // IDB 连接失效、或云同步后整批重写所有对话，都会让这里一直等，图显示了但请求永远不发。
   // 超时后保存继续在后台跑，只是不再挡住回复。
-  if (Array.isArray(userContent) && userContent.some(part => part?.type === "image" && part.dataUrl)) {
-    flushConversationSave();
-    try { await withTimeout(dbWriteQueue, IMAGE_SEND_SAVE_WAIT_MS, "image send save wait"); }
-    catch (error) { console.warn("[send] continuing before IDB save finished", error?.message || error); }
-    await new Promise(resolve => { requestAnimationFrame(() => resolve()); setTimeout(resolve, 120); });
+  // 1.0.174：扩展到所有发送（不只发图）——先把她这条写盘，再进回复；回复期间整份存盘会顺延到结束，
+  // 所以这里不写，崩了她这句就丢。纯文字等得短一点。他还在回（排队插话）时不等，存盘顺延到这轮结束。
+  if (!(typeof replyBusyNow === "function" && replyBusyNow())) {
+    const sendHasImage = Array.isArray(userContent) && userContent.some(part => part?.type === "image" && part.dataUrl);
+    try {
+      flushConversationSave();
+      if (sendHasImage) await withTimeout(dbWriteQueue, IMAGE_SEND_SAVE_WAIT_MS, "image send save wait");
+      else await withTimeout(dbWriteQueue, TEXT_SEND_SAVE_WAIT_MS, "text send save wait");
+    } catch (error) { console.warn("[send] continuing before IDB save finished", error?.message || error); }
+    if (sendHasImage) await new Promise(resolve => { requestAnimationFrame(() => resolve()); setTimeout(resolve, 120); });
   }
   pinToBottom();
   markSeen();
@@ -31635,20 +31707,33 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
     if (replyRun) releaseQueuedReplies(replyRun, false);
     el.remove(); setSending(false); return false;
   }
-  let paintFrame = null;
-  const paint = () => {
-    if (paintFrame !== null) return;
-    paintFrame = requestAnimationFrame(() => {
-      paintFrame = null;
-      if (!bubble.isConnected) return;
-      const empty = !assistantMsg.content.trim() && !(assistantMsg.reasoning || "").trim()
-        && !(assistantMsg.traces || []).length;
-      updateStreamBubble(bubble, empty ? TYPING_HTML
-        : bubbleHtml("assistant", assistantMsg.content, assistantMsg.reasoning, true,
-          assistantMsg.traces, assistantMsg.responseState, assistantMsg) + '<span class="cursor"></span>');
-      if (stickBottom && chatUserScrollRevision === replyScrollRevision) scrollToBottom();   // don't yank the view if the user scrolled up to read history
-    });
+  // 1.0.174 流式降帧：每帧整条重算 bubbleHtml + 对比 DOM 太重（长回复时 iPhone 白屏），改成约 100ms 一次。
+  const replyStageMark = (stage) => { try { window.__jycMark?.(stage); } catch (_) {} };   // 1.0.174 崩溃标记阶段
+  let paintFrame = null, paintTimer = 0, lastPaintAt = 0;
+  const STREAM_PAINT_MS = 100;
+  const paintRun = () => {
+    lastPaintAt = performance.now();
+    if (!bubble.isConnected) return;
+    const empty = !assistantMsg.content.trim() && !(assistantMsg.reasoning || "").trim()
+      && !(assistantMsg.traces || []).length;
+    updateStreamBubble(bubble, empty ? TYPING_HTML
+      : bubbleHtml("assistant", assistantMsg.content, assistantMsg.reasoning, true,
+        assistantMsg.traces, assistantMsg.responseState, assistantMsg) + '<span class="cursor"></span>');
+    if (stickBottom && chatUserScrollRevision === replyScrollRevision) scrollToBottom(true);   // don't yank the view if the user scrolled up to read history
   };
+  const paint = () => {
+    if (paintFrame !== null || paintTimer) return;
+    const wait = Math.max(0, STREAM_PAINT_MS - (performance.now() - lastPaintAt));
+    paintTimer = setTimeout(() => {
+      paintTimer = 0;
+      paintFrame = requestAnimationFrame(() => { paintFrame = null; paintRun(); });
+    }, wait);
+  };
+  const cancelPaint = () => {
+    if (paintTimer) { clearTimeout(paintTimer); paintTimer = 0; }
+    if (paintFrame !== null) { cancelAnimationFrame(paintFrame); paintFrame = null; }
+  };
+  const paintNow = () => { cancelPaint(); paintRun(); };
   const appendReasoning = (delta, dedupe) => {
     if (!delta) return;
     assistantMsg.responseState = "thinking";
@@ -31707,6 +31792,8 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   let replied = false, replyAborted = false;
   // 1.0.132 小手机私聊：她这条不排队，但请求期间同渠道的朋友圈后台先等
   const xsjChanRelease = typeof xsjChanHoldFor === "function" ? xsjChanHoldFor(replyConv) : null;
+  if (typeof replyStreamBegin === "function") replyStreamBegin();   // 1.0.174 回复期间不整份存盘 / 不推云（finally 里结束）
+  let replyStreamEnded = false;
   try {
     // Active-tool loop: if the model writes [搜索:X] (old chats), [联网:X] (web),
     // or [相册:X] (the active role's private album), run it, feed the
@@ -31728,16 +31815,22 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
         },
         (rdelta) => appendReasoning(rdelta, true)
       );
+      // 1.0.174 崩溃标记：收到第一个字起进「流式中」，每 2 秒记一次已收字数
+      // （按收到的字触发、至少隔 2 秒写一次 localStorage，不另开定时器）
+      let streamMarkAt = 0;
+      const streamMarkNow = () => { streamMarkAt = Date.now(); replyStageMark(`流式中 · 已收 ${(assistantMsg.content || "").length + (assistantMsg.reasoning || "").length} 字`); };
+      const streamSaw = () => { if (!streamMarkAt || Date.now() - streamMarkAt >= 2000) streamMarkNow(); };
       try {
         roundTiming = await streamChat(
-          (delta) => { contentGate.push(delta); paint(); },
-          (rdelta) => { appendReasoning(rdelta, false); paint(); }, requestSettings, speaker, guestTurn,
+          (delta) => { streamSaw(); contentGate.push(delta); paint(); },
+          (rdelta) => { streamSaw(); appendReasoning(rdelta, false); paint(); }, requestSettings, speaker, guestTurn,
           // 1.0.67：省钱排布被拦后换稳妥排布重试，上一次没出正文的思考不留着重复显示
           { onLayoutRetry: () => { assistantMsg.reasoning = ""; assistantMsg.content = ""; paint(); } }
         );
       } finally {
         contentGate.finish();
-        paint();
+        paintNow();
+        replyStageMark("收尾");
       }
       if (roundTiming) {
         assistantMsg.timing = {
@@ -32204,7 +32297,8 @@ async function generateSingleReply(speaker = null, requestSettings = null, guest
   } finally {
     if (xsjChanRelease) xsjChanRelease();
     // A queued streaming frame must never overwrite a completed/stopped reply.
-    if (paintFrame !== null) cancelAnimationFrame(paintFrame);
+    cancelPaint();
+    if (!replyStreamEnded) { replyStreamEnded = true; if (typeof replyStreamEnd === "function") replyStreamEnd(); }   // 1.0.174 先放开存盘/云推送，下面这次保存才真的写
     replyAborted = !!(abortController && abortController.signal && abortController.signal.aborted);
     if (replyRun && mainReplyRun === replyRun) mainReplyRun = null;
     setSending(!!roleplayGroupRun);

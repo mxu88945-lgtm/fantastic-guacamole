@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
-assert.ok(html.includes('const APP_VERSION = "1.0.166"') && sw.includes('const CACHE = "role-chat-cache-v567";'), 'version 1.0.156 / sw v557');
+assert.ok(html.includes('const APP_VERSION = "1.0.174"') && sw.includes('const CACHE = "role-chat-cache-v575";'), 'version 1.0.156 / sw v557');
 assert.ok(pkg.devDependencies['pdfjs-dist'] && pkg.devDependencies.fflate, 'pdfjs-dist / fflate deps');
 
 // docKind
