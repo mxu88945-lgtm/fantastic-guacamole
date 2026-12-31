@@ -27293,12 +27293,18 @@ function voiceRoleId() { return roleWakeRoleId(latestRoleConversation()); }
 const VOICE_REASON_TEXT = {
   realname: "硅基流动账号还没实名认证，克隆音色用不了——先用预置男声 alex，实名后回来再点一次「用裴屿声线」",
   auth: "硅基流动密钥不对，检查一下再试——先用预置男声 alex",
-  quota: "硅基流动额度/余额不足——先用预置男声 alex",
+  quota: "硅基流动余额不足——先用预置男声 alex",
+  "rate-limit": "硅基流动限流了，稍等一会儿再点——先用预置男声 alex",
+  forbidden: "硅基流动拒绝了这次请求——先用预置男声 alex",
   timeout: "连硅基流动超时——先用预置男声 alex，稍后再点一次",
   network: "连不上硅基流动——先用预置男声 alex，稍后再点一次",
   "no-key": "先填硅基流动密钥",
   "daily-limit": "今天语音条数到上限了（30 条），明天再发",
 };
+function voiceErrDetail(body) {
+  const d = body?.detail; if (!d) return body?.error ? "（" + body.error + "）" : "";
+  return "（硅基流动 HTTP " + d.status + (d.code ? " code " + d.code : "") + (d.message ? "：" + d.message : "") + "）";
+}
 async function voiceCreate() {
   if (!sfKey()) { showToast("先填硅基流动密钥", 3500); return; }
   const cfg = roleWakeConfig();
@@ -27316,7 +27322,7 @@ async function voiceCreate() {
     } else {
       localStorage.removeItem("gqy-voice-uri");
       voiceRenderStatus();
-      showToast(VOICE_REASON_TEXT[body.reason] || ("建音色没成（" + (body.error || body.reason || "未知") + "）——先用预置男声 alex"), 7000);
+      showToast((VOICE_REASON_TEXT[body.reason] || ("建音色没成（" + (body.reason || "未知") + "）——先用预置男声 alex")) + voiceErrDetail(body), 9000);
     }
   } catch (e) { showToast("建音色没成：" + (e.message || e) + "——先用预置男声 alex", 6000); }
 }
@@ -27329,7 +27335,7 @@ async function voiceTest() {
       const a = new Audio("data:" + body.voice.mime + ";base64," + body.voice.b64);
       await a.play();
       showToast(body.voice.preset ? "这是预置男声 alex，建好裴屿声线后换成他的" : "这是裴屿声线", 4500);
-    } else showToast(VOICE_REASON_TEXT[body.reason] || ("试听没成：" + (body.reason || "未知")), 6000);
+    } else showToast((VOICE_REASON_TEXT[body.reason] || ("试听没成：" + (body.reason || "未知"))) + voiceErrDetail(body), 9000);
   } catch (e) { showToast("试听没成：" + (e.message || e), 5000); }
 }
 let voicePlayer = null, voicePlayingId = "";
@@ -29104,7 +29110,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.169";
+const APP_VERSION = "1.0.170";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
