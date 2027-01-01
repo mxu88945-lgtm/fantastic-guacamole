@@ -9,7 +9,8 @@
 4. push 前跑 `npm test` 和 `npm run build`，再 `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo。
 5. push 前再 `git pull --rebase`，推完确认 GitHub Actions「Deploy to GitHub Pages」成功。
 
-## 当前状态（2026-12-31 CST，Hark 写）
+## 当前状态（2027-01-01 CST，Hark 写）
+- 线上版本：**1.0.177**（sw v578）。主动消息一次只出一条：01-01 08:25 追问连发 3 条（跨年夜几件定时各挂一条追问，深夜顺延后同一轮一起到期、旧代码一件一条）。role-wake 改为一轮最多追 1 条、合并、间隔 ≥40 分钟、深夜顺到 08:05、认领后再问模型、写状态的 cron 任务顺序跑（build 2027-01-01-followup-once，源码 /workspace/work/role-wake-v500）；App 拉收件箱按 thought/相似度去重、重复的不合成语音。不是 v499 部署引起。详见 CLAUDE.md 1.0.177。**未真机验证**。
 - 线上版本：**1.0.176**（sw v577）。语音通话防限流（她 1.0.175 通话开头撞硅基流动 429 RPM）：每轮回复整段只合成一次（很长才最多 2 段）；voicePost 对 asr/synth/create 共用每分钟节流（60 秒 ≤8 次、相邻 ≥2 秒，gqy-voice-rpm 可改）+ 429 按 Retry-After 或 2/4/8 秒自动重试 3 次、状态行倒计时，仍失败出「🔁 点一下重播」；限流绝不换 alex（建音色撞限流不再清掉已有声线）。她的 RPM 上限 role-wake 不回传，没法确认。详见 CLAUDE.md 1.0.176。**未真机验证**。
 - 线上版本：**1.0.175**（sw v576）。语音通话修：转文字本机纠错（去 emoji、同音字纠回顾祁砚/周惟惟、设置里可加纠错词）、通话轮电话口语提示 + 出声前剥旁白 + max_tokens 调小、iOS 出声（手势解锁 WebAudio/<audio>、他说话时收麦、被拦提示点屏补播、状态行显示每步和失败原因）、回复流式第一句就合成。STT=硅基流动 SenseVoiceSmall，TTS=硅基流动 CosyVoice2-0.5B + 裴屿声线，都经 role-wake（线上语音代码没进仓库，源码拉在 /workspace/work/role-wake-live/）。详见 CLAUDE.md 1.0.175。**未真机验证**。
 - 线上版本：**1.0.174**（sw v575）。修 iOS 前台流式回复白屏（提示「上次异常退出 · 等待/接收回复」）：①崩溃标记细分 拼提示词 / 上传 / 流式中 · 已收 N 字（≥2 秒一记）/ 收尾 / 存盘 / 云同步，回复结束改回「空闲」；②回复进行中整份存盘和云推送顺延到回复结束（最长 120s，切后台照常强制存盘）；③所有发送先把她这句存盘再请求（纯文字最多等 1.5s，图片 3s）；④流式 ~100ms 一帧、只滚一次到底不强制排版；⑤通话转写自建 AudioContext 用完关闭。回归 scripts/stream-crash-174-regression.mjs；回归版本断言统一同步到 1.0.174/v575。详见 CLAUDE.md 1.0.174。**未真机验证**——下次再白屏请她截图提示里的阶段（和已收字数）。1.0.167–1.0.173（语音消息 / 语音通话 / 话筒合并等）见 git log 与 CLAUDE.md。

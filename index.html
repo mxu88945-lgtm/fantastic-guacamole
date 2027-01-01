@@ -28528,6 +28528,28 @@ async function roleWakeSyncAfterChat() {
     await fetch(cfg.url + "/sync", { method: "POST", headers: roleWakeHeaders(cfg), body: JSON.stringify({ roleId: roleWakeRoleId(conv), roleName: settings.aiName || activeRole()?.name || "角色", ...summary, lastChatAt: Date.now(), ...push, ...(wake ? { wake: wake.pkg, lastUserAt } : {}), companion, barkKey: companion?.followup ? barkKey() : "", specialDays, voice: typeof voiceSyncPayload === "function" ? voiceSyncPayload() : undefined }) });
   } catch (_) {}
 }
+// 1.0.177 主动消息去重：2027-01-01 08:25 服务端一轮追问连发 3 条（id 不同、字不一样、意思一样），
+// 以前只按 wakeId / 全文完全相同去重，挡不住。现在再挡：同一批或最近 30 分钟内已有他的主动消息，
+// 时间相差 ≤10 分钟，且（同是「追问」/小心思这类、或字面相似度 ≥0.5）→ 当重复丢掉（也不合成语音）。
+// 「定时」是他自己定的不同的事，只按相似度挡，不按类型挡。
+function wakeBigrams(t) {
+  const s = String(t || "").replace(/[\s，。！？、；：“”‘’（）()《》〈〉…—\-_.!?;:'"~～]/g, "");
+  const out = new Set(); for (let i = 0; i < s.length - 1; i++) out.add(s.slice(i, i + 2)); return out;
+}
+function wakeSimilar(a, b) {
+  const x = wakeBigrams(a), y = wakeBigrams(b);
+  if (!x.size || !y.size) return 0;
+  let n = 0; for (const g of x) if (y.has(g)) n++;
+  return 2 * n / (x.size + y.size);
+}
+function wakeInboxIsDup(conv, item, text, batch) {
+  const ts = Number(item?.ts) || Date.now();
+  const thought = String(item?.thought || "");
+  const recent = (conv?.messages || []).slice(-12).filter(m => m && m.role === "assistant" && m.proactive && m.proactiveSource === "role-wake" && Math.abs((m.ts || 0) - ts) <= 30 * 60000)
+    .map(m => ({ ts: m.ts || 0, thought: m.wakeThought || "", text: String(m.content || "") }));
+  return [...(batch || []), ...recent].some(o => Math.abs(o.ts - ts) <= 10 * 60000 &&
+    ((thought && thought !== "定时" && o.thought === thought) || wakeSimilar(o.text, text) >= 0.5));
+}
 async function roleWakePullInbox() {
   if (!roleWakeReady()) return;
   const cfg = roleWakeConfig(), conv = latestRoleConversation();
@@ -28539,10 +28561,13 @@ async function roleWakePullInbox() {
     const body = await response.json();
     if (!Array.isArray(body.messages)) return;
     let added = 0;
+    const batch = [];   // 1.0.177 这一批已收下的，用来挡同一时刻内容几乎一样的连发
     for (const item of body.messages) {
       const text = stripGateTags(String(item.text || ""));
       if (typeof wakeIsSkipText === "function" && wakeIsSkipText(text)) continue;   // 2026-12-08：他决定这次不发
-      const msg = appendProactiveMessage(conv, text, { wakeId: item.id || "", proactiveSource: "role-wake" });
+      if (wakeInboxIsDup(conv, item, text, batch)) continue;   // 1.0.177 重复的不插、不合成语音
+      batch.push({ ts: Number(item.ts) || Date.now(), thought: String(item.thought || ""), text });
+      const msg = appendProactiveMessage(conv, text, { wakeId: item.id || "", proactiveSource: "role-wake", ...(item.thought ? { wakeThought: String(item.thought).slice(0, 12) } : {}) });
       if (msg) { if (Number(item.ts) > 0 && Number(item.ts) <= Date.now() + 60000) msg.ts = Number(item.ts); added++;   // 用他真正发的时间（以前是拉取时刻）
         if (item.voice?.b64 && typeof voiceAttachAudio === "function") voiceAttachAudio(conv, msg, item.voice);
         else if (typeof voiceSynthForMsg === "function") voiceSynthForMsg(conv, msg, text); }
@@ -30042,7 +30067,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.176";
+const APP_VERSION = "1.0.177";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

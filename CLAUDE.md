@@ -4,7 +4,15 @@
 - 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
 - 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。
 - push 前：`git pull --rebase` → `npm test` → `npm run build` → `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo；推完确认 Actions 部署成功。
-- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.176 / sw v577。
+- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.177 / sw v578。
+
+## 1.0.177（2027-01-01）主动消息一次只出一条：role-wake 追问合并 + App 去重（sw v578）
+- 她：2027-01-01 08:25 顾祁砚一次发来 3 条意思几乎一样的「醒了回我、头舒服些没」，每条都带语音。
+- 根因（查 KV role:ms4rdjgk3e69j + 用旧代码假 KV 复现出同样的 3 条同 ts）：不是 cron 多触发（只一个 `* * * * *`）、不是多设备/多份登记（roles:index 只有顾祁砚 + 谢聿衡各一份）、也不是 App 重复插入（3 条 id 和文字都不同）。是 role-wake **追问（runFollowups）**：跨年夜他定的几件「定时」各挂一条 pendingFollowups（只按同 taskText 去重），深夜 23:30–08:00 普通事一律 defer，早上同一轮一起到期，旧代码**一件一条**顺序生成 → 同一 cron（08:25:35）连发 3 条、各合成一次语音、各推一次。证据：3 条 ts 相同、lastSentText = 第 3 条、dailySent=0（不是小心思/定时）、voice.count 当天 5。追问是 2026-12-31 白天陪伴三件套加的；**不是昨晚 v499 停发开关部署引起的**（那次只加 proactive 开关，没碰追问/定时）。
+- Worker（role-wake build 2027-01-01-followup-once，源码 /workspace/work/role-wake-v500，基于 v499，/proactive、/sync proactive、/inbox 接口不变）：同一角色一轮最多追 1 条，同时到期的几件事合成一句；新定时只保留一条没追过的追问（mergePendingFollowups）；距他上一条 <40 分钟不追（FOLLOWUP_MIN_GAP_MS，顺延）；深夜 defer 直接顺到早上 08:05（不再每 30 分钟写 KV）；先认领落盘再问模型，追加收件箱前重读 KV；追问消息 id = `追问id:c1`；同一轮到点的多个定时合成一条（groupDueByRole）；cron 里会写角色状态的 定时→追问→纪念日→每周→小心思 改成顺序跑（以前并行互相覆盖）。测试 /workspace/work/role-wake-v500/test/followup-once.test.mjs（12 项，含 08:25 三分钟端到端：只问一次模型/合成一次/推一次）。
+- App：roleWakePullInbox 插入前 wakeInboxIsDup：同一批或最近 30 分钟他的 role-wake 主动消息里，时间差 ≤10 分钟且（同 thought 非「定时」，或字面二元组相似度 ≥0.5）→ 丢掉，不插也不合成语音；消息记 wakeThought。回归 scripts/wake-dedupe-177-regression.mjs（11 项）。
+- 语音额度：主动/定时/追问语音条是 VOICE_DAILY_LIMIT **30 条/天**（200 是通话轮次 CALL_DAILY_LIMIT，分开算），那天 3 条重复吃了 3 次；现在重复的不再合成。
+- 顺手：跨年后 time-labels / wake-package 回归里用真实时钟的标签会带「2026年」，断言放宽（不是本版改动导致）。已在她聊天里的那 3 条没删。**未真机验证**。
 
 ## 1.0.176（2026-12-31）语音通话防限流：每轮只合成一次 / 429 自动重试 / 每分钟节流（sw v577）
 - 她 iOS 真机 1.0.175 通话 00:10 报「硅基流动限流了，稍等一会儿再点——先用预置男声 alex（硅基流动 HTTP 429：RPM limit exceeded）」。那句带「先用预置男声 alex」的文字只有**转文字**失败分支会原样显示（合成分支会剥掉这半句），所以这次 429 推断是 /voice/asr（SenseVoiceSmall）返回的；1.0.175 每轮 2–3 次合成 + 转文字，同一分钟请求偏密。硅基流动限流是**账户级、按模型分开算**（官方 docs.siliconflow.cn 用户指南 Rate Limits），具体 RPM 只在她账号的模型广场里看得到；role-wake 只回 detail {status, code, message}，**不转发 Retry-After / 上限数**，所以她的实际 RPM 没法确认。没动 Worker。

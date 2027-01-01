@@ -77,14 +77,14 @@ ok(!W.wakeIsSkipText('不发脾气了，抱抱'), 'normal sentence starting with
 
 // ④ 正常聊天历史：他主动发的那句带〔日期·你主动发的〕（绝对时间 → 每轮一样，不破坏缓存）；照抄时能剥掉
 const markers = W.historyDayMarkersFor(conv.messages)
-ok(markers.get(conv.messages[3]) === '〔12月8日 周二 09:30·你主动发的〕', 'proactive line marked: ' + markers.get(conv.messages[3]))
-ok(markers.get(conv.messages[1]) === '〔12月7日 周一 09:00〕' && !markers.has(conv.messages[2]), 'her day markers unchanged, ordinary replies unmarked')
+ok(/^〔(2026年)?12月8日 周二 09:30·你主动发的〕$/.test(markers.get(conv.messages[3])), 'proactive line marked: ' + markers.get(conv.messages[3]))
+ok(String(markers.get(conv.messages[1])).replace('2026年', '') === '〔12月7日 周一 09:00〕' && !markers.has(conv.messages[2]), 'her day markers unchanged, ordinary replies unmarked')
 ok(W.historyDayMarkersFor(conv.messages).get(conv.messages[3]) === markers.get(conv.messages[3]), 'stable across turns')
 ok(W.tlStripDayMarker('〔12月8日 周二 09:30·你主动发的〕\n醒了没') === '醒了没', 'echoed proactive marker stripped')
 
 // ⑤ 推送服务的近况带时间、规则禁止客服腔（不给 [不发]）
 const recent = W.wakeTimedRecent(conv)
-ok(recent.includes('〔12月8日 周二 09:30·你主动发的〕顾祁砚：醒了没，懒猫') && recent.includes('〔12月8日 周二 10:05〕惟惟：我去睡个午觉'), 'push recent has absolute times')
+ok(recent.replace(/2026年/g, '').includes('〔12月8日 周二 09:30·你主动发的〕顾祁砚：醒了没，懒猫') && recent.replace(/2026年/g, '').includes('〔12月8日 周二 10:05〕惟惟：我去睡个午觉'), 'push recent has absolute times')
 ok(/客服腔/.test(W.WAKE_PUSH_RULE) && !W.WAKE_PUSH_RULE.includes('[不发]'), 'push rule: no service tone, no skip marker (server may push it verbatim)')
 
 // ⑥ 接线（静态）
