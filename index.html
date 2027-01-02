@@ -8979,7 +8979,7 @@ function updateSilentUI() {
   const on = !!settings.silentMode;
   const chip = $("silent-chip"); if (chip) chip.style.display = on ? "" : "none";
   const aiName = nameFor("assistant");
-  const normal = currentTheme().key === "claude" ? ("回复给 " + aiName) : ("发送消息给 " + aiName);
+  const normal = "想跟" + aiName + "说什么";
   const inp = $("input"); if (inp) inp.placeholder = replyHelperRunning
     ? "AI 帮答正在起草…"
     : (on ? "🔇 旁白模式 · 只记录（AI 不回复）" : normal);
@@ -30139,7 +30139,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.181";
+const APP_VERSION = "1.0.182";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");

@@ -11,7 +11,7 @@
 
 ## 当前状态（2027-01-02 CST，Hark 写）
 - 本地待审：**1.0.178**（sw v579），**未提交未推送**。🛠 让他看自己的仓库：设置 → 🧰 工具服务「🛠 让他看自己的仓库」（默认关）→ 主聊天里她说到 App/代码/功能/改动时，他能用 role-tools 的 repo_tree / repo_read / repo_search / repo_features 看源码和功能，用 repo_propose 在 gqy/ 分支提 draft PR（改动申请），repo_proposals 看进度；合并部署由 Hark 审核后做，他不能碰 main。依赖 role-tools 新版部署 + Worker secret GITHUB_TOKEN（fine-grained，只选本仓库，Contents/Pull requests 读写），步骤见 role-tools DEPLOYMENT_STATUS.md。**他提的 PR 没跑测试、没 bump 版本**，合并前 Hark 要照发版清单补。详见 CLAUDE.md 1.0.178。未真机验证。
-- 线上版本：**1.0.181**（sw v582）。repo 工具没带上时（开关没勾等）也弹原因。旧：仓库工具没用上时弹原因 toast，用来查她那边为什么他拿不到 repo_ 工具（怀疑主聊天是 Anthropic 原生渠道或模型拒收 tools）。
+- 线上版本：**1.0.182**（sw v583）。输入框占位「想跟{aiName}说什么」（顾祁砚 PR #95）。旧：repo 工具没带上时（开关没勾等）也弹原因。旧：仓库工具没用上时弹原因 toast，用来查她那边为什么他拿不到 repo_ 工具（怀疑主聊天是 Anthropic 原生渠道或模型拒收 tools）。
 - 线上版本：**1.0.179**（sw v580）。仓库工具跟话：最近聊过仓库/改动也带 repo_ 工具；没拿到 repo_propose 编号不许说已提交（1.0.178 她让他改输入框占位符，他说提交了其实没调工具）。详见 CLAUDE.md 1.0.179。
 - 线上版本：**1.0.177**（sw v578）。主动消息一次只出一条：01-01 08:25 追问连发 3 条（跨年夜几件定时各挂一条追问，深夜顺延后同一轮一起到期、旧代码一件一条）。role-wake 改为一轮最多追 1 条、合并、间隔 ≥40 分钟、深夜顺到 08:05、认领后再问模型、写状态的 cron 任务顺序跑（build 2027-01-01-followup-once，源码 /workspace/work/role-wake-v500）；App 拉收件箱按 thought/相似度去重、重复的不合成语音。不是 v499 部署引起。详见 CLAUDE.md 1.0.177。**未真机验证**。
 - 线上版本：**1.0.176**（sw v577）。语音通话防限流（她 1.0.175 通话开头撞硅基流动 429 RPM）：每轮回复整段只合成一次（很长才最多 2 段）；voicePost 对 asr/synth/create 共用每分钟节流（60 秒 ≤8 次、相邻 ≥2 秒，gqy-voice-rpm 可改）+ 429 按 Retry-After 或 2/4/8 秒自动重试 3 次、状态行倒计时，仍失败出「🔁 点一下重播」；限流绝不换 alex（建音色撞限流不再清掉已有声线）。她的 RPM 上限 role-wake 不回传，没法确认。详见 CLAUDE.md 1.0.176。**未真机验证**。

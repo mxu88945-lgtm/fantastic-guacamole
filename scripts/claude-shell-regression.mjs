@@ -35,8 +35,8 @@ ok(shell.includes('@media (max-width: 720px)') && shell.includes('width: min(84v
 ok(html.includes('<svg class="think-clock"') && html.includes('processTraceLabel(phases, reasoning')
   && html.includes('<span class="think-label">${escapeHtml(label)}</span>')
   && html.includes('<svg class="think-chevron"'), 'reasoning trace row is missing its semantic controls')
-ok(html.includes('currentTheme().key === "claude" ? ("回复给 " + aiName)'),
-  'Claude composer does not use the role-aware reply placeholder')
+ok(html.includes('const normal = "想跟" + aiName + "说什么";'),
+  'composer does not use the role-aware placeholder (1.0.182: 想跟{aiName}说什么)')
 ok(html.includes('<html lang="zh-CN" data-theme="light" data-theme-key="claude">')
   && html.includes('document.documentElement.setAttribute("data-theme-key", preSettings.themeName || "claude");'),
   'Claude shell is not restored before the first PWA paint')
