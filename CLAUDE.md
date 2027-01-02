@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.179（sw v580，2027-01-02，Hark）
+- 仓库工具跟话：她说「老公自己改呗」这类接话不含关键词，上一版那轮没带 repo_ 工具，他却说「改动申请已提交」（实际没建分支）。runRoleTools 改用 repoIntentRecent：她最近 3 句或他最近 2 句聊过仓库 / 改动申请 / 代码 / 输入框 / 上线也带工具。system【你自己的 App】加一句：只有 repo_propose 返回编号才算提交，没工具时别说已提交。回归追加在 scripts/repo-tools-178-regression.mjs。未真机验证。
+
 ## 发版规则（所有 AI 都照这个）
 - 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
 - 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。

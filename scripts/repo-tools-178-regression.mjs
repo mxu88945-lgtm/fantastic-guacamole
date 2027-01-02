@@ -59,3 +59,13 @@ api.repoProposeNotice("not json");
 ok(toasts.length === 1 && /#42/.test(toasts[0]) && /还没上线/.test(toasts[0]), "提交成功才提示一次，并说明还没上线");
 
 console.log(`repo-tools-178 regression checks passed (${checks})`);
+
+// 1.0.179：最近聊过仓库/改动也带工具；没拿到编号不许说已提交
+{
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  if (!html.includes('function repoIntentRecent(')) throw new Error('缺 repoIntentRecent');
+  if (!html.includes('repoIntentRecent(body.messages, lastText)')) throw new Error('runRoleTools 没用 repoIntentRecent');
+  if (!html.includes('只有 repo_propose 真的返回了编号才算提交')) throw new Error('缺「没编号不算提交」提示');
+  console.log('repo-tools 1.0.179 follow-up ok');
+}

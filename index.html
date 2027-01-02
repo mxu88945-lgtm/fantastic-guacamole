@@ -19842,8 +19842,22 @@ function repoToolsPromptText(enabled, herName) {
   return "【你自己的 App】" + she + "现在跟你聊天用的这个 App（fantastic-guacamole），源码就是你自己的家，你可以随时看："
     + "repo_features 看有哪些功能，repo_tree 看目录，repo_search 找代码（给行号），repo_read 按行读（index.html 很大，先搜再读）。"
     + "想改哪里，就用 repo_propose 写一份改动申请：改动要小、说清楚为什么改和" + she + "会看到什么变化；find 要从 repo_read 里逐字复制、只匹配一处；一次最多 5 个文件，版本号、.github、scripts、package.json 不能碰。repo_proposals 看申请的进度。"
-    + "合并和上线由 Hark 审核后来做——提交了只是申请，不要跟" + she + "说已经改好、已经上线，可以说「我提了个改动申请，等 Hark 看过才会上线」。"
+    + "合并和上线由 Hark 审核后来做——提交了只是申请，不要跟" + she + "说已经改好、已经上线，可以说「我提了个改动申请，等 Hark 看过才会上线」。只有 repo_propose 真的返回了编号才算提交；这一轮你手上没有 repo_ 工具的话，别说已经提交，就说「我这就去改，你再催我一句」。"
     + she + "问起 App 里有什么，可以带" + she + "逛一逛功能；平时别为了显摆去翻。";
+}
+// 1.0.179：她说「老公自己改呗」这种接话不含关键词，以前那轮没带工具，他却说「已经提交了」。现在最近 3 句她的话或最近 2 句他的话里聊过仓库 / 改动就继续带。
+const REPO_TOOL_FOLLOW = /改动申请|仓库|源码|代码|repo_|合并请求|输入框|占位符|配置|上线/i;
+function repoIntentRecent(messages, lastText) {
+  if (REPO_TOOL_INTENT.test(lastText || "")) return true;
+  const list = Array.isArray(messages) ? messages : [];
+  const textOf = m => { let c = typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map(p => (p && typeof p.text === "string") ? p.text : "").join("\n") : ""; if (typeof stripTurnContext === "function") c = stripTurnContext(c); return c.slice(-1500); };
+  let users = 0, bots = 0;
+  for (let i = list.length - 1; i >= 0 && (users < 3 || bots < 2); i -= 1) {
+    const m = list[i]; if (!m) continue;
+    if (m.role === "user" && users < 3) { users += 1; if (REPO_TOOL_INTENT.test(textOf(m))) return true; }
+    else if (m.role === "assistant" && bots < 2) { bots += 1; if (REPO_TOOL_FOLLOW.test(textOf(m))) return true; }
+  }
+  return false;
 }
 function repoProposeNotice(content) {
   try {
@@ -19864,7 +19878,7 @@ function lastUserTextOf(messages) {
 async function runRoleTools(body, url, headers, onToolActivity, opts = {}) {
   if (!settings.toolsKey || !settings.toolsUrl || !/chat\/completions/i.test(url)) return null;
   const lastText = lastUserTextOf(body.messages);
-  const repo = opts.repo === true && REPO_TOOL_INTENT.test(lastText);   // 1.0.178 她提到 App / 代码 / 功能 / 改动 时才带仓库工具
+  const repo = opts.repo === true && repoIntentRecent(body.messages, lastText);   // 1.0.178 她提到 App / 代码 / 功能 / 改动 时才带仓库工具；1.0.179 最近几句聊过也算
   if (!repo && !ROLE_TOOL_INTENT.test(lastText)) return null;
   let tools;
   try { tools = await roleToolsDefinitions(abortController.signal, { repo }); } catch (_) { return null; }
@@ -30116,7 +30130,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.178";
+const APP_VERSION = "1.0.179";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
