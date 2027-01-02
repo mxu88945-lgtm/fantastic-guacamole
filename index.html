@@ -8979,7 +8979,7 @@ function updateSilentUI() {
   const on = !!settings.silentMode;
   const chip = $("silent-chip"); if (chip) chip.style.display = on ? "" : "none";
   const aiName = nameFor("assistant");
-  const normal = currentTheme().key === "claude" ? ("回复给 " + aiName) : ("发送消息给 " + aiName);
+  const normal = aiName === "顾祁砚" ? "想跟顾祁砚说什么？" : (currentTheme().key === "claude" ? ("回复给 " + aiName) : ("发送消息给 " + aiName));
   const inp = $("input"); if (inp) inp.placeholder = replyHelperRunning
     ? "AI 帮答正在起草…"
     : (on ? "🔇 旁白模式 · 只记录（AI 不回复）" : normal);
