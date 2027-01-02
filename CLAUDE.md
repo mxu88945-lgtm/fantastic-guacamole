@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.181（sw v582，2027-01-02，Hark）
+- 她明说仓库/源码/改动申请但这轮没带 repo 工具时弹原因：开关没勾 / 剧情模式 / 小手机 / 通话剧场客人回合。起因：1.0.180 后他只拿到 web_search+read_url 且无 toast（repo=false 分支原本静默）。
+
 ## 1.0.180（sw v581，2027-01-02，Hark）
 - 仓库工具没用上时弹原因 toast（repoToolsFailNotice）：接口不是 chat/completions、工具服务连不上 / 旧版没 repo_、模型拒收 tools（HTTP 码 + 前 120 字）、主聊天是 Anthropic / Gemini 原生渠道（工具回合只支持 OpenAI 兼容）。起因：她让他提改动，他说「没有外挂管道」，GitHub 上也没 gqy/ 分支，原因不明。
 

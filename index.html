@@ -21629,6 +21629,11 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   if ((isAnthropic || isGemini) && settings.gqyRepoTools === true && !rpProject && !guestTurn && !speaker && !callTurn && typeof repoIntentRecent === "function" && repoIntentRecent(body.messages, lastUserTextOf(body.messages))) repoToolsFailNotice((isAnthropic ? "Anthropic" : "Gemini") + " 原生渠道还不支持工具，换成 OpenAI 兼容渠道才能用");
   if (!isAnthropic && !isGemini && settings.toolsKey && settings.toolsUrl && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)) {
     const repoTools = gqyRepoToolsActive(settings, { rpProject, guestTurn, speaker, callTurn, phone: currentConv()?.phone === true, story: typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole()) });
+    // 1.0.181：她明说要翻仓库、但这轮没带仓库工具（开关没开 / 剧情模式 / 小手机 / 通话）时也说一声，不再只剩联网工具还不吭声
+    if (!repoTools && /仓库|源码|repo_|改动申请/i.test(lastUserTextOf(body.messages))) {
+      const isStory = typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole());
+      repoToolsFailNotice(settings.gqyRepoTools !== true ? "设置 → 工具服务 里「🛠 让他看自己的仓库」没打勾" : isStory ? "剧情模式里不带仓库工具，回主聊天再问" : currentConv()?.phone === true ? "小手机里不带仓库工具，回主聊天再问" : (rpProject || guestTurn || speaker || callTurn) ? "通话 / 剧场 / 客人回合里不带仓库工具" : "条件不满足");
+    }
     const toolResult = await runRoleTools(body, url, headers, (active, names) => {
       if (!active) return;
       const repoCall = Array.isArray(names) && names.some(name => REPO_TOOL_NAME.test(name));
@@ -30134,7 +30139,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.180";
+const APP_VERSION = "1.0.181";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
