@@ -9,7 +9,8 @@
 4. push 前跑 `npm test` 和 `npm run build`，再 `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo。
 5. push 前再 `git pull --rebase`，推完确认 GitHub Actions「Deploy to GitHub Pages」成功。
 
-## 当前状态（2027-01-01 CST，Hark 写）
+## 当前状态（2027-01-02 CST，Hark 写）
+- 本地待审：**1.0.178**（sw v579），**未提交未推送**。🛠 让他看自己的仓库：设置 → 🧰 工具服务「🛠 让他看自己的仓库」（默认关）→ 主聊天里她说到 App/代码/功能/改动时，他能用 role-tools 的 repo_tree / repo_read / repo_search / repo_features 看源码和功能，用 repo_propose 在 gqy/ 分支提 draft PR（改动申请），repo_proposals 看进度；合并部署由 Hark 审核后做，他不能碰 main。依赖 role-tools 新版部署 + Worker secret GITHUB_TOKEN（fine-grained，只选本仓库，Contents/Pull requests 读写），步骤见 role-tools DEPLOYMENT_STATUS.md。**他提的 PR 没跑测试、没 bump 版本**，合并前 Hark 要照发版清单补。详见 CLAUDE.md 1.0.178。未真机验证。
 - 线上版本：**1.0.177**（sw v578）。主动消息一次只出一条：01-01 08:25 追问连发 3 条（跨年夜几件定时各挂一条追问，深夜顺延后同一轮一起到期、旧代码一件一条）。role-wake 改为一轮最多追 1 条、合并、间隔 ≥40 分钟、深夜顺到 08:05、认领后再问模型、写状态的 cron 任务顺序跑（build 2027-01-01-followup-once，源码 /workspace/work/role-wake-v500）；App 拉收件箱按 thought/相似度去重、重复的不合成语音。不是 v499 部署引起。详见 CLAUDE.md 1.0.177。**未真机验证**。
 - 线上版本：**1.0.176**（sw v577）。语音通话防限流（她 1.0.175 通话开头撞硅基流动 429 RPM）：每轮回复整段只合成一次（很长才最多 2 段）；voicePost 对 asr/synth/create 共用每分钟节流（60 秒 ≤8 次、相邻 ≥2 秒，gqy-voice-rpm 可改）+ 429 按 Retry-After 或 2/4/8 秒自动重试 3 次、状态行倒计时，仍失败出「🔁 点一下重播」；限流绝不换 alex（建音色撞限流不再清掉已有声线）。她的 RPM 上限 role-wake 不回传，没法确认。详见 CLAUDE.md 1.0.176。**未真机验证**。
 - 线上版本：**1.0.175**（sw v576）。语音通话修：转文字本机纠错（去 emoji、同音字纠回顾祁砚/周惟惟、设置里可加纠错词）、通话轮电话口语提示 + 出声前剥旁白 + max_tokens 调小、iOS 出声（手势解锁 WebAudio/<audio>、他说话时收麦、被拦提示点屏补播、状态行显示每步和失败原因）、回复流式第一句就合成。STT=硅基流动 SenseVoiceSmall，TTS=硅基流动 CosyVoice2-0.5B + 裴屿声线，都经 role-wake（线上语音代码没进仓库，源码拉在 /workspace/work/role-wake-live/）。详见 CLAUDE.md 1.0.175。**未真机验证**。

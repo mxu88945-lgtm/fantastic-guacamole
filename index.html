@@ -4240,6 +4240,8 @@
           <input id="toolsUrl" placeholder="工具服务地址（默认 https://tools.zhouweiweihome.top）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
           <input id="toolsKey" type="password" placeholder="工具密钥（只存本机，不进备份/诊断）" style="margin-top:8px;" onchange="readSettingsFromUI();" />
           <span class="hint" style="display:block;margin-top:8px;">已配置时，模型可按需使用 read_url 和 web_search；失败或模型不支持时会自动回到普通聊天。</span>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer;"><input id="gqyRepoTools" type="checkbox" style="width:auto;" onchange="readSettingsFromUI();" /> 🛠 让他看自己的仓库</label>
+          <span class="hint" style="display:block;margin-top:6px;">只在主聊天：他能看这个 App 的源码和功能清单，想改就提「改动申请」（GitHub 草稿合并请求），合并上线由 Hark 审核后来做，他不能直接改线上。需要工具服务已部署带仓库工具的新版（Worker 里配好 GITHUB_TOKEN），默认关。</span>
         </div>
         <div class="field" style="grid-column: 1 / -1; border:1px solid var(--border); border-radius:13px; padding:14px;">
           <label style="font-weight:600;">🌙 锁屏也不断</label>
@@ -5551,6 +5553,7 @@ let settings = {
   webSearchUrl: "https://s.jina.ai/",  // 搜索接口（默认 Jina；无 Key 时自动使用浏览器可直连的后备搜索）
   webSearchKey: "",       // Jina 搜索 API Key（选填，不上云）
   toolsUrl: "https://tools.zhouweiweihome.top", toolsKey: "", // role-tools：本机使用，不进备份
+  gqyRepoTools: false,    // 1.0.178 🛠 让他看自己的仓库（role-tools repo_* 工具，默认关；本机开关，不进云同步）
   relayEnabled: false, relayUrl: "", relayKey: "", // role-relay：本机使用，不进备份/同步
   memSummary: "",         // 记忆摘要：一段"关于 ta 的人物速写"，每次对话都注入
   peopleProfiles: [],     // v354 人物档案：[{id,name,aliases,background,events:[{id,date,text,hitCount,lastUsedAt}]}]，全局、随云同步
@@ -19802,23 +19805,53 @@ async function relayCall(modelUrl, headers, body, label = "主聊天", onChunk =
     return null;
   }
 }
-async function roleToolsDefinitions(signal) {
+async function roleToolsDefinitions(signal, opts = {}) {
   const url = String(settings.toolsUrl || DEFAULT_ROLE_TOOLS_URL).replace(/\/$/, ""), key = String(settings.toolsKey || "").trim();
   if (!key || !url) return [];
-  const response = await fetch(url + "/tools", { headers: { authorization: "Bearer " + key }, signal });
+  // 1.0.178 仓库工具：只有开关开着的主聊天才要 ?include=repo；没开时就算服务端列了 repo_* 也滤掉
+  const response = await fetch(url + "/tools" + (opts.repo ? "?include=repo" : ""), { headers: { authorization: "Bearer " + key }, signal });
   if (!response.ok) throw new Error("工具服务暂不可用（HTTP " + response.status + "）");
   const payload = await response.json();
   const list = Array.isArray(payload) ? payload : (payload && payload.tools); // role-tools 返回裸数组
-  return Array.isArray(list) ? list.filter(item => item && item.type === "function" && item.function && typeof item.function.name === "string").slice(0, 16) : [];
+  return Array.isArray(list) ? list.filter(item => item && item.type === "function" && item.function && typeof item.function.name === "string" && (opts.repo || !REPO_TOOL_NAME.test(item.function.name))).slice(0, 16) : [];
 }
 async function roleToolsCall(call, signal) {
   const url = String(settings.toolsUrl || DEFAULT_ROLE_TOOLS_URL).replace(/\/$/, ""), key = String(settings.toolsKey || "");
   const response = await fetch(url + "/call", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + key }, body: JSON.stringify({ name: call.name, arguments: (() => { try { const value = JSON.parse(call.arguments || "{}"); return value && typeof value === "object" ? value : {}; } catch (_) { return {}; } })() }), signal });
+  const payload = await response.json().catch(() => null);
+  // 1.0.178 仓库工具报错（find 不唯一、路径不许改、到上限…）原话交回给他，让他改了再试，不整轮作废
+  if (REPO_TOOL_NAME.test(call.name) && payload && payload.ok === false && typeof payload.error === "string") return JSON.stringify({ ok: false, error: payload.error });
   if (!response.ok) throw new Error("工具调用失败（HTTP " + response.status + "）");
-  const payload = await response.json();
+  if (!payload) throw new Error("工具返回了无法识别的内容");
   if (payload.ok === false) throw new Error(typeof payload.error === "string" ? payload.error : "工具返回失败");
   return typeof payload.result === "string" ? payload.result : JSON.stringify(payload.result || "");
 }
+/* repo-tools:start */
+// 1.0.178 🛠 让他看自己的仓库：role-tools 的 repo_* 工具（服务端持 GitHub 令牌、仓库固定、只能在 gqy/ 分支提 draft PR）。
+// 只在主聊天、开关开着、不在通话 / 剧场 / 小手机 / 客人回合时带；他只能「提改动申请」，合并部署由 Hark 来。
+const REPO_TOOL_NAME = /^repo_/;
+const REPO_TOOL_INTENT = /仓库|源码|源代码|代码|github|repo|改动申请|申请|\bPR\b|合并请求|功能|bug|修一?下|改一?下|改改|这个\s*app|你的\s*app|自己的\s*app|这个应用|界面|按钮|版本|逛逛|逛一逛|你自己.{0,6}(?:看|翻|查|改)/i;
+function gqyRepoToolsActive(cfg, ctx = {}) {
+  if (!cfg || cfg.gqyRepoTools !== true || !cfg.toolsKey) return false;
+  if (ctx.rpProject || ctx.guestTurn || ctx.speaker || ctx.callTurn || ctx.phone || ctx.story) return false;
+  return true;
+}
+function repoToolsPromptText(enabled, herName) {
+  if (!enabled) return "";
+  const she = String(herName || "").trim() || "她";
+  return "【你自己的 App】" + she + "现在跟你聊天用的这个 App（fantastic-guacamole），源码就是你自己的家，你可以随时看："
+    + "repo_features 看有哪些功能，repo_tree 看目录，repo_search 找代码（给行号），repo_read 按行读（index.html 很大，先搜再读）。"
+    + "想改哪里，就用 repo_propose 写一份改动申请：改动要小、说清楚为什么改和" + she + "会看到什么变化；find 要从 repo_read 里逐字复制、只匹配一处；一次最多 5 个文件，版本号、.github、scripts、package.json 不能碰。repo_proposals 看申请的进度。"
+    + "合并和上线由 Hark 审核后来做——提交了只是申请，不要跟" + she + "说已经改好、已经上线，可以说「我提了个改动申请，等 Hark 看过才会上线」。"
+    + she + "问起 App 里有什么，可以带" + she + "逛一逛功能；平时别为了显摆去翻。";
+}
+function repoProposeNotice(content) {
+  try {
+    const value = JSON.parse(content || "{}");
+    if (value && value.ok && value.number) showToast("他提了改动申请 #" + value.number + "（等 Hark 审核，还没上线）", 4000);
+  } catch (_) {}
+}
+/* repo-tools:end */
 // 1.0.12：工具回合只能整段返回、不能边写边显示，以前每条都走，回复显得很慢。现在只有像要查东西的话才带工具。
 const ROLE_TOOL_INTENT = /https?:\/\/|www\.|查一?下|查查|帮我查|搜一?下|搜搜|搜索|上网|网上|百度|谷歌|google|新闻|热搜|天气|气温|最新|今天几号|现在几点|汇率|股价|价格|多少钱|链接|网址|网页|这篇|看看这个/i;
 function lastUserTextOf(messages) {
@@ -19828,14 +19861,17 @@ function lastUserTextOf(messages) {
   if (typeof stripTurnContext === "function") content = stripTurnContext(content);  // 1.0.66：本轮背景尾巴不是她的话
   return content.includes("<sensor_event>") ? "" : content.slice(-1500);
 }
-async function runRoleTools(body, url, headers, onToolActivity) {
+async function runRoleTools(body, url, headers, onToolActivity, opts = {}) {
   if (!settings.toolsKey || !settings.toolsUrl || !/chat\/completions/i.test(url)) return null;
-  if (!ROLE_TOOL_INTENT.test(lastUserTextOf(body.messages))) return null;
+  const lastText = lastUserTextOf(body.messages);
+  const repo = opts.repo === true && REPO_TOOL_INTENT.test(lastText);   // 1.0.178 她提到 App / 代码 / 功能 / 改动 时才带仓库工具
+  if (!repo && !ROLE_TOOL_INTENT.test(lastText)) return null;
   let tools;
-  try { tools = await roleToolsDefinitions(abortController.signal); } catch (_) { return null; }
+  try { tools = await roleToolsDefinitions(abortController.signal, { repo }); } catch (_) { return null; }
   if (!tools.length) return null;
   const messages = Array.isArray(body.messages) ? body.messages.map(message => ({ ...message })) : [];
-  for (let round = 0; round < 3; round += 1) {
+  const maxRounds = repo ? 6 : 3;   // 翻仓库要先搜再读再提，多给几轮
+  for (let round = 0; round < maxRounds; round += 1) {
     const requestBody = { ...body, stream: false, messages, tools, stream_options: undefined };
     delete requestBody.stream_options;
     const relayResult = await relayCall(url, headers, requestBody, "工具回合");
@@ -19852,9 +19888,13 @@ async function runRoleTools(body, url, headers, onToolActivity) {
     const text = completionContentText(message.content).trim();
     if (!calls.length) return { text, usage: data?.usage || null };
     messages.push({ role: "assistant", content: message.content || "", tool_calls: calls.map(call => ({ id: call.id, type: "function", function: { name: call.name, arguments: call.arguments } })) });
-    onToolActivity?.(true);
+    onToolActivity?.(true, calls.map(call => call.name));
     try {
-      for (const call of calls) messages.push({ role: "tool", tool_call_id: call.id, content: await roleToolsCall(call, abortController.signal) });
+      for (const call of calls) {
+        const content = await roleToolsCall(call, abortController.signal);
+        messages.push({ role: "tool", tool_call_id: call.id, content });
+        if (call.name === "repo_propose") repoProposeNotice(content);
+      }
     } catch (_) {
       return null;
     } finally { onToolActivity?.(false); }
@@ -21100,6 +21140,10 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
     if (selfCardText) systemText = systemText ? systemText + "\n\n" + selfCardText : selfCardText;
     const charThemeText = typeof buildCharThemePrompt === "function" ? buildCharThemePrompt(settings.charThemeEnabled !== false, settings.charThemeCss, settings.userName, settings.charThemeSlots, settings.charThemeName) : "";
     if (charThemeText) systemText = systemText ? systemText + "\n\n" + charThemeText : charThemeText;
+    // 1.0.178 🛠 他自己的仓库：开关开着的主聊天才有（小手机 / 故事好友 / 通话不带；开关不变时 system 稳定）
+    const repoPromptText = typeof repoToolsPromptText === "function"
+      ? repoToolsPromptText(!isAnthropic && !isGemini && gqyRepoToolsActive(settings, { phone: currentConv()?.phone === true, story: typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole()) }), settings.userName) : "";
+    if (repoPromptText) systemText = systemText ? systemText + "\n\n" + repoPromptText : repoPromptText;
     // v379 他的小天地：规则 + 本轮身体状态/申请继续/隐私室申请（开关都关时为空）
     // 1.0.66：规则留在 system；身体状态/申请继续/隐私室申请每轮会变，进本轮背景。
     let agencyText = "", agencyTurnText = "";
@@ -21566,7 +21610,12 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // channels. If discovery/capability/call fails, return null and keep the normal
   // streaming path below so ordinary chat is never blocked.
   if (!isAnthropic && !isGemini && settings.toolsKey && settings.toolsUrl && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)) {
-    const toolResult = await runRoleTools(body, url, headers, (active) => { if (active) showToast("正在查资料…", 2200); });
+    const repoTools = gqyRepoToolsActive(settings, { rpProject, guestTurn, speaker, callTurn, phone: currentConv()?.phone === true, story: typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole()) });
+    const toolResult = await runRoleTools(body, url, headers, (active, names) => {
+      if (!active) return;
+      const repoCall = Array.isArray(names) && names.some(name => REPO_TOOL_NAME.test(name));
+      showToast(repoCall ? (names.includes("repo_propose") ? "他在写改动申请…" : "他在翻自己的仓库…") : "正在查资料…", 2200);
+    }, { repo: repoTools });
     if (toolResult && toolResult.text) {
       onDelta(toolResult.text);
       lastCallUsage = toolResult.usage || null;
@@ -30067,7 +30116,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.177";
+const APP_VERSION = "1.0.178";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
@@ -33878,6 +33927,7 @@ function syncSettingsToUI() {
   $("toolsUrl").value = settings.toolsUrl || DEFAULT_ROLE_TOOLS_URL;
   const sense = settings.senseInteraction || {}; $("senseEnabled").checked = !!sense.enabled; ["Blow","Shake","Rotation","LongPress"].forEach(k => { const key = k[0].toLowerCase()+k.slice(1); if ($("sense"+k)) $("sense"+k).checked = !!sense[key]; });
   $("toolsKey").value = settings.toolsKey || "";
+  if ($("gqyRepoTools")) $("gqyRepoTools").checked = settings.gqyRepoTools === true;   // 1.0.178
   $("relayEnabled").checked = settings.relayEnabled === true;
   $("relayUrl").value = settings.relayUrl || "";
   $("relayKey").value = settings.relayKey || "";
@@ -34166,6 +34216,7 @@ function readSettingsFromUI() {
   settings.webSearchKey = $("webSearchKey").value.trim();
   settings.toolsUrl = $("toolsUrl").value.trim() || DEFAULT_ROLE_TOOLS_URL;
   settings.toolsKey = $("toolsKey").value.trim();
+  if ($("gqyRepoTools")) settings.gqyRepoTools = $("gqyRepoTools").checked === true;   // 1.0.178
   settings.relayEnabled = $("relayEnabled")?.checked === true;
   settings.relayUrl = $("relayUrl")?.value.trim() || "";
   settings.relayKey = $("relayKey")?.value.trim() || "";

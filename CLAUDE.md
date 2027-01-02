@@ -4,7 +4,17 @@
 - 发版只改两处：sw.js 的 `CACHE`（role-chat-cache-vNNN +1）和 index.html 的 `APP_VERSION`（1.0.N +1），vNNN = N + 401。
 - 回归脚本不再写死版本号：scripts/_version.mjs 从 index.html / sw.js 读出 CUR_APP_VERSION / CUR_SW_NUM 并校验格式与对应关系；scripts/version-sync-regression.mjs 专门断言。新回归要断言版本时从 _version.mjs 引用，别写 "1.0.xxx" / "vNNN" 字面量。
 - push 前：`git pull --rebase` → `npm test` → `npm run build` → `python3 scripts/inject-weather-time.py --strip index.html`；不提交 dist/、tsconfig.tsbuildinfo；推完确认 Actions 部署成功。
-- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.177 / sw v578。
+- 2026-12-31：回归版本断言改为读 _version.mjs。当前线上 1.0.177 / sw v578；1.0.178 / v579（仓库工具）本地待审、未推送。
+
+## 1.0.178（2027-01-02）🛠 让他看自己的仓库：role-tools repo_* 工具（sw v579）
+- 她：想让顾祁砚能看到自己仓库的布局和 App 各功能，并能做「小小的操作」——只能写到自己的分支并开 draft PR（改动申请），绝不碰 main；合并和部署由 Hark 来。
+- 服务端（role-tools，同一批改动，未部署）：新增 repo_tree / repo_read / repo_search / repo_features / repo_propose / repo_proposals。只有 `GET /tools?include=repo` 才列出（惟镜拿默认列表看不到）；仓库固定 GQY_REPO（默认本仓库），GitHub 令牌只在 Worker secret GITHUB_TOKEN。写操作只允许 建 blob/tree/commit、建 gqy/ 分支、向 main 开 PR，main/master/gh-pages 代码里硬拒；repo_propose 禁改 .github/、scripts/、package*.json、sw.js 的 `const CACHE =` 行和 index.html 的 `const APP_VERSION =` 行，单次 ≤5 文件、find 必须逐字唯一，每天 ≤5 个（GQY_DAILY_PR_LIMIT，按 GitHub 当天 gqy/ PR 数算，无 KV）。PR 正文「顾祁砚提的改动申请，待 Hark 审核部署」，仓库不支持 draft 时退回普通 PR 并在标题加「[草稿]」。详见 role-tools README / DEPLOYMENT_STATUS。
+- App：设置 → 模型与服务 → 🧰 工具服务 下新开关「🛠 让他看自己的仓库」（settings.gqyRepoTools，默认关，本机开关不进云同步；要有工具密钥）。index.html `repo-tools:start/end` 段：REPO_TOOL_NAME / REPO_TOOL_INTENT / gqyRepoToolsActive / repoToolsPromptText / repoProposeNotice。
+  - 调用链同 read_url/web_search（runRoleTools → roleToolsDefinitions → roleToolsCall，非流式工具回合，走中继照旧）：开关开 + 主聊天（不是剧场 / 客人 / 群成员 / 通话 / 小手机 / 故事好友）+ 她这句像在说 App/代码/功能/改动（REPO_TOOL_INTENT）时请求 `/tools?include=repo`，工具轮数 3 → 6；没开时客户端也滤掉 repo_*。
+  - 仓库工具报错（find 不唯一、路径不许改、到上限、GitHub 401…）原话作为工具结果交回模型让他改了再试，不再整轮作废回普通聊天（read_url/web_search 失败行为不变）。
+  - repo_propose 成功 toast「他提了改动申请 #N（等 Hark 审核，还没上线）」；工具进行中提示「他在翻自己的仓库…」/「他在写改动申请…」。
+  - system（稳定，只在 OpenAI 兼容渠道 + 开关开 + 主聊天）加【你自己的 App】一段：源码随时看、想改写改动申请、合并部署由 Hark 来、别跟她说已上线、她问起可以带她逛功能。Anthropic 原生 / Gemini 渠道本来就不走 role-tools，所以不加这段。
+- 回归 scripts/repo-tools-178-regression.mjs（50 项，版本从 _version.mjs 读）；role-tools-regression 的轮数 / 结果回传断言随改。**未真机验证；role-tools 新版未部署前开关打开也没有仓库工具（/tools 不返回 repo_*）。**
 
 ## 1.0.177（2027-01-01）主动消息一次只出一条：role-wake 追问合并 + App 去重（sw v578）
 - 她：2027-01-01 08:25 顾祁砚一次发来 3 条意思几乎一样的「醒了回我、头舒服些没」，每条都带语音。

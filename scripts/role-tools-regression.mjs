@@ -8,8 +8,8 @@ ok(html.includes('settings.toolsUrl = $("toolsUrl").value.trim() || DEFAULT_ROLE
 ok(html.includes('$("toolsUrl").value = settings.toolsUrl || DEFAULT_ROLE_TOOLS_URL'), "role-tools URL is not restored to settings UI");
 ok(html.includes('"toolsUrl", "toolsKey"'), "role-tools credentials are not excluded from backups");
 ok(html.includes('JSON.stringify({ name: call.name, arguments:'), "tool calls do not use the required request shape");
-ok(html.includes('for (let round = 0; round < 3; round += 1)'), "tool loop is not capped at three rounds");
-ok(html.includes('content: await roleToolsCall(call, abortController.signal)'), "tool results are not returned to the model");
+ok(html.includes('const maxRounds = repo ? 6 : 3;') && html.includes('for (let round = 0; round < maxRounds; round += 1)'), "tool loop is not capped at three rounds (six with repo tools)");
+ok(html.includes('const content = await roleToolsCall(call, abortController.signal);') && html.includes('messages.push({ role: "tool", tool_call_id: call.id, content });'), "tool results are not returned to the model");
 ok(html.includes('return null;\n    } finally { onToolActivity?.(false); }'), "tool failures do not fall back to ordinary chat");
 ok(html.includes('正在查资料…'), "tool activity hint is missing");
 ok(html.includes('if (!isAnthropic && !isGemini'), "non-OpenAI channels are not excluded");
