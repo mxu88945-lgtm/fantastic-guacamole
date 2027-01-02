@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+## 1.0.180（sw v581，2027-01-02，Hark）
+- 仓库工具没用上时弹原因 toast（repoToolsFailNotice）：接口不是 chat/completions、工具服务连不上 / 旧版没 repo_、模型拒收 tools（HTTP 码 + 前 120 字）、主聊天是 Anthropic / Gemini 原生渠道（工具回合只支持 OpenAI 兼容）。起因：她让他提改动，他说「没有外挂管道」，GitHub 上也没 gqy/ 分支，原因不明。
+
 ## 1.0.179（sw v580，2027-01-02，Hark）
 - 仓库工具跟话：她说「老公自己改呗」这类接话不含关键词，上一版那轮没带 repo_ 工具，他却说「改动申请已提交」（实际没建分支）。runRoleTools 改用 repoIntentRecent：她最近 3 句或他最近 2 句聊过仓库 / 改动申请 / 代码 / 输入框 / 上线也带工具。system【你自己的 App】加一句：只有 repo_propose 返回编号才算提交，没工具时别说已提交。回归追加在 scripts/repo-tools-178-regression.mjs。未真机验证。
 

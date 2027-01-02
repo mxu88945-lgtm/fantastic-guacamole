@@ -19875,13 +19875,16 @@ function lastUserTextOf(messages) {
   if (typeof stripTurnContext === "function") content = stripTurnContext(content);  // 1.0.66：本轮背景尾巴不是她的话
   return content.includes("<sensor_event>") ? "" : content.slice(-1500);
 }
+// 1.0.180：仓库工具没用上时不再静默，弹一句原因（她看到他说「没工具」却不知道为什么）
+function repoToolsFailNotice(reason) { try { showToast("🛠 这轮仓库工具没用上：" + reason, 5000); } catch (_) {} }
 async function runRoleTools(body, url, headers, onToolActivity, opts = {}) {
-  if (!settings.toolsKey || !settings.toolsUrl || !/chat\/completions/i.test(url)) return null;
   const lastText = lastUserTextOf(body.messages);
   const repo = opts.repo === true && repoIntentRecent(body.messages, lastText);   // 1.0.178 她提到 App / 代码 / 功能 / 改动 时才带仓库工具；1.0.179 最近几句聊过也算
+  if (!settings.toolsKey || !settings.toolsUrl || !/chat\/completions/i.test(url)) { if (repo) repoToolsFailNotice("这个渠道的接口不是 OpenAI 兼容的 chat/completions"); return null; }
   if (!repo && !ROLE_TOOL_INTENT.test(lastText)) return null;
   let tools;
-  try { tools = await roleToolsDefinitions(abortController.signal, { repo }); } catch (_) { return null; }
+  try { tools = await roleToolsDefinitions(abortController.signal, { repo }); } catch (e) { if (repo) repoToolsFailNotice("工具服务连不上（" + (e && e.message || e) + "）"); return null; }
+  if (repo && !tools.some(t => REPO_TOOL_NAME.test(t.function.name))) repoToolsFailNotice("工具服务还是旧版，没有 repo_ 工具");
   if (!tools.length) return null;
   const messages = Array.isArray(body.messages) ? body.messages.map(message => ({ ...message })) : [];
   const maxRounds = repo ? 6 : 3;   // 翻仓库要先搜再读再提，多给几轮
@@ -19894,7 +19897,7 @@ async function runRoleTools(body, url, headers, onToolActivity, opts = {}) {
       data = { choices: [{ message: { content: relayResult.text || "", tool_calls: relayResult.toolCalls || [] } }] };
     } else {
       const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(requestBody), signal: abortController.signal });
-      if (!response.ok) return null;
+      if (!response.ok) { if (repo) { let detail = ""; try { detail = (await response.text()).slice(0, 120); } catch (_) {} repoToolsFailNotice("模型不接受工具调用（HTTP " + response.status + (detail ? "：" + detail : "") + "）"); } return null; }
       data = await response.json();
     }
     const choice = data?.choices?.[0], message = choice?.message || {};
@@ -21623,6 +21626,7 @@ async function streamChatOnce(onDelta, onReasoning, requestSettings = null, spea
   // role-tools uses a request-only non-streaming branch for OpenAI-compatible
   // channels. If discovery/capability/call fails, return null and keep the normal
   // streaming path below so ordinary chat is never blocked.
+  if ((isAnthropic || isGemini) && settings.gqyRepoTools === true && !rpProject && !guestTurn && !speaker && !callTurn && typeof repoIntentRecent === "function" && repoIntentRecent(body.messages, lastUserTextOf(body.messages))) repoToolsFailNotice((isAnthropic ? "Anthropic" : "Gemini") + " 原生渠道还不支持工具，换成 OpenAI 兼容渠道才能用");
   if (!isAnthropic && !isGemini && settings.toolsKey && settings.toolsUrl && !(typeof pendingWatchTurn !== "undefined" && pendingWatchTurn)) {
     const repoTools = gqyRepoToolsActive(settings, { rpProject, guestTurn, speaker, callTurn, phone: currentConv()?.phone === true, story: typeof xsjIsStory === "function" && typeof activeRole === "function" && xsjIsStory(activeRole()) });
     const toolResult = await runRoleTools(body, url, headers, (active, names) => {
@@ -30130,7 +30134,7 @@ function stageSticker(s) {
   renderAttachPreview();
 }
 
-const APP_VERSION = "1.0.179";
+const APP_VERSION = "1.0.180";
 function diagnosticSummary(swVersion = "未知") {
   const role = activeRole(), conv = currentConv(), provider = conversationProvider(conv);
   return [`应用版本：${APP_VERSION}`, `Service Worker：${swVersion}`, `主题：${currentTheme()?.name || settings.themeName || "未知"}`, `角色：${role?.name || settings.aiName || "未选择"}`, `会话：${conv?.title || "新对话"}`, `接口：${provider?.name || settings.provider || "未配置"}`, `模型：${conversationModel(conv) || "未配置"}`].join("\n");
